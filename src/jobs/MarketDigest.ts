@@ -3,6 +3,7 @@ import { query } from '../db/pool.js';
 import { createLogger } from '../utils/logger.js';
 import {
   detectSignals,
+  EMPTY_ASK_AGGREGATE,
   SIGNAL_CONFIG,
   type PriceSignal,
   type SignalInput,
@@ -388,7 +389,7 @@ export class MarketDigest {
    *
    * Kept out of `computeDigest` so a tick can read once and post to many
    * guilds, and so each read stays in one place: the newest poll, the items
-   * seen in the last two polls, and one history query for the candidates.
+   * seen in the last two polls, and one grouped aggregate for the candidates.
    */
   private static async readMarket(now: Date): Promise<DigestMarket> {
     const snapshotAt = await SnapshotStore.latestSnapshotAt();
@@ -401,7 +402,7 @@ export class MarketDigest {
       SnapshotStore.recentlySeenItemIds(),
     ]);
 
-    const candidates: SignalInput[] = [];
+    const candidates: Array<Omit<SignalInput, 'askAggregate'>> = [];
     let eligible = 0;
     for (const quote of quotes.values()) {
       if (!seen.has(quote.itemId)) continue;
@@ -412,17 +413,16 @@ export class MarketDigest {
         itemId: quote.itemId,
         currentAsk: quote.ask,
         askVolume: quote.askVolume,
-        askHistory: [],
       });
     }
 
-    const histories = await SnapshotStore.askHistories(
+    const aggregates = await SnapshotStore.askAggregates(
       candidates.map((candidate) => candidate.itemId),
       new Date(now.getTime() - SIGNAL_CONFIG.windowMs),
     );
-    const inputs = candidates.map((candidate) => ({
+    const inputs: SignalInput[] = candidates.map((candidate) => ({
       ...candidate,
-      askHistory: histories.get(candidate.itemId) ?? [],
+      askAggregate: aggregates.get(candidate.itemId) ?? EMPTY_ASK_AGGREGATE,
     }));
 
     return { snapshotAt, eligible, signals: detectSignals(inputs) };
