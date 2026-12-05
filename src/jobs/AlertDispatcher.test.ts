@@ -26,7 +26,7 @@ vi.mock('../services/IdleClansApi.js', () => ({
 }));
 
 import { AlertDispatcher, type AlertClient } from './AlertDispatcher.js';
-import { ICONS } from '../ui/theme.js';
+import { formatMoney, ICONS } from '../ui/theme.js';
 
 /** One row of the `watchlists` table, as Postgres returns it. */
 interface WatchFixture {
@@ -129,6 +129,18 @@ function sentEmbed(payload: MessageCreateOptions | undefined): APIEmbed {
   if (!first) throw new Error('no embed was sent');
   if ('toJSON' in first) return first.toJSON();
   return first;
+}
+
+/** The 24h ask-history reads the dispatcher issued, with the ids and window of each. */
+function historyCalls(): Array<{ ids: number[]; since: Date }> {
+  const calls = queryMock.mock.calls.filter(([sql]) =>
+    /SELECT item_id, ask FROM price_snapshots/.test(String(sql)),
+  );
+
+  return calls.map((call) => {
+    const params = (call[1] ?? []) as unknown[];
+    return { ids: params[0] as number[], since: params[1] as Date };
+  });
 }
 
 beforeEach(() => {
@@ -383,7 +395,7 @@ describe('AlertDispatcher.run', () => {
     }
   });
 
-  it('reads the 24h history of every watched item in one query', async () => {
+  it('reads no 24h history when no alert fires', async () => {
     install({
       rows: [
         watch({ id: 1, itemId: 46, direction: 'below', threshold: 3_200, armed: false }),
@@ -398,10 +410,96 @@ describe('AlertDispatcher.run', () => {
 
     await AlertDispatcher.run(client, { pacingMs: 0 });
 
-    const historyCalls = queryMock.mock.calls.filter(([sql]) =>
-      /SELECT item_id, ask FROM price_snapshots/.test(String(sql)),
+    expect(historyCalls()).toHaveLength(0);
+  });
+
+  it('reads the 24h history of the item that fires, and of no other item', async () => {
+    install({
+      rows: [
+        watch({ id: 1, itemId: 46, direction: 'below', threshold: 3_200, armed: true }),
+        watch({ id: 2, itemId: 135, direction: 'below', threshold: 100, armed: true }),
+      ],
+      quotes: [
+        { itemId: 46, ask: 3_199 },
+        { itemId: 135, ask: 200 },
+      ],
+    });
+    const { client } = fakeClient();
+
+    await AlertDispatcher.run(client, { pacingMs: 0 });
+
+    const calls = historyCalls();
+    expect(calls).toHaveLength(1);
+    expect(calls[0].ids).toEqual([46]);
+  });
+
+  it('reads the same 24h window for every item that fires', async () => {
+    install({
+      rows: [
+        watch({ id: 1, itemId: 46, direction: 'below', threshold: 3_200, armed: true }),
+        watch({ id: 2, itemId: 135, direction: 'below', threshold: 100, armed: true }),
+      ],
+      quotes: [
+        { itemId: 46, ask: 3_199 },
+        { itemId: 135, ask: 90 },
+      ],
+    });
+    const { client } = fakeClient();
+
+    await AlertDispatcher.run(client, { pacingMs: 0 });
+
+    const calls = historyCalls();
+    expect(calls.map((call) => call.ids)).toEqual([[46], [135]]);
+
+    // One tick stamps every DM with one instant, so every window hangs off it.
+    const firedAt = updates[0].params[1] as Date;
+    const window = 24 * 60 * 60 * 1000;
+    for (const call of calls) {
+      expect(call.since).toBeInstanceOf(Date);
+      expect(call.since.getTime()).toBe(firedAt.getTime() - window);
+    }
+  });
+
+  it('never reads the history of a row the per-run DM cap skipped', async () => {
+    install({
+      rows: [
+        watch({ id: 1, itemId: 46, direction: 'below', threshold: 3_200, armed: true }),
+        watch({ id: 2, itemId: 135, direction: 'below', threshold: 100, armed: true }),
+      ],
+      quotes: [
+        { itemId: 46, ask: 3_199 },
+        { itemId: 135, ask: 90 },
+      ],
+    });
+    const { client, send } = fakeClient();
+
+    const result = await AlertDispatcher.run(client, { pacingMs: 0, maxDms: 1 });
+
+    expect(result).toEqual({ evaluated: 2, fired: 1, dmBlocked: 0 });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(historyCalls().map((call) => call.ids)).toEqual([[46]]);
+  });
+
+  it('renders the same snapshot count, average and range from the fired item history', async () => {
+    const series = [3_322, 0, 3_400];
+    install({
+      rows: [watch({ itemId: 46, direction: 'below', threshold: 3_200, armed: true })],
+      quotes: [{ itemId: 46, ask: 3_199, askVolume: 9_243 }],
+      history: series.map((ask) => ({ item_id: 46, ask })),
+    });
+    const { client, send } = fakeClient();
+
+    await AlertDispatcher.run(client, { pacingMs: 0 });
+
+    const prices = series.filter((price) => price > 0);
+    const average = prices.reduce((sum, price) => sum + price, 0) / prices.length;
+    const embed = sentEmbed(send.mock.calls[0][0]);
+    expect(embed.description).toContain(
+      `avg sell price (${prices.length} snapshots) ${formatMoney(average)}`,
     );
-    expect(historyCalls).toHaveLength(1);
+    expect(embed.description).toContain(
+      `range ${formatMoney(Math.min(...prices))}–${formatMoney(Math.max(...prices))}`,
+    );
   });
 
   it("re-arms an 'above' alert when the ask falls back to the threshold", async () => {
