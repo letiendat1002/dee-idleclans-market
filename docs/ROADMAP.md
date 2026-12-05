@@ -296,6 +296,12 @@ Posting is on at HORDE on the owner's decision — the gate was re-based rather 
 pattern could only be true for items nobody trades), and `isolated_move` stays unbuildable until the
 market index exists (D32).
 
+**T14 (perf & scale) is the open track.** Phase 1 — the in-process profiler — landed on `develop`
+on 2026-12-05 (PR #252, merge `b85d1d7`) and is **not released**: production still runs the old
+build until the owner decides (`CONVENTIONS.md` §8.3). The next step is not code. Read the real
+numbers off production first, then choose between the three candidates track T14 names. The private
+ledger is `tasks/perf-scale/` in `dee-idleclans-private`.
+
 **`v1.8.3` shipped 2026-12-01** and carries `loginWithRetry` (PR #198), so a boot whose DNS is not up
 yet cannot leave the bot online-less but healthy — measured after the power cut, six minutes offline.
 Production runs `a788b67` = `v1.8.3`. Nothing is waiting on `develop` for a release today; the next
