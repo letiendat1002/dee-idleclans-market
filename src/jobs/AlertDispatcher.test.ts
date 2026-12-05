@@ -76,6 +76,10 @@ function install(scenario: {
   quotes: QuoteFixture[];
   history?: HistoryFixture[];
   snapshotAt?: Date | null;
+  historyError?: Error;
+  quotesError?: Error;
+  snapshotError?: Error;
+  rowsError?: Error;
 }): void {
   updates = [];
   queryMock.mockReset();
@@ -85,14 +89,19 @@ function install(scenario: {
       return { rowCount: 1 };
     }
     if (/MAX\(captured_at\)/.test(sql)) {
+      if (scenario.snapshotError) throw scenario.snapshotError;
       return {
         rows: [
           { captured_at: scenario.snapshotAt === undefined ? new Date() : scenario.snapshotAt },
         ],
       };
     }
-    if (/FROM watchlists ORDER BY id/.test(sql)) return { rows: scenario.rows };
+    if (/FROM watchlists ORDER BY id/.test(sql)) {
+      if (scenario.rowsError) throw scenario.rowsError;
+      return { rows: scenario.rows };
+    }
     if (/unnest\(\$1::int\[\]\)/.test(sql)) {
+      if (scenario.quotesError) throw scenario.quotesError;
       return {
         rows: scenario.quotes.map((quote) => ({
           item_id: quote.itemId,
@@ -103,8 +112,10 @@ function install(scenario: {
         })),
       };
     }
-    if (/SELECT item_id, ask FROM price_snapshots/.test(sql))
+    if (/SELECT item_id, ask FROM price_snapshots/.test(sql)) {
+      if (scenario.historyError) throw scenario.historyError;
       return { rows: scenario.history ?? [] };
+    }
     throw new Error(`unexpected SQL: ${sql}`);
   });
 }
@@ -579,5 +590,19 @@ describe('AlertDispatcher.run', () => {
     expect(embed.description).toContain('the sell price rose above your **3,000g** threshold');
     expect(embed.description).toContain('no sell price history yet');
     expect(embed.description).toContain('goes back below 3,000g');
+  });
+
+  it('leaves the row armed and sends nothing when the 24h history read times out', async () => {
+    install({
+      rows: [watch({ itemId: 46, direction: 'below', threshold: 3_200, armed: true })],
+      quotes: [{ itemId: 46, ask: 3_199, askVolume: 9_243 }],
+      historyError: new Error('canceling statement due to statement timeout'),
+    });
+    const { client, send } = fakeClient();
+
+    await expect(AlertDispatcher.run(client, { pacingMs: 0 })).rejects.toThrow('statement timeout');
+
+    expect(send).not.toHaveBeenCalled();
+    expect(updates).toHaveLength(0);
   });
 });
