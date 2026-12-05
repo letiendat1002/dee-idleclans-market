@@ -1,6 +1,7 @@
 import { getPricesLatest } from './IdleClansApi.js';
 import { SnapshotStore } from './SnapshotStore.js';
 import { createLogger } from '../utils/logger.js';
+import { recordCount, recordDuration } from '../utils/metrics.js';
 import { beat } from '../utils/heartbeat.js';
 
 const logger = createLogger('MARKET');
@@ -163,6 +164,7 @@ export class MarketService {
    */
   static async pollOnce(): Promise<{ quotes: MarketQuote[]; capturedAt: Date }> {
     const capturedAt = new Date();
+    const started = performance.now();
 
     let raw: unknown;
     try {
@@ -201,6 +203,8 @@ export class MarketService {
 
     await SnapshotStore.append(quotes, capturedAt);
     MarketService.lastCapturedAt = capturedAt;
+    recordDuration('market.poll', performance.now() - started);
+    recordCount('market.quotes', quotes.length);
     logger.info('market snapshot stored', {
       quotes: quotes.length,
       capturedAt: capturedAt.toISOString(),

@@ -1,5 +1,6 @@
 import { createLogger } from '../utils/logger.js';
 import { cacheService } from '../cache/CacheService.js';
+import { pathLabel, recordCount, recordDuration } from '../utils/metrics.js';
 
 const BASE = process.env.IDLECLANS_API_BASE ?? 'https://query.idleclans.com/api';
 const CLIENT_ID = process.env.IDLECLANS_CLIENT_ID;
@@ -65,14 +66,21 @@ export async function get<T>(path: string, timeoutMs = REQUEST_TIMEOUT_MS): Prom
     (headers as Record<string, string>)['ClientId'] = CLIENT_ID;
   }
 
+  const started = performance.now();
   const res = await fetch(`${BASE}${path}`, {
     headers,
     signal: AbortSignal.timeout(timeoutMs),
   });
+  const elapsed = performance.now() - started;
+
+  recordCount('upstream.requests');
+  recordDuration(`upstream.${pathLabel(path)}`, elapsed);
+  if (res.status === 429) recordCount('upstream.rate_limited');
 
   const rateLimit = parseRateLimit(res.headers);
 
   if (!res.ok) {
+    recordCount('upstream.errors');
     const body = await res.text().catch(() => '');
     logger.error(`API ${res.status} for ${path}`, { body, rateLimit });
     throw new IdleClansApiError(
@@ -283,7 +291,11 @@ export async function getTradeHistoryCached(
 ): Promise<TradeHistoryRow[] | null> {
   const key = `dee:history:${itemId}:${period}`;
   const cached = await cacheService.get<TradeHistoryRow[]>(key);
-  if (cached !== null) return cached;
+  if (cached !== null) {
+    recordCount('cache.history.hit');
+    return cached;
+  }
+  recordCount('cache.history.miss');
 
   const now = Date.now();
   if (now - historyWindowStart >= 60_000) {
@@ -291,6 +303,7 @@ export async function getTradeHistoryCached(
     historyWindowCalls = 0;
   }
   if (historyWindowCalls >= HISTORY_CALLS_PER_MINUTE) {
+    recordCount('upstream.budget_skipped.history');
     logger.warn('trade history skipped: the minute budget is spent', { itemId, period });
     return null;
   }
@@ -337,7 +350,11 @@ export async function getPriceAveragesCached(itemId: number): Promise<PriceAvera
   const key = `dee:averages:${itemId}`;
 
   const cached = await cacheService.get<PriceAverages>(key);
-  if (cached !== null) return cached;
+  if (cached !== null) {
+    recordCount('cache.averages.hit');
+    return cached;
+  }
+  recordCount('cache.averages.miss');
 
   const now = Date.now();
   if (now - averagesWindowStart >= 60_000) {
@@ -345,6 +362,7 @@ export async function getPriceAveragesCached(itemId: number): Promise<PriceAvera
     averagesWindowCalls = 0;
   }
   if (averagesWindowCalls >= AVERAGES_CALLS_PER_MINUTE) {
+    recordCount('upstream.budget_skipped.averages');
     logger.warn('trade averages skipped: the minute budget is spent', { itemId });
     return null;
   }
