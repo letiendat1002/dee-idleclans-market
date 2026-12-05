@@ -1,5 +1,6 @@
 import { query } from '../db/pool.js';
 import { createLogger } from '../utils/logger.js';
+import type { AskAggregate } from './AlertEngine.js';
 import type { MarketQuote } from './MarketService.js';
 
 const logger = createLogger('SNAPSHOT');
@@ -24,6 +25,15 @@ interface SnapshotRow {
   bid: string | number | null;
   ask_volume: string | number | null;
   bid_volume: string | number | null;
+}
+
+/** A grouped row of the ask aggregate query; the bigint columns come back as strings. */
+interface AskAggregateRow {
+  item_id: number;
+  count: number;
+  sum: string | number;
+  lo: string | number;
+  hi: string | number;
 }
 
 /** Convert a stored bigint to a number, keeping a missing value null. */
@@ -124,6 +134,49 @@ export class SnapshotStore {
     }
 
     return histories;
+  }
+
+  /**
+   * Return the ask prices of several items in the window, summarised.
+   *
+   * The bulk sibling of `askHistory`, and the read the digest does: the
+   * signal needs four facts per item -- how many prices the window holds, what
+   * they add up to, the lowest and the highest -- and not the prices
+   * themselves. Reading the prices instead moved 203 k rows into the process
+   * every minute (measured 2026-12-05 on the dev database, ~450 k rows on
+   * production); the grouped read returns one row per item.
+   *
+   * The rows are the ones the signal used: a zero ask is "no sell order" and
+   * never a price, so it is left out here just as the series read left it out
+   * of the average. The sum is exact, because the column is a bigint, and the
+   * average is taken in JavaScript, where the same prices give the same double.
+   */
+  static async askAggregates(itemIds: number[], since: Date): Promise<Map<number, AskAggregate>> {
+    const aggregates = new Map<number, AskAggregate>();
+    if (itemIds.length === 0) return aggregates;
+
+    const res = await query<AskAggregateRow>(
+      `SELECT item_id,
+              COUNT(*)::int AS count,
+              SUM(ask) AS sum,
+              MIN(ask) AS lo,
+              MAX(ask) AS hi
+       FROM price_snapshots
+       WHERE item_id = ANY($1) AND captured_at >= $2 AND ask IS NOT NULL AND ask > 0
+       GROUP BY item_id`,
+      [itemIds, since],
+    );
+
+    for (const row of res.rows) {
+      aggregates.set(row.item_id, {
+        count: row.count,
+        sum: Number(row.sum),
+        lo: Number(row.lo),
+        hi: Number(row.hi),
+      });
+    }
+
+    return aggregates;
   }
 
   /**

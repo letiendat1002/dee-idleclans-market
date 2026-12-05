@@ -3,11 +3,12 @@
  *
  * One tick reads every watch row — armed or not, because a disarmed row must
  * be seen to re-arm — compares each item's current ask with the threshold and
- * sends one DM per fresh crossing. The `armed` flag is the whole hysteresis
- * memory: a row fires only while armed, then disarms, and re-arms when the
- * price returns to the other side of the threshold. There is no "previous
- * ask" state, and the comparisons are strict, because the `/watch` modal
- * pre-fills the threshold with the current ask.
+ * sends one DM per fresh crossing. The 24h series behind the DM is read for
+ * the item that fires, not for the whole watchlist. The `armed` flag is the
+ * whole hysteresis memory: a row fires only while armed, then disarms, and
+ * re-arms when the price returns to the other side of the threshold. There is
+ * no "previous ask" state, and the comparisons are strict, because the
+ * `/watch` modal pre-fills the threshold with the current ask.
  *
  * The state flips are written here, not in WatchlistService: only the
  * dispatcher knows whether a price really crossed.
@@ -137,7 +138,8 @@ export class AlertDispatcher {
   /**
    * Run one dispatch tick.
    *
-   * Reads every row and one bulk ask history, then fires the armed crossings,
+   * Reads every row and the quotes of the watched items, then fires the armed
+   * crossings — each firing DM reads the 24h series of its own item only —
    * re-arms the disarmed rows whose price came back, and leaves everything
    * else untouched.
    */
@@ -164,10 +166,7 @@ export class AlertDispatcher {
 
     const itemIds = [...new Set(rows.map((row) => row.itemId))];
     const quotes = await SnapshotStore.latestQuotesFor(itemIds);
-    const histories = await SnapshotStore.askHistories(
-      itemIds,
-      new Date(now.getTime() - WINDOW_MS),
-    );
+    const since = new Date(now.getTime() - WINDOW_MS);
 
     let names: Map<number, string> | null = null;
     let attempted = 0;
@@ -194,6 +193,9 @@ export class AlertDispatcher {
         }
         // A failed attempt counts too: a burst of closed DMs must stay bounded.
         attempted += 1;
+
+        // Display-only series: the 24h history is read for the row that fires, not for every watch.
+        const histories = await SnapshotStore.askHistories([row.itemId], since);
 
         const embed = buildEmbed(
           row,

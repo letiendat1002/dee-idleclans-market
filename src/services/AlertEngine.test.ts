@@ -1,6 +1,12 @@
 import { describe, it, expect } from 'vitest';
 
-import { detectSignals, SIGNAL_CONFIG, type PriceSignal, type SignalInput } from './AlertEngine.js';
+import {
+  detectSignals,
+  SIGNAL_CONFIG,
+  type AskAggregate,
+  type PriceSignal,
+  type SignalInput,
+} from './AlertEngine.js';
 
 /** The ask history the matrix cases share: 24 points around 100. */
 const HISTORY: number[] = [
@@ -9,12 +15,23 @@ const HISTORY: number[] = [
 ];
 
 /**
+ * The facts the matrix reads from `HISTORY`: 24 points, six rounds of 400.
+ *
+ * Written out instead of derived, so a change to the arithmetic below is a
+ * failure here and not a fixture that follows the code.
+ */
+const HISTORY_AGGREGATE: AskAggregate = { count: 24, sum: 2400, lo: 95, hi: 105 };
+
+/**
  * Case (k)'s history: nineteen observations at 100 and one at 200.
  *
  * The skewed mean (105) inflates the deviation while the current ask stays
  * inside the range, so the position gate has to suppress the signal.
  */
 const SKEWED_HISTORY: number[] = [...Array.from({ length: 19 }, () => 100), 200];
+
+/** The facts of `SKEWED_HISTORY`: nineteen 100s and one 200. */
+const SKEWED_AGGREGATE: AskAggregate = { count: 20, sum: 2100, lo: 100, hi: 200 };
 
 /**
  * The expected signal of case (f).
@@ -34,7 +51,25 @@ const EXPECTED_UP_SIGNAL: PriceSignal = {
 };
 
 /**
- * A matrix input built from the shared ask history.
+ * The facts the signal used to derive from a series of ask prices.
+ *
+ * The engine reads the aggregate now, so this is the pre-refactor computation
+ * -- the zero asks dropped, the sum and the two ends of the range -- kept as
+ * the oracle the aggregate has to agree with.
+ */
+function summarise(history: number[]): AskAggregate {
+  const prices = history.filter((ask) => ask > 0);
+
+  return {
+    count: prices.length,
+    sum: prices.reduce((sum, ask) => sum + ask, 0),
+    lo: Math.min(...prices),
+    hi: Math.max(...prices),
+  };
+}
+
+/**
+ * A matrix input built from the shared window aggregate.
  *
  * The cases differ only in the fields the matrix names, so the baseline
  * lives here instead of in every fixture.
@@ -42,10 +77,10 @@ const EXPECTED_UP_SIGNAL: PriceSignal = {
 function makeInput(
   currentAsk: number | null,
   askVolume: number | null = 5000,
-  askHistory: number[] = HISTORY,
+  askAggregate: AskAggregate = HISTORY_AGGREGATE,
   itemId = 1,
 ): SignalInput {
-  return { itemId, currentAsk, askVolume, askHistory };
+  return { itemId, currentAsk, askVolume, askAggregate };
 }
 
 describe('detectSignals', () => {
@@ -67,18 +102,23 @@ describe('detectSignals', () => {
     expect(signals).toHaveLength(0);
   });
 
-  it('(d) ignores a history shorter than the minimum number of points', () => {
-    const tooShort = HISTORY.slice(0, SIGNAL_CONFIG.minHistoryPoints - 1);
+  it('(d) ignores a window with fewer points than the minimum', () => {
+    const tooShort = summarise(HISTORY.slice(0, SIGNAL_CONFIG.minHistoryPoints - 1));
 
     const signals = detectSignals([makeInput(108, 5000, tooShort)]);
 
     expect(signals).toHaveLength(0);
   });
 
-  it('(e) ignores a flat history whose low equals its high', () => {
+  it('(e) ignores a flat window whose low equals its high', () => {
     // A deviating current ask passes the 8% gate, so this case reaches the
     // `lo === hi` guard instead of stopping at the deviation gate.
-    const flat = Array.from({ length: SIGNAL_CONFIG.minHistoryPoints }, () => 100);
+    const flat: AskAggregate = {
+      count: SIGNAL_CONFIG.minHistoryPoints,
+      sum: 100 * SIGNAL_CONFIG.minHistoryPoints,
+      lo: 100,
+      hi: 100,
+    };
 
     const signals = detectSignals([makeInput(108, 5000, flat)]);
 
@@ -138,13 +178,15 @@ describe('detectSignals', () => {
   });
 
   it('(k) suppresses a skewed mean whose ask sits inside the 24h range', () => {
-    const signals = detectSignals([makeInput(190, 5000, SKEWED_HISTORY)]);
+    expect(summarise(SKEWED_HISTORY)).toEqual(SKEWED_AGGREGATE);
+
+    const signals = detectSignals([makeInput(190, 5000, SKEWED_AGGREGATE)]);
 
     expect(signals).toHaveLength(0);
 
     // The deviation gate alone must not be what suppressed it: the same
-    // skewed history signals once the ask leaves the range.
-    const outside = detectSignals([makeInput(205, 5000, SKEWED_HISTORY)]);
+    // skewed window signals once the ask leaves the range.
+    const outside = detectSignals([makeInput(205, 5000, SKEWED_AGGREGATE)]);
 
     expect(outside).toHaveLength(1);
     expect(outside[0].direction).toBe('up');
@@ -152,8 +194,8 @@ describe('detectSignals', () => {
 
   it('(l) returns a signal only for the qualifying input', () => {
     const signals = detectSignals([
-      makeInput(100, 5000, HISTORY, 41),
-      makeInput(108, 5000, HISTORY, 42),
+      makeInput(100, 5000, HISTORY_AGGREGATE, 41),
+      makeInput(108, 5000, HISTORY_AGGREGATE, 42),
     ]);
 
     expect(signals).toHaveLength(1);
@@ -161,8 +203,8 @@ describe('detectSignals', () => {
 
     // Signals keep the input order; the caller sorts them by deviation.
     const ordered = detectSignals([
-      makeInput(92, 5000, HISTORY, 61),
-      makeInput(112, 5000, HISTORY, 62),
+      makeInput(92, 5000, HISTORY_AGGREGATE, 61),
+      makeInput(112, 5000, HISTORY_AGGREGATE, 62),
     ]);
 
     expect(ordered.map((signal) => signal.itemId)).toEqual([61, 62]);
@@ -174,8 +216,12 @@ describe('detectSignals', () => {
     expect(signals).toHaveLength(0);
   });
 
-  it('(n) keeps a zero in the history out of the average', () => {
-    const signals = detectSignals([makeInput(108, 5000, [0, ...HISTORY])]);
+  it('(n) reads the same window when the raw prices carry a zero ask', () => {
+    const withZero = summarise([0, ...HISTORY]);
+
+    expect(withZero).toEqual(HISTORY_AGGREGATE);
+
+    const signals = detectSignals([makeInput(108, 5000, withZero)]);
 
     expect(signals).toHaveLength(1);
     const signal = signals[0];
@@ -185,5 +231,15 @@ describe('detectSignals', () => {
     expect(signal.lo).toBe(EXPECTED_UP_SIGNAL.lo);
     expect(signal.hi).toBe(EXPECTED_UP_SIGNAL.hi);
     expect(signal.position).toBe(EXPECTED_UP_SIGNAL.position);
+  });
+
+  it('(o) gives the same signal from the ask prices and from their aggregate', () => {
+    const fromPrices = detectSignals([makeInput(130, 5000, summarise([...HISTORY, 0, 130]))]);
+    const fromAggregate = detectSignals([
+      makeInput(130, 5000, { count: 25, sum: 2530, lo: 95, hi: 130 }),
+    ]);
+
+    expect(fromPrices).toEqual(fromAggregate);
+    expect(fromPrices).toHaveLength(1);
   });
 });

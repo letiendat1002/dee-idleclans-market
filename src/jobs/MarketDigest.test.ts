@@ -76,6 +76,13 @@ interface CooldownFixture {
 interface PoolFixture {
   subscriptions?: SubscriptionFixture[];
   quotes?: QuoteFixture[];
+  aggregates?: Array<{
+    item_id: number;
+    count: number;
+    sum: string | number;
+    lo: string | number;
+    hi: string | number;
+  }>;
   histories?: Array<{ item_id: number; ask: string | number }>;
   seen?: number[];
   cooldowns?: CooldownFixture[];
@@ -94,8 +101,8 @@ let deleteCalls: string[] = [];
 
 /**
  * Answer the pool mock per statement: the subscriptions, the newest quotes,
- * the ask history, the recently seen items, the cooldown rows, the cooldown
- * upsert, the sent stamp and the deletion each get their own answer.
+ * the window aggregate, the recently seen items, the cooldown rows, the
+ * cooldown upsert, the sent stamp and the deletion each get their own answer.
  */
 function stubPool(fixture: PoolFixture = {}): void {
   queryMock.mockImplementation(async (sql: string, params: unknown[] = []) => {
@@ -146,6 +153,10 @@ function stubPool(fixture: PoolFixture = {}): void {
     }
     if (sql.includes('WITH recent_polls')) {
       const rows = (fixture.seen ?? []).map((item_id) => ({ item_id }));
+      return { rows, rowCount: rows.length };
+    }
+    if (sql.includes('GROUP BY item_id')) {
+      const rows = fixture.aggregates ?? [];
       return { rows, rowCount: rows.length };
     }
     if (sql.includes('item_id = ANY($1)')) {
@@ -278,6 +289,17 @@ const QUOTES: QuoteFixture[] = [
 /** The item ids of the last two polls: every quote but the thin one is current. */
 const SEEN = [46, 12, 99, 7, 8];
 
+/**
+ * The window aggregates of the candidates, in the shape the grouped query
+ * returns: the averages match the signals below (15648/24 = 652, and so on).
+ * The thin item 8 is a candidate but has no row in the window.
+ */
+const AGGREGATES = [
+  { item_id: 46, count: 24, sum: 15_648, lo: 634, hi: 700 },
+  { item_id: 12, count: 24, sum: 4_296, lo: 176, hi: 200 },
+  { item_id: 99, count: 24, sum: 18_000, lo: 700, hi: 812 },
+];
+
 /** The signals of the three liquid items. */
 const SIGNALS: PriceSignal[] = [
   signal({
@@ -377,7 +399,7 @@ describe('MarketDigest.run', () => {
   });
 
   it('posts nothing when no signal qualifies', async () => {
-    stubPool({ quotes: QUOTES, seen: SEEN, histories: [] });
+    stubPool({ quotes: QUOTES, seen: SEEN, aggregates: AGGREGATES });
     detectSignalsMock.mockReturnValue([]);
     const { client, sends } = fakeClient([{ id: CHANNEL }]);
 
@@ -391,7 +413,7 @@ describe('MarketDigest.run', () => {
     stubPool({
       quotes: QUOTES,
       seen: SEEN,
-      histories: [],
+      aggregates: AGGREGATES,
       snapshotAt: new Date(NOW.getTime() - 11 * 60_000),
     });
     const { client, sends } = fakeClient([{ id: CHANNEL }]);
@@ -403,7 +425,7 @@ describe('MarketDigest.run', () => {
   });
 
   it('posts one message per subscribed channel', async () => {
-    stubPool({ quotes: QUOTES, seen: SEEN, histories: [] });
+    stubPool({ quotes: QUOTES, seen: SEEN, aggregates: AGGREGATES });
     const { client, sends } = fakeClient([{ id: 'channel-a' }, { id: 'channel-b' }]);
 
     const result = await MarketDigest.run(client, GUILD, [
@@ -417,7 +439,7 @@ describe('MarketDigest.run', () => {
   });
 
   it('stamps the last send of a channel after a successful send', async () => {
-    stubPool({ quotes: QUOTES, seen: SEEN, histories: [] });
+    stubPool({ quotes: QUOTES, seen: SEEN, aggregates: AGGREGATES });
     const { client } = fakeClient([{ id: CHANNEL }]);
 
     await MarketDigest.run(client, GUILD, [subscription()]);
@@ -426,7 +448,7 @@ describe('MarketDigest.run', () => {
   });
 
   it('skips a channel missing from the cache of the guild and deletes its row', async () => {
-    stubPool({ quotes: QUOTES, seen: SEEN, histories: [] });
+    stubPool({ quotes: QUOTES, seen: SEEN, aggregates: AGGREGATES });
     const { client, sends } = fakeClient([{ id: 'channel-other' }]);
 
     const result = await MarketDigest.run(client, GUILD, [
@@ -439,7 +461,7 @@ describe('MarketDigest.run', () => {
   });
 
   it('drops a channel the bot may not post in and deletes its row', async () => {
-    stubPool({ quotes: QUOTES, seen: SEEN, histories: [] });
+    stubPool({ quotes: QUOTES, seen: SEEN, aggregates: AGGREGATES });
     const { client, sends } = fakeClient([{ id: CHANNEL, canPost: false }]);
 
     const result = await MarketDigest.run(client, GUILD, [subscription()]);
@@ -450,7 +472,7 @@ describe('MarketDigest.run', () => {
   });
 
   it('keeps posting to the other channels when one channel fails', async () => {
-    stubPool({ quotes: QUOTES, seen: SEEN, histories: [] });
+    stubPool({ quotes: QUOTES, seen: SEEN, aggregates: AGGREGATES });
     const { client, sends } = fakeClient([{ id: 'channel-a', fail: true }, { id: 'channel-b' }]);
 
     const result = await MarketDigest.run(client, GUILD, [
@@ -464,7 +486,7 @@ describe('MarketDigest.run', () => {
   });
 
   it('posts the five largest deviations when eight signals qualify', async () => {
-    stubPool({ quotes: QUOTES, seen: SEEN, histories: [] });
+    stubPool({ quotes: QUOTES, seen: SEEN, aggregates: AGGREGATES });
     detectSignalsMock.mockReturnValue(EIGHT_SIGNALS);
     const { client, sends } = fakeClient([{ id: CHANNEL }]);
 
@@ -483,7 +505,7 @@ describe('MarketDigest.run', () => {
   });
 
   it('sends the digest with the notifications suppressed', async () => {
-    stubPool({ quotes: QUOTES, seen: SEEN, histories: [] });
+    stubPool({ quotes: QUOTES, seen: SEEN, aggregates: AGGREGATES });
     const { client, sends } = fakeClient([{ id: CHANNEL }]);
 
     await MarketDigest.run(client, GUILD, [subscription()]);
@@ -492,7 +514,7 @@ describe('MarketDigest.run', () => {
   });
 
   it('states the number of eligible items in the header instead of the catalogue size', async () => {
-    stubPool({ quotes: QUOTES, seen: SEEN, histories: [] });
+    stubPool({ quotes: QUOTES, seen: SEEN, aggregates: AGGREGATES });
     const { client, sends } = fakeClient([{ id: CHANNEL }]);
 
     await MarketDigest.run(client, GUILD, [subscription()]);
@@ -503,7 +525,7 @@ describe('MarketDigest.run', () => {
   });
 
   it('renders every field of an item line', async () => {
-    stubPool({ quotes: QUOTES, seen: SEEN, histories: [] });
+    stubPool({ quotes: QUOTES, seen: SEEN, aggregates: AGGREGATES });
     const { client, sends } = fakeClient([{ id: CHANNEL }]);
 
     await MarketDigest.run(client, GUILD, [subscription()]);
@@ -523,7 +545,7 @@ describe('MarketDigest.run', () => {
   });
 
   it('says "one notable move" instead of "1 notable moves"', async () => {
-    stubPool({ quotes: QUOTES, seen: SEEN, histories: [] });
+    stubPool({ quotes: QUOTES, seen: SEEN, aggregates: AGGREGATES });
     detectSignalsMock.mockReturnValue([SIGNALS[0]]);
     const { client, sends } = fakeClient([{ id: CHANNEL }]);
 
@@ -537,7 +559,7 @@ describe('MarketDigest.run', () => {
   });
 
   it("adds the game's trade averages on their own line", async () => {
-    stubPool({ quotes: QUOTES, seen: SEEN, histories: [] });
+    stubPool({ quotes: QUOTES, seen: SEEN, aggregates: AGGREGATES });
     vi.mocked(getPriceAverages).mockResolvedValue({
       avg1d: 750,
       avg7d: 812,
@@ -553,7 +575,7 @@ describe('MarketDigest.run', () => {
   });
 
   it('omits a trade-average window the game reported as zero', async () => {
-    stubPool({ quotes: QUOTES, seen: SEEN, histories: [] });
+    stubPool({ quotes: QUOTES, seen: SEEN, aggregates: AGGREGATES });
     vi.mocked(getPriceAverages).mockResolvedValue({
       avg1d: 0,
       avg7d: 812,
@@ -571,7 +593,7 @@ describe('MarketDigest.run', () => {
   });
 
   it('rounds a fractional average instead of printing its full precision', async () => {
-    stubPool({ quotes: QUOTES, seen: SEEN, histories: [] });
+    stubPool({ quotes: QUOTES, seen: SEEN, aggregates: AGGREGATES });
     detectSignalsMock.mockReturnValue([
       signal({
         itemId: 99,
@@ -596,7 +618,7 @@ describe('MarketDigest.run', () => {
   });
 
   it('titles the embed with the current time and the fixed footer', async () => {
-    stubPool({ quotes: QUOTES, seen: SEEN, histories: [] });
+    stubPool({ quotes: QUOTES, seen: SEEN, aggregates: AGGREGATES });
     const { client, sends } = fakeClient([{ id: CHANNEL }]);
 
     await MarketDigest.run(client, GUILD, [subscription()]);
@@ -610,7 +632,7 @@ describe('MarketDigest.run', () => {
     stubPool({
       quotes: QUOTES,
       seen: SEEN,
-      histories: [],
+      aggregates: AGGREGATES,
       cooldowns: [cooldown(GUILD, 46, 'down', 60)],
     });
     const { client, sends } = fakeClient([{ id: CHANNEL }]);
@@ -625,7 +647,7 @@ describe('MarketDigest.run', () => {
     stubPool({
       quotes: QUOTES,
       seen: SEEN,
-      histories: [],
+      aggregates: AGGREGATES,
       cooldowns: [cooldown(GUILD, 46, 'down', 6 * 60 + 5)],
     });
     const { client, sends } = fakeClient([{ id: CHANNEL }]);
@@ -640,7 +662,7 @@ describe('MarketDigest.run', () => {
     stubPool({
       quotes: QUOTES,
       seen: SEEN,
-      histories: [],
+      aggregates: AGGREGATES,
       cooldowns: [cooldown(GUILD, 46, 'up', 60)],
     });
     const { client, sends } = fakeClient([{ id: CHANNEL }]);
@@ -655,7 +677,7 @@ describe('MarketDigest.run', () => {
     stubPool({
       quotes: QUOTES,
       seen: SEEN,
-      histories: [],
+      aggregates: AGGREGATES,
       cooldowns: [cooldown('guild-other', 46, 'down', 60)],
     });
     const { client, sends } = fakeClient([{ id: CHANNEL }]);
@@ -670,7 +692,7 @@ describe('MarketDigest.run', () => {
     stubPool({
       quotes: QUOTES,
       seen: SEEN,
-      histories: [],
+      aggregates: AGGREGATES,
       cooldowns: [cooldown(GUILD, 46, 'down', 60)],
     });
     const { client } = fakeClient([{ id: CHANNEL }]);
@@ -686,7 +708,7 @@ describe('MarketDigest.run', () => {
   });
 
   it('never feeds a zero ask to the signal engine', async () => {
-    stubPool({ quotes: QUOTES, seen: SEEN, histories: [] });
+    stubPool({ quotes: QUOTES, seen: SEEN, aggregates: AGGREGATES });
     const { client } = fakeClient([{ id: CHANNEL }]);
 
     await MarketDigest.run(client, GUILD, [subscription()]);
@@ -696,19 +718,32 @@ describe('MarketDigest.run', () => {
     expect(inputs.every((input) => (input.currentAsk ?? 0) > 0)).toBe(true);
   });
 
-  it('asks for the history of every candidate in one query', async () => {
-    stubPool({ quotes: QUOTES, seen: SEEN, histories: [] });
+  it('feeds the window aggregate of every candidate to the signal engine', async () => {
+    stubPool({ quotes: QUOTES, seen: SEEN, aggregates: AGGREGATES });
     const { client } = fakeClient([{ id: CHANNEL }]);
 
     await MarketDigest.run(client, GUILD, [subscription()]);
 
-    const historyCalls = sqlCalls().filter((call) => call.sql.includes('item_id = ANY($1)'));
-    expect(historyCalls).toHaveLength(1);
-    expect(historyCalls[0].params[0]).toEqual([46, 12, 99, 8]);
+    const inputs = detectSignalsMock.mock.calls[0][0] as SignalInput[];
+    expect(inputs[0].askAggregate).toEqual({ count: 24, sum: 15_648, lo: 634, hi: 700 });
+    expect(inputs[1].askAggregate).toEqual({ count: 24, sum: 4_296, lo: 176, hi: 200 });
+    expect(inputs[3].askAggregate).toEqual({ count: 0, sum: 0, lo: 0, hi: 0 });
+  });
+
+  it('asks for the window aggregates of every candidate in one query', async () => {
+    stubPool({ quotes: QUOTES, seen: SEEN, aggregates: AGGREGATES });
+    const { client } = fakeClient([{ id: CHANNEL }]);
+
+    await MarketDigest.run(client, GUILD, [subscription()]);
+
+    const aggregateCalls = sqlCalls().filter((call) => call.sql.includes('GROUP BY item_id'));
+    expect(aggregateCalls).toHaveLength(1);
+    expect(aggregateCalls[0].params[0]).toEqual([46, 12, 99, 8]);
+    expect(aggregateCalls[0].sql).toContain('item_id = ANY($1)');
   });
 
   it('drops an item that was not seen in the last two polls', async () => {
-    stubPool({ quotes: QUOTES, seen: [46, 12, 99], histories: [] });
+    stubPool({ quotes: QUOTES, seen: [46, 12, 99], aggregates: AGGREGATES });
     const { client } = fakeClient([{ id: CHANNEL }]);
 
     await MarketDigest.run(client, GUILD, [subscription()]);
@@ -718,7 +753,7 @@ describe('MarketDigest.run', () => {
   });
 
   it('looks up the name of the posted items only', async () => {
-    stubPool({ quotes: QUOTES, seen: SEEN, histories: [] });
+    stubPool({ quotes: QUOTES, seen: SEEN, aggregates: AGGREGATES });
     detectSignalsMock.mockReturnValue(EIGHT_SIGNALS);
     const { client } = fakeClient([{ id: CHANNEL }]);
 
@@ -728,7 +763,7 @@ describe('MarketDigest.run', () => {
   });
 
   it('falls back to the item id when the catalogue has no row', async () => {
-    stubPool({ quotes: QUOTES, seen: SEEN, histories: [] });
+    stubPool({ quotes: QUOTES, seen: SEEN, aggregates: AGGREGATES });
     getByIdMock.mockResolvedValue(null);
     detectSignalsMock.mockReturnValue([
       signal({ itemId: 4242, direction: 'up', dev: 0.5, currentAsk: 10, avgAsk: 5, position: 1 }),
@@ -741,7 +776,7 @@ describe('MarketDigest.run', () => {
   });
 
   it('states the time of the previous digest of the channel', async () => {
-    stubPool({ quotes: QUOTES, seen: SEEN, histories: [] });
+    stubPool({ quotes: QUOTES, seen: SEEN, aggregates: AGGREGATES });
     const { client, sends } = fakeClient([{ id: CHANNEL }]);
 
     await MarketDigest.run(client, GUILD, [
@@ -779,7 +814,7 @@ describe('MarketDigest.start', () => {
       ],
       quotes: QUOTES,
       seen: SEEN,
-      histories: [],
+      aggregates: AGGREGATES,
     });
     const { client, sends } = fakeClient([{ id: CHANNEL }]);
 
@@ -803,7 +838,7 @@ describe('MarketDigest.start', () => {
       ],
       quotes: QUOTES,
       seen: SEEN,
-      histories: [],
+      aggregates: AGGREGATES,
     });
     const { client, sends } = fakeClient([
       { id: CHANNEL },
@@ -827,7 +862,7 @@ describe('MarketDigest.start', () => {
       ],
       quotes: QUOTES,
       seen: SEEN,
-      histories: [],
+      aggregates: AGGREGATES,
     });
     const { client, sends } = fakeClient([{ id: CHANNEL }]);
 
@@ -845,7 +880,7 @@ describe('MarketDigest.start', () => {
       ],
       quotes: QUOTES,
       seen: SEEN,
-      histories: [],
+      aggregates: AGGREGATES,
     });
     const { client, sends } = fakeClient([{ id: CHANNEL }]);
 
@@ -862,7 +897,7 @@ describe('MarketDigest.start', () => {
       ],
       quotes: QUOTES,
       seen: SEEN,
-      histories: [],
+      aggregates: AGGREGATES,
     });
     const { client, sends } = fakeClient([{ id: CHANNEL }]);
 
@@ -898,7 +933,7 @@ describe('MarketDigest.start', () => {
   });
 
   it('stops the scheduler', async () => {
-    stubPool({ quotes: QUOTES, seen: SEEN, histories: [] });
+    stubPool({ quotes: QUOTES, seen: SEEN, aggregates: AGGREGATES });
     const { client } = fakeClient([{ id: CHANNEL }]);
 
     await MarketDigest.start(client, 1000);
