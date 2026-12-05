@@ -88,6 +88,8 @@ interface PoolFixture {
   cooldowns?: CooldownFixture[];
   /** The capture time of the newest snapshot; one minute old unless a test says otherwise. */
   snapshotAt?: Date;
+  /** Make the grouped window aggregate fail, as a statement timeout would. */
+  aggregateError?: Error;
 }
 
 /** The cooldown upserts the pool mock received. */
@@ -156,6 +158,7 @@ function stubPool(fixture: PoolFixture = {}): void {
       return { rows, rowCount: rows.length };
     }
     if (sql.includes('GROUP BY item_id')) {
+      if (fixture.aggregateError) throw fixture.aggregateError;
       const rows = fixture.aggregates ?? [];
       return { rows, rowCount: rows.length };
     }
@@ -784,6 +787,23 @@ describe('MarketDigest.run', () => {
     ]);
 
     expect(sentEmbed(sends.get(CHANNEL)!, 0).description).toContain('since 13:30 UTC');
+  });
+
+  it('sends nothing and stamps nothing when the aggregate query times out', async () => {
+    stubPool({
+      subscriptions: [subscription()],
+      quotes: QUOTES,
+      seen: SEEN,
+      aggregateError: new Error('canceling statement due to statement timeout'),
+    });
+    const { client, sends } = fakeClient([{ id: CHANNEL }]);
+
+    await expect(MarketDigest.run(client, GUILD, [subscription()])).rejects.toThrow(
+      'statement timeout',
+    );
+
+    expect(sends.get(CHANNEL)).not.toHaveBeenCalled();
+    expect(markSentCalls).toEqual([]);
   });
 });
 
