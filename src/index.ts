@@ -15,6 +15,7 @@ import { closePool } from './db/pool.js';
 import { redis } from './cache/CacheService.js';
 import { DeeError } from './utils/errors.js';
 import { createLogger } from './utils/logger.js';
+import { instrumentInteraction, recordDuration, startReporter } from './utils/metrics.js';
 import { rateLimiter } from './utils/RateLimiter.js';
 import { registerCommands } from './registerCommands.js';
 import { safeReply } from './ui/reply.js';
@@ -129,6 +130,8 @@ const client = new Client({
 client.on('error', (err) => {
   logger.error('Client error', { error: err instanceof Error ? err.message : String(err) });
 });
+
+const stopReporter = startReporter();
 
 const messageHandler = new MessageHandler(client);
 client.on('messageCreate', (message) => {
@@ -257,6 +260,14 @@ client.once('clientReady', async () => {
 });
 
 client.on('interactionCreate', async (interaction) => {
+  const receivedAt = performance.now();
+  const interactionLabel = interaction.isChatInputCommand()
+    ? interaction.commandName
+    : interaction.isAutocomplete()
+      ? interaction.commandName
+      : 'component';
+  instrumentInteraction(interaction, interactionLabel, receivedAt);
+
   if (interaction.isAutocomplete()) {
     const commandName = interaction.commandName;
     const handler = commandMap[commandName];
@@ -313,6 +324,7 @@ client.on('interactionCreate', async (interaction) => {
   const handler = commandMap[commandName];
   if (!handler) return;
 
+  const started = performance.now();
   try {
     await handler.handle(interaction);
   } catch (err) {
@@ -339,6 +351,8 @@ client.on('interactionCreate', async (interaction) => {
         flags: 64,
       });
     }
+  } finally {
+    recordDuration(`cmd.${commandName}`, performance.now() - started);
   }
 });
 
@@ -354,6 +368,7 @@ async function shutdown(signal: string): Promise<void> {
   await MarketInsights.stop();
   await TradeIngestJob.stop();
   await VaultNotifier.stop();
+  stopReporter();
   await closePool();
   await redis.quit();
   client.destroy();
