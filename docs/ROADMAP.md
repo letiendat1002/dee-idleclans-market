@@ -209,7 +209,7 @@ insight 6, alert 285 item/1 guild, **1 guild thật** (`bot_daily`) — 3 là s�
 Còn mở: Phase 1 (ngưỡng 30), `server_count` lên top.gg khi listing được duyệt, xoá `bot_daily` khi
 Phase 1 xong.
 
-### T14 — Perf & scale · Phase 1 (đo trước) landed, Phase 2 chờ số
+### T14 — Perf & scale · Phase 1+2 landed, chờ owner release
 
 Mục tiêu đã chốt (owner duyệt 2026-12-05): **10 000 guild / 100 000 lệnh/ngày**, p95 ack ≤ 400 ms,
 p99 ≤ 1,2 s, bot ≤ 48 MiB RSS/process, tổng stack ≤ 400 MiB, và **0 byte RSS + 0 request upstream
@@ -246,11 +246,20 @@ dòng trong cửa sổ**. 10 000 guild không làm tick nặng thêm; nút thắ
 tick, mỗi 2 phút) và việc query đó kéo 203 k dòng thô về Node thay vì để SQL gộp. Trên prod
 (450 k dòng/ngày, ~630 item) cửa sổ 24 h là ~450 k dòng ⇒ ước lượng ~1,2 s và ~62 MB mỗi tick.
 
-Ứng viên Phase 2 (chọn khi owner duyệt, mỗi cái một PR): (a) để SQL gộp theo item — trả ~638 dòng
-thay vì 203 k; (b) thu hẹp cửa sổ lịch sử về đúng phần dispatcher cần; (c) index/partition
-`price_snapshots` (`price_snapshots_pkey` 150 MB không index nào đọc); (d) `price_daily` (11 964 dòng)
-làm nguồn series. Proof bar của brief: load harness ✓ (`scripts/load-harness.ts`), golden-file equality
-(khi Phase 2 đổi output), đếm phẳng ✓ (số guild không làm tick nặng thêm), ma trận lỗi (chưa làm).
+Phase 2 đã merge PR #255 (`b6b54db`): dispatcher chỉ đọc series 24 h của item thực sự bắn DM
+(cùng một `since` cho cả tick, sau DM cap); digest dùng một câu SQL gộp theo item
+(`count/sum/min/max`, cùng bộ lọc `ask > 0`), còn `avg = sum / count` vẫn tính ở JavaScript để giữ
+nguyên số double. **Không đổi output, threshold, lịch chạy, upstream request, dependency hay infra.**
+
+Bằng chứng: đối chiếu độc lập trên dev DB 40 item cho **0 mismatch** về count/sum/average
+(`Object.is`)/low/high, 13 442 dòng đọc cũ → 40 dòng aggregate; test DB so sánh trực tiếp aggregate
+với series và signal; full gate **867/867 test (52 file)**. Chạy thật dev bot từ nhánh PR: trước
+**196 959 dòng / 568,83 ms**, sau **1 858 dòng trong report window / aggregate 99,22 ms**, bot vẫn
+healthy. Không có digest mới vì không có signal mới hết cooldown — đúng hành vi, không phải thiếu post.
+
+Còn lại: owner quyết định release Phase 1+2 (`CONVENTIONS.md` §8.3), rồi đọc số production 24–72 h;
+failure matrix của brief chưa làm. Các ứng viên (b) thu hẹp cửa sổ, (c) index/partition và
+(d) `price_daily` chưa cần mở vì nút thắt đã đo đã được xử lý.
 
 ## 2. Measured facts (do not re-measure by guessing)
 
@@ -310,11 +319,11 @@ Posting is on at HORDE on the owner's decision — the gate was re-based rather 
 pattern could only be true for items nobody trades), and `isolated_move` stays unbuildable until the
 market index exists (D32).
 
-**T14 (perf & scale) is the open track.** Phase 1 — the in-process profiler — landed on `develop`
-on 2026-12-05 (PR #252, merge `b85d1d7`) and is **not released**: production still runs the old
-build until the owner decides (`CONVENTIONS.md` §8.3). The next step is not code. Read the real
-numbers off production first, then choose between the three candidates track T14 names. The private
-ledger is `tasks/perf-scale/` in `dee-idleclans-private`.
+**T14 (perf & scale) is the open track.** Phase 1 (PR #252, `b85d1d7`) and Phase 2 (PR #255,
+`b6b54db`) are on `develop` and **not released**: production still runs the old build until the
+owner decides (`CONVENTIONS.md` §8.3). The next step is the owner release decision, then read the
+real production numbers for 24–72 h. The private ledger is `tasks/perf-scale/` in
+`dee-idleclans-private`.
 
 **`v1.8.3` shipped 2026-12-01** and carries `loginWithRetry` (PR #198), so a boot whose DNS is not up
 yet cannot leave the bot online-less but healthy — measured after the power cut, six minutes offline.
@@ -329,6 +338,7 @@ disagrees with this file, this file wins.
 
 | Date | What landed | Evidence |
 | --- | --- | --- |
+| 2026-12-05 | **Perf track Phase 2 — bỏ bulk history read mỗi tick, output giữ nguyên**: dispatcher đọc series 24 h chỉ cho item bắn DM (cùng `since`, sau DM cap); digest đổi ~203 k dòng/tick thành một SQL `GROUP BY item_id` trả `count/sum/min/max` (~600 dòng), average vẫn `sum/count` ở JS nên bit-identical. Đối chiếu dev DB 40 item **0 mismatch**; dev bot thật: **196 959 dòng / 568,83 ms → 1 858 dòng trong report window / 99,22 ms**. Không đổi wording/threshold/schedule/upstream/dependency/infra | PR #255 merge `b6b54db`; typecheck/lint/prettier sạch; **867/867** test (52 file); build sạch; CI xanh; chưa release |
 | 2026-12-05 | **Perf track Phase 1 — bot có profiler trong process**: `src/utils/metrics.ts` (registry bounded 512 sample/label, 64 label) đo `ack.*`/`final.*` (đồng hồ Discord: ack 3 s vs final), `cmd.*`, `sql.*` (kèm pool wait + số dòng), `upstream.*` (status/429/budget skip), `cache.*` hit/miss, `market.poll`, RSS/heap/event-loop p99; một dòng `performance summary` mỗi 5 phút (`PERF_REPORT_MS`). Bọc **tại chỗ** method response của interaction (discord.js 2.6.3 không có hook REST) nên **không đổi hành vi, không dependency mới, không migration, không đụng traffic upstream**. Nền đo lấy trước khi code: upstream `prices/latest` 1,25–1,48 s + giới hạn **50 req/phút**, `price_snapshots` 6 998 665 dòng / 1 097 MB (index pkey 150 MB không ai đọc), `renderHistoryPng` 12 ms ⇒ **không port Rust**. Track T14 mở ở §1 | PR #252; typecheck/lint/prettier sạch; **856/856** test (51 file); build sạch |
 | 2026-12-02 | **top.gg: submit xong** — 4 bước (ID → Details → Review → Verification) với headline 136 ký tự, long description 1 227, category `Idle Game`/`Idle Clans` (tự tạo)/`Game`/`Utility`/`stats`, English, invite `permissions=2147535872` (form mặc định `0` sẽ làm `/graph` không gửi được PNG), repo, support = invite `fepAZKG2Ss`, website. Đang **verification queue 1–2 tuần**; trang 404 tới khi duyệt. Đồng thời **đo lường MK-G1**: migration `021_bot_daily.sql` + `src/services/BotStats.ts` ghi guild count và số lệnh/ngày (không id người dùng), nối vào ready/guildCreate/guildDelete/interactionCreate | Draft card hiện headline mới; `npm run typecheck` sạch; **831/831** test (50 file); chi tiết field ở `MARKETING-COPY.md` §9.3a, target/proof bar ở §9.5 |
 | 2026-12-02 | **Nghiên cứu 2 kênh marketing + viết sẵn ad**: đọc toàn bộ 6 post trong forum `3rd-party-tools` của server Idle Clans chính thức (không phải server Horde) — Sentinel 194 reply/7 reaction, Skilling Profit Calculator 49/18, Golem Tracker bot 40/6, Clan Tracker 9/3, Loadouts 0/1, Profit Radar mất bài gốc. Rút ra 5 quy luật: mở bằng vấn đề, đúng **một** ảnh chụp UI thật, nêu giới hạn ở cuối, dùng thread làm changelog, kết bằng câu hỏi. Viết sẵn post forum (`/price` `/graph` `/watch` `/digest`, 5 quyền, câu "unofficial" chỉ khi đăng trong server chính thức) và gói top.gg: tái dùng short **136/139**, 12 category, long description, 3 screenshot, không vote reward, không paid | `docs/MARKETING-COPY.md` §9.1–§9.4; `docs/DEFERRED.md` §4.7 (MK-B5 autoposter, MK-B6 post), G4 skip + G5 ✅; nguồn top.gg: add-bot guide, v1 schema, thông báo "no bump" của bot top.gg, trang auctions |
