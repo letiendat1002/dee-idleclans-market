@@ -231,12 +231,26 @@ thì đếm chứ không mất im lặng); `ack.*`/`final.*` (hai đồng hồ D
 (`PERF_REPORT_MS` để đổi). **Không đổi hành vi**: chỉ bọc method response của interaction + đo quanh
 call site; không dependency mới, không migration, không đụng traffic upstream.
 
-Còn mở (Phase 2, chỉ làm khi Phase 1 có số): đường **O(users)** duy nhất là
-`SnapshotStore.askHistories(itemIds[], since)` (`WHERE item_id = ANY($1)`) vẫn materialize
-O(watches × số dòng window) — dùng bởi `AlertDispatcher.ts:167` và `MarketDigest.ts:419`; index
-`price_snapshots_pkey` 150 MB không index nào đọc → cân nhắc index theo `(item_id, captured_at DESC)`
-hoặc partition theo ngày; `price_daily` chỉ 11 964 dòng nên rollup sẵn có thể phục vụ series. Proof bar
-của brief: load harness + golden-file equality + đếm phẳng ở 2/100/1k/10k guilds + ma trận lỗi.
+**Đo được 2026-12-05** (`scripts/load-harness.ts`, dev DB: 638 item có giá, 23,6 ngày lịch sử):
+
+| cửa sổ | dòng về Node | thời gian | heap |
+| --- | --- | --- | --- |
+| 24 h (đúng cửa sổ dispatcher) | 203 324 | 564,6 ms | +27,9 MB |
+| 7 ngày | 824 315 | 2 127 ms | +44,6 MB |
+| 30 ngày | 3 800 578 | 8 048 ms | +197 MB |
+
+`latestQuotesFor` 3–15 ms (phẳng); `watchlists` listAll 4 ms (0 dòng) — **đây mới là phần duy nhất
+theo số guild**. Kết luận quan trọng, và nó **đảo** cách ghi "O(users)" trước đây: item id được
+dedupe trước khi query, nên giá của tick **không** theo số guild, mà theo **số item khác nhau × số
+dòng trong cửa sổ**. 10 000 guild không làm tick nặng thêm; nút thắt là cửa sổ 24 h (203 k dòng mỗi
+tick, mỗi 2 phút) và việc query đó kéo 203 k dòng thô về Node thay vì để SQL gộp. Trên prod
+(450 k dòng/ngày, ~630 item) cửa sổ 24 h là ~450 k dòng ⇒ ước lượng ~1,2 s và ~62 MB mỗi tick.
+
+Ứng viên Phase 2 (chọn khi owner duyệt, mỗi cái một PR): (a) để SQL gộp theo item — trả ~638 dòng
+thay vì 203 k; (b) thu hẹp cửa sổ lịch sử về đúng phần dispatcher cần; (c) index/partition
+`price_snapshots` (`price_snapshots_pkey` 150 MB không index nào đọc); (d) `price_daily` (11 964 dòng)
+làm nguồn series. Proof bar của brief: load harness ✓ (`scripts/load-harness.ts`), golden-file equality
+(khi Phase 2 đổi output), đếm phẳng ✓ (số guild không làm tick nặng thêm), ma trận lỗi (chưa làm).
 
 ## 2. Measured facts (do not re-measure by guessing)
 
