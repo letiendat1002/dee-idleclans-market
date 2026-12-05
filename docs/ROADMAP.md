@@ -209,6 +209,35 @@ insight 6, alert 285 item/1 guild, **1 guild thật** (`bot_daily`) — 3 là s�
 Còn mở: Phase 1 (ngưỡng 30), `server_count` lên top.gg khi listing được duyệt, xoá `bot_daily` khi
 Phase 1 xong.
 
+### T14 — Perf & scale · Phase 1 (đo trước) landed, Phase 2 chờ số
+
+Mục tiêu đã chốt (owner duyệt 2026-12-05): **10 000 guild / 100 000 lệnh/ngày**, p95 ack ≤ 400 ms,
+p99 ≤ 1,2 s, bot ≤ 48 MiB RSS/process, tổng stack ≤ 400 MiB, và **0 byte RSS + 0 request upstream
+tăng theo user**. Hard invariant: output mọi lệnh **byte-for-byte giống hôm nay**; upstream game API
+không được tăng tải (≤ 720 price polls/ngày, ≤ 50 history req/phút); **không thêm always-on infra**;
+**không port Rust** — `renderHistoryPng` đo 12 ms (29 → 720 điểm phẳng) nên nó không phải nút thắt.
+
+Số đo thật trên prod 2026-12-05 (đừng đo lại bằng phỏng đoán): upstream `prices/latest` 1,25–1,48 s,
+history 0,56–1,07 s, `X-Rate-Limit-Limit: 1m` = **50 req/phút** (burst 60 → 429), period hợp lệ
+`1d,7d,30d,1y`; hot query Postgres 1,1–2,2 ms (series 7 ngày 29 ms); `price_snapshots` **6 998 665 dòng /
+1 097 MB** (564 MB heap + 533 MB index), 3 index (`idx_snapshots_item_time` 339 MB / 30,4 M tuple đọc,
+`price_snapshots_pkey` 150 MB / 0 scan, `idx_snapshots_time` 45 MB / 155 M tuple đọc), ~450 k dòng/ngày;
+bot 38,5 MiB RSS / 0,00 % CPU, Postgres 277 MiB, Redis 13,5 MiB; hiện **2 guild / 2 lệnh/ngày**.
+
+Phase 1 (PR #252): `src/utils/metrics.ts` — registry bounded (512 sample/label, 64 label, label bị bỏ
+thì đếm chứ không mất im lặng); `ack.*`/`final.*` (hai đồng hồ Discord: ack 3 s, final là câu trả lời),
+`cmd.*`, `sql.*` (kèm pool wait + số dòng), `upstream.*` (status, 429, call bị budget bỏ qua),
+`cache.*` hit/miss, `market.poll`, RSS/heap/event-loop p99; một dòng `performance summary` mỗi 5 phút
+(`PERF_REPORT_MS` để đổi). **Không đổi hành vi**: chỉ bọc method response của interaction + đo quanh
+call site; không dependency mới, không migration, không đụng traffic upstream.
+
+Còn mở (Phase 2, chỉ làm khi Phase 1 có số): đường **O(users)** duy nhất là
+`SnapshotStore.askHistories(itemIds[], since)` (`WHERE item_id = ANY($1)`) vẫn materialize
+O(watches × số dòng window) — dùng bởi `AlertDispatcher.ts:167` và `MarketDigest.ts:419`; index
+`price_snapshots_pkey` 150 MB không index nào đọc → cân nhắc index theo `(item_id, captured_at DESC)`
+hoặc partition theo ngày; `price_daily` chỉ 11 964 dòng nên rollup sẵn có thể phục vụ series. Proof bar
+của brief: load harness + golden-file equality + đếm phẳng ở 2/100/1k/10k guilds + ma trận lỗi.
+
 ## 2. Measured facts (do not re-measure by guessing)
 
 | Fact | Value | Source |
@@ -280,6 +309,7 @@ disagrees with this file, this file wins.
 
 | Date | What landed | Evidence |
 | --- | --- | --- |
+| 2026-12-05 | **Perf track Phase 1 — bot có profiler trong process**: `src/utils/metrics.ts` (registry bounded 512 sample/label, 64 label) đo `ack.*`/`final.*` (đồng hồ Discord: ack 3 s vs final), `cmd.*`, `sql.*` (kèm pool wait + số dòng), `upstream.*` (status/429/budget skip), `cache.*` hit/miss, `market.poll`, RSS/heap/event-loop p99; một dòng `performance summary` mỗi 5 phút (`PERF_REPORT_MS`). Bọc **tại chỗ** method response của interaction (discord.js 2.6.3 không có hook REST) nên **không đổi hành vi, không dependency mới, không migration, không đụng traffic upstream**. Nền đo lấy trước khi code: upstream `prices/latest` 1,25–1,48 s + giới hạn **50 req/phút**, `price_snapshots` 6 998 665 dòng / 1 097 MB (index pkey 150 MB không ai đọc), `renderHistoryPng` 12 ms ⇒ **không port Rust**. Track T14 mở ở §1 | PR #252; typecheck/lint/prettier sạch; **856/856** test (51 file); build sạch |
 | 2026-12-02 | **top.gg: submit xong** — 4 bước (ID → Details → Review → Verification) với headline 136 ký tự, long description 1 227, category `Idle Game`/`Idle Clans` (tự tạo)/`Game`/`Utility`/`stats`, English, invite `permissions=2147535872` (form mặc định `0` sẽ làm `/graph` không gửi được PNG), repo, support = invite `fepAZKG2Ss`, website. Đang **verification queue 1–2 tuần**; trang 404 tới khi duyệt. Đồng thời **đo lường MK-G1**: migration `021_bot_daily.sql` + `src/services/BotStats.ts` ghi guild count và số lệnh/ngày (không id người dùng), nối vào ready/guildCreate/guildDelete/interactionCreate | Draft card hiện headline mới; `npm run typecheck` sạch; **831/831** test (50 file); chi tiết field ở `MARKETING-COPY.md` §9.3a, target/proof bar ở §9.5 |
 | 2026-12-02 | **Nghiên cứu 2 kênh marketing + viết sẵn ad**: đọc toàn bộ 6 post trong forum `3rd-party-tools` của server Idle Clans chính thức (không phải server Horde) — Sentinel 194 reply/7 reaction, Skilling Profit Calculator 49/18, Golem Tracker bot 40/6, Clan Tracker 9/3, Loadouts 0/1, Profit Radar mất bài gốc. Rút ra 5 quy luật: mở bằng vấn đề, đúng **một** ảnh chụp UI thật, nêu giới hạn ở cuối, dùng thread làm changelog, kết bằng câu hỏi. Viết sẵn post forum (`/price` `/graph` `/watch` `/digest`, 5 quyền, câu "unofficial" chỉ khi đăng trong server chính thức) và gói top.gg: tái dùng short **136/139**, 12 category, long description, 3 screenshot, không vote reward, không paid | `docs/MARKETING-COPY.md` §9.1–§9.4; `docs/DEFERRED.md` §4.7 (MK-B5 autoposter, MK-B6 post), G4 skip + G5 ✅; nguồn top.gg: add-bot guide, v1 schema, thông báo "no bump" của bot top.gg, trang auctions |
 | 2026-12-02 | **Site publish (đóng MK-B2)** — merge `develop` → `production` để Pages dựng lại `site/**`. Đây là **publish, không phải release**: không đổi `src/`, nên không bump `1.8.5`, không tag, không announce; bước deploy trên host không chạy được từ phiên này (`ssh root@dee` → `Permission denied (publickey)`), và không có gì để deploy. Owner đồng thời **skip MK-B1 (avatar), MK-B3 (top.gg), MK-B4 (ảnh showcase)** | PR #218 merge `cced17d`; pages run `46895802602` success; live `https://letiendat1002.github.io/dee-idleclans-helper/` → footer `Built by HRDDee.`, FAQ `Who runs it?`, **0** chuỗi "not affiliated" trên index, privacy/terms vẫn còn câu pháp lý |
