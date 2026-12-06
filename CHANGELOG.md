@@ -14,6 +14,24 @@ referenced here; it keeps its own history.
 
 ## [Unreleased]
 
+## [1.9.3] - 2026-12-06
+
+### Changed
+- The digest now aggregates each item's 24-hour window in SQL (`count`, `sum`, `min`, `max`) instead
+  of loading every snapshot row into the bot, and the alert dispatcher reads that window only for
+  items that actually fire. Output, thresholds, schedule, upstream traffic and schema are unchanged.
+- The bot now records bounded in-process performance metrics and prints one `performance summary`
+  line every five minutes: acknowledgement/final latency, command, SQL, upstream, cache, market
+  poll, RSS, heap and event-loop p99. No new dependency or always-on infrastructure.
+
+### Added
+- The verification harness covers exhaustive equivalence (634 items), 1,200 property cases, timeout
+  failures, a live alert and digest, a 10,000-watch no-fire tick and an 8-hour soak.
+
+Docs: `docs/ROADMAP.md` records the release, the measured before/after and the two limits that remain
+(10k Discord fanout is not measurable locally; p95 rose after a host suspend and returned to 194 ms
+on the post-soak spot check).
+
 ## [1.9.2] - 2026-12-04
 
 ### Changed
