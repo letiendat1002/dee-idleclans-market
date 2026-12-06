@@ -130,7 +130,7 @@ Owner quyết trong turn 2026-12-02: **B2 làm ngay, B1/B3/B4 tạm skip**.
 | MK-B3 | **top.gg listing** | ✅ **submitted 2026-12-02** | 4 bước xong, đang **verification queue 1–2 tuần**, trang 404 tới khi duyệt. Nội dung đã gửi ghi ở `MARKETING-COPY.md` §9.3a. |
 | MK-B4 | **Ảnh showcase cũ** (raw OAuth URL + dòng "kick then re-invite") | ⏸ skip (owner) | Kéo theo MK-G3 (README không ảnh) và MK-G6 (không demo động) vẫn mở. |
 | MK-B5 | **top.gg không thấy server count** — top.gg chỉ hiện số bot tự post; chưa có autoposter và chưa có token | chờ listing được duyệt để lấy token (`bot_daily.guilds` đã có sẵn số để post) | ~30 dòng TS: post lúc startup + `guildCreate`/`guildDelete` + heartbeat ngày |
-| MK-B6 | **Post forum `3rd-party-tools`** — **đã gửi 2026-12-03**, đang chờ moderator duyệt | copy final không ảnh (`MARKETING-COPY.md` §9.2); thread thành nhà của tool khi được duyệt | đóng khi post hiện công khai; bắt đầu đếm reply (target ≥ 40) |
+| MK-B6 | **Post forum `3rd-party-tools`** — **2026-12-05: server chặn link**, câu trả lời là `This can't be sent because it contains content blocked by this server`; post chưa tồn tại | plan A bỏ dòng invite `discord.gg` (1 954 ký tự, còn 3 link, còn dư 43) — nếu vẫn bị chặn thì plan B 1 724 ký tự **không URL nào**; support server dời vào bio profile owner (4 dòng, 206 ký tự, cap 190 nên dòng `Join Horde` là dòng có thể bị cắt); ảnh sẵn `docs-private/assets/forum-ad-cursed-flax-1600x900.png`; copy + luật đo ở `MARKETING-COPY.md` §9.2/§9.2a; post test `3rd-test` thread `1578700266201554957` giữ bản trước fact-check, không phải bản đăng | đóng khi post công khai; sau đó đếm reply (target ≥ 40) và trả lời trong 10 phút đầu theo 3 mẫu ở §9.2 |
 
 ### 4.2 Gap — chưa biết / chưa chứng minh
 

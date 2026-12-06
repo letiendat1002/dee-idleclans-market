@@ -26,7 +26,7 @@ vi.mock('../services/IdleClansApi.js', () => ({
 }));
 
 import { AlertDispatcher, type AlertClient } from './AlertDispatcher.js';
-import { ICONS } from '../ui/theme.js';
+import { formatMoney, ICONS } from '../ui/theme.js';
 
 /** One row of the `watchlists` table, as Postgres returns it. */
 interface WatchFixture {
@@ -76,6 +76,10 @@ function install(scenario: {
   quotes: QuoteFixture[];
   history?: HistoryFixture[];
   snapshotAt?: Date | null;
+  historyError?: Error;
+  quotesError?: Error;
+  snapshotError?: Error;
+  rowsError?: Error;
 }): void {
   updates = [];
   queryMock.mockReset();
@@ -85,14 +89,19 @@ function install(scenario: {
       return { rowCount: 1 };
     }
     if (/MAX\(captured_at\)/.test(sql)) {
+      if (scenario.snapshotError) throw scenario.snapshotError;
       return {
         rows: [
           { captured_at: scenario.snapshotAt === undefined ? new Date() : scenario.snapshotAt },
         ],
       };
     }
-    if (/FROM watchlists ORDER BY id/.test(sql)) return { rows: scenario.rows };
+    if (/FROM watchlists ORDER BY id/.test(sql)) {
+      if (scenario.rowsError) throw scenario.rowsError;
+      return { rows: scenario.rows };
+    }
     if (/unnest\(\$1::int\[\]\)/.test(sql)) {
+      if (scenario.quotesError) throw scenario.quotesError;
       return {
         rows: scenario.quotes.map((quote) => ({
           item_id: quote.itemId,
@@ -103,8 +112,10 @@ function install(scenario: {
         })),
       };
     }
-    if (/SELECT item_id, ask FROM price_snapshots/.test(sql))
+    if (/SELECT item_id, ask FROM price_snapshots/.test(sql)) {
+      if (scenario.historyError) throw scenario.historyError;
       return { rows: scenario.history ?? [] };
+    }
     throw new Error(`unexpected SQL: ${sql}`);
   });
 }
@@ -129,6 +140,18 @@ function sentEmbed(payload: MessageCreateOptions | undefined): APIEmbed {
   if (!first) throw new Error('no embed was sent');
   if ('toJSON' in first) return first.toJSON();
   return first;
+}
+
+/** The 24h ask-history reads the dispatcher issued, with the ids and window of each. */
+function historyCalls(): Array<{ ids: number[]; since: Date }> {
+  const calls = queryMock.mock.calls.filter(([sql]) =>
+    /SELECT item_id, ask FROM price_snapshots/.test(String(sql)),
+  );
+
+  return calls.map((call) => {
+    const params = (call[1] ?? []) as unknown[];
+    return { ids: params[0] as number[], since: params[1] as Date };
+  });
 }
 
 beforeEach(() => {
@@ -177,6 +200,32 @@ describe('AlertDispatcher.run', () => {
     const call = queryMock.mock.calls.find(([sql]) => String(sql).includes('unnest($1::int[])'));
     expect(call).toBeDefined();
     expect(call?.[1]).toEqual([[46, 12]]);
+  });
+
+  it('keeps one tick at three reads from 2 to 10,000 non-firing watches', async () => {
+    for (const size of [2, 100, 1_000, 10_000]) {
+      install({
+        rows: Array.from({ length: size }, (_, i) =>
+          watch({
+            id: i + 1,
+            itemId: 46,
+            direction: 'below',
+            threshold: 3_200,
+            armed: true,
+          }),
+        ),
+        quotes: [{ itemId: 46, ask: 3_300 }],
+      });
+      const { client, send } = fakeClient();
+
+      const result = await AlertDispatcher.run(client, { pacingMs: 0 });
+
+      expect(result.evaluated).toBe(size);
+      expect(result.fired).toBe(0);
+      expect(queryMock.mock.calls).toHaveLength(3);
+      expect(send).not.toHaveBeenCalled();
+      expect(updates).toHaveLength(0);
+    }
   });
 
   it('does not fire again while the price stays below the threshold', async () => {
@@ -383,7 +432,7 @@ describe('AlertDispatcher.run', () => {
     }
   });
 
-  it('reads the 24h history of every watched item in one query', async () => {
+  it('reads no 24h history when no alert fires', async () => {
     install({
       rows: [
         watch({ id: 1, itemId: 46, direction: 'below', threshold: 3_200, armed: false }),
@@ -398,10 +447,96 @@ describe('AlertDispatcher.run', () => {
 
     await AlertDispatcher.run(client, { pacingMs: 0 });
 
-    const historyCalls = queryMock.mock.calls.filter(([sql]) =>
-      /SELECT item_id, ask FROM price_snapshots/.test(String(sql)),
+    expect(historyCalls()).toHaveLength(0);
+  });
+
+  it('reads the 24h history of the item that fires, and of no other item', async () => {
+    install({
+      rows: [
+        watch({ id: 1, itemId: 46, direction: 'below', threshold: 3_200, armed: true }),
+        watch({ id: 2, itemId: 135, direction: 'below', threshold: 100, armed: true }),
+      ],
+      quotes: [
+        { itemId: 46, ask: 3_199 },
+        { itemId: 135, ask: 200 },
+      ],
+    });
+    const { client } = fakeClient();
+
+    await AlertDispatcher.run(client, { pacingMs: 0 });
+
+    const calls = historyCalls();
+    expect(calls).toHaveLength(1);
+    expect(calls[0].ids).toEqual([46]);
+  });
+
+  it('reads the same 24h window for every item that fires', async () => {
+    install({
+      rows: [
+        watch({ id: 1, itemId: 46, direction: 'below', threshold: 3_200, armed: true }),
+        watch({ id: 2, itemId: 135, direction: 'below', threshold: 100, armed: true }),
+      ],
+      quotes: [
+        { itemId: 46, ask: 3_199 },
+        { itemId: 135, ask: 90 },
+      ],
+    });
+    const { client } = fakeClient();
+
+    await AlertDispatcher.run(client, { pacingMs: 0 });
+
+    const calls = historyCalls();
+    expect(calls.map((call) => call.ids)).toEqual([[46], [135]]);
+
+    // One tick stamps every DM with one instant, so every window hangs off it.
+    const firedAt = updates[0].params[1] as Date;
+    const window = 24 * 60 * 60 * 1000;
+    for (const call of calls) {
+      expect(call.since).toBeInstanceOf(Date);
+      expect(call.since.getTime()).toBe(firedAt.getTime() - window);
+    }
+  });
+
+  it('never reads the history of a row the per-run DM cap skipped', async () => {
+    install({
+      rows: [
+        watch({ id: 1, itemId: 46, direction: 'below', threshold: 3_200, armed: true }),
+        watch({ id: 2, itemId: 135, direction: 'below', threshold: 100, armed: true }),
+      ],
+      quotes: [
+        { itemId: 46, ask: 3_199 },
+        { itemId: 135, ask: 90 },
+      ],
+    });
+    const { client, send } = fakeClient();
+
+    const result = await AlertDispatcher.run(client, { pacingMs: 0, maxDms: 1 });
+
+    expect(result).toEqual({ evaluated: 2, fired: 1, dmBlocked: 0 });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(historyCalls().map((call) => call.ids)).toEqual([[46]]);
+  });
+
+  it('renders the same snapshot count, average and range from the fired item history', async () => {
+    const series = [3_322, 0, 3_400];
+    install({
+      rows: [watch({ itemId: 46, direction: 'below', threshold: 3_200, armed: true })],
+      quotes: [{ itemId: 46, ask: 3_199, askVolume: 9_243 }],
+      history: series.map((ask) => ({ item_id: 46, ask })),
+    });
+    const { client, send } = fakeClient();
+
+    await AlertDispatcher.run(client, { pacingMs: 0 });
+
+    const prices = series.filter((price) => price > 0);
+    const average = prices.reduce((sum, price) => sum + price, 0) / prices.length;
+    const embed = sentEmbed(send.mock.calls[0][0]);
+    expect(embed.description).toContain(
+      `avg sell price (${prices.length} snapshots) ${formatMoney(average)}`,
     );
-    expect(historyCalls).toHaveLength(1);
+    expect(embed.description).toContain(
+      `range ${formatMoney(Math.min(...prices))}–${formatMoney(Math.max(...prices))}`,
+    );
   });
 
   it("re-arms an 'above' alert when the ask falls back to the threshold", async () => {
@@ -481,5 +616,19 @@ describe('AlertDispatcher.run', () => {
     expect(embed.description).toContain('the sell price rose above your **3,000g** threshold');
     expect(embed.description).toContain('no sell price history yet');
     expect(embed.description).toContain('goes back below 3,000g');
+  });
+
+  it('leaves the row armed and sends nothing when the 24h history read times out', async () => {
+    install({
+      rows: [watch({ itemId: 46, direction: 'below', threshold: 3_200, armed: true })],
+      quotes: [{ itemId: 46, ask: 3_199, askVolume: 9_243 }],
+      historyError: new Error('canceling statement due to statement timeout'),
+    });
+    const { client, send } = fakeClient();
+
+    await expect(AlertDispatcher.run(client, { pacingMs: 0 })).rejects.toThrow('statement timeout');
+
+    expect(send).not.toHaveBeenCalled();
+    expect(updates).toHaveLength(0);
   });
 });

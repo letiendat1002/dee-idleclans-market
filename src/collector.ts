@@ -6,6 +6,7 @@ import { migrate } from './db/migrate.js';
 import { COLLECTOR_LOCK_KEY, tryAdvisoryLock, advisoryUnlock } from './db/advisory.js';
 import { MarketService } from './services/MarketService.js';
 import { createLogger } from './utils/logger.js';
+import { startReporter } from './utils/metrics.js';
 
 const logger = createLogger('COLLECTOR');
 
@@ -33,9 +34,11 @@ async function main(): Promise<void> {
   }
 
   await MarketService.start(POLL_INTERVAL_MS);
+  const stopReporter = startReporter();
 
   const shutdown = async (signal: string): Promise<void> => {
     logger.info(`${signal} — stopping the collector`);
+    stopReporter();
     await MarketService.stop();
     try {
       await advisoryUnlock(conn, COLLECTOR_LOCK_KEY);
