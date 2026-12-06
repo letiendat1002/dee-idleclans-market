@@ -144,4 +144,17 @@ export class WatchlistService {
 
     return res.rows.map(toRow);
   }
+
+  /**
+   * Arm several rows again in one statement.
+   *
+   * A mass recovery would otherwise cost one round trip per row.
+   */
+  static async rearmMany(ids: number[]): Promise<number> {
+    if (ids.length === 0) return 0;
+
+    const res = await query('UPDATE watchlists SET armed = TRUE WHERE id = ANY($1::int[])', [ids]);
+
+    return res.rowCount ?? 0;
+  }
 }
