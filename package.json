@@ -1,6 +1,6 @@
 {
   "name": "dee-idleclans-market",
-  "version": "1.9.3",
+  "version": "1.9.4",
   "description": "Dee IdleClans Market — Idle Clans market prices, charts and alerts for Discord.",
   "main": "dist/index.js",
   "scripts": {
@@ -15,7 +15,8 @@
     "dev": "tsx watch src/index.ts",
     "dev:stack": "bash scripts/dev-stack.sh",
     "migrate": "tsx src/db/migrate.ts",
-    "start": "node dist/index.js"
+    "start": "node dist/index.js",
+    "probe:redis-claim": "tsx scripts/redis-claim-probe.ts"
   },
   "repository": {
     "type": "git",
