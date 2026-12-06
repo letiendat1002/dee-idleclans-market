@@ -105,6 +105,17 @@ export class CacheService {
     }
   }
 
+  /**
+   * Spend one unit of a process-shared budget.
+   *
+   * The key is global, not per user: every bot process competes for the same
+   * upstream allowance, so a second process cannot reset the window.
+   */
+  async consumeBudget(name: string, maxRequests: number, windowMs: number): Promise<boolean> {
+    const { allowed } = await this.checkRateLimit('__budget__', name, maxRequests, windowMs);
+    return allowed;
+  }
+
   async checkRateLimit(
     userId: string,
     command: string,

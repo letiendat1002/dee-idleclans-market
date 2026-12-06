@@ -14,6 +14,18 @@ referenced here; it keeps its own history.
 
 ## [Unreleased]
 
+## [1.9.4] - 2026-12-06
+
+### Fixed
+- Alert fanout now separates transient Discord failures from permanent ones, claims each recipient
+  once per run through Redis, records sent receipts, reuses the cached DM channel with a stale-channel
+  fallback, and stops at a 110-second wall cap. Defaults remain 25 DMs per run at 1-second pacing;
+  schema, dependencies and upstream traffic are unchanged.
+
+### Added
+- Bounded fanout metrics cover DM send time, DM cache lookup time, claim conflicts, receipt recovery
+  and fail-open state.
+
 ## [1.9.3] - 2026-12-06
 
 ### Changed

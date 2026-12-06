@@ -121,6 +121,31 @@ describe('CacheService.checkRateLimit', () => {
   });
 });
 
+describe('CacheService.consumeBudget', () => {
+  it('spends one budget shared by every process', async () => {
+    redis.eval.mockResolvedValue([1, 19, 0]);
+
+    await expect(cache.consumeBudget('averages', 20, 60_000)).resolves.toBe(true);
+
+    const [, , key, , windowMs, maxRequests] = redis.eval.mock.calls[0];
+    expect(key).toBe('dee:ratelimit:averages:__budget__');
+    expect(windowMs).toBe(60_000);
+    expect(maxRequests).toBe(20);
+  });
+
+  it('returns false when the shared budget is spent', async () => {
+    redis.eval.mockResolvedValue([0, 0, 1200]);
+
+    await expect(cache.consumeBudget('averages', 20, 60_000)).resolves.toBe(false);
+  });
+
+  it('fails open when Redis is down', async () => {
+    redis.eval.mockRejectedValue(new Error('down'));
+
+    await expect(cache.consumeBudget('averages', 20, 60_000)).resolves.toBe(true);
+  });
+});
+
 describe('reconnectDelay', () => {
   it('keeps retrying after a Redis restart instead of giving up', () => {
     expect(reconnectDelay(1)).toBe(500);
