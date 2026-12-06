@@ -321,9 +321,12 @@ market index exists (D32).
 
 **T14 (perf & scale) is the open track.** Phase 1 (PR #252, `b85d1d7`) and Phase 2 (PR #255,
 `b6b54db`) are on `develop` and **not released**: production still runs the old build until the
-owner decides (`CONVENTIONS.md` §8.3). The next step is the owner release decision, then read the
-real production numbers for 24–72 h. The private ledger is `tasks/perf-scale/` in
-`dee-idleclans-private`.
+owner decides (`CONVENTIONS.md` §8.3). The verification harness (PR #257, `d1d49c2`) is on
+`develop`: exhaustive equivalence on 634 items × 24 h / 7 d / 30 d (0 mismatch), 1 200 property
+cases, live alert DM and digest, query-plan guard, a 10k no-fire tick that still issues 3 DB queries,
+and the full 871-test gate. An 8 h dev soak is
+still running; the private report/evidence is `tasks/perf-scale/` in `dee-idleclans-private`.
+Release remains the owner's call; after it, read the real production numbers for 24–72 h.
 
 **`v1.8.3` shipped 2026-12-01** and carries `loginWithRetry` (PR #198), so a boot whose DNS is not up
 yet cannot leave the bot online-less but healthy — measured after the power cut, six minutes offline.
@@ -338,6 +341,7 @@ disagrees with this file, this file wins.
 
 | Date | What landed | Evidence |
 | --- | --- | --- |
+| 2026-12-06 | **Perf track verification — bằng chứng thay vì suy luận**: exhaustive equivalence 634 item × 24 h/7 d/30 d (**0 stats mismatch, 0 signal mismatch**, tới 3,68 M dòng aggregate, không seq scan); 1 200 property case; failure matrix timeout history/aggregate; live dev `/watch` → DM `Cursed flax` at 115g < 116g (404 snapshots, avg 119g, range 113–152g) → `/unwatch` sạch; digest thật `Market Watch — 19:24 UTC` 112 item / 5 moves; 10k watch no-fire vẫn **3 query**; gate **871/871** (53 file). 8 h soak đang chạy (5,18 h: 0 error/restart, RSS +0,60 MB/h) | PR #257 merge `d1d49c2`; report `VERIFICATION-REPORT.md` + evidence trong private repo; **chưa release** |
 | 2026-12-05 | **Perf track Phase 2 — bỏ bulk history read mỗi tick, output giữ nguyên**: dispatcher đọc series 24 h chỉ cho item bắn DM (cùng `since`, sau DM cap); digest đổi ~203 k dòng/tick thành một SQL `GROUP BY item_id` trả `count/sum/min/max` (~600 dòng), average vẫn `sum/count` ở JS nên bit-identical. Đối chiếu dev DB 40 item **0 mismatch**; dev bot thật: **196 959 dòng / 568,83 ms → 1 858 dòng trong report window / 99,22 ms**. Không đổi wording/threshold/schedule/upstream/dependency/infra | PR #255 merge `b6b54db`; typecheck/lint/prettier sạch; **867/867** test (52 file); build sạch; CI xanh; chưa release |
 | 2026-12-05 | **Perf track Phase 1 — bot có profiler trong process**: `src/utils/metrics.ts` (registry bounded 512 sample/label, 64 label) đo `ack.*`/`final.*` (đồng hồ Discord: ack 3 s vs final), `cmd.*`, `sql.*` (kèm pool wait + số dòng), `upstream.*` (status/429/budget skip), `cache.*` hit/miss, `market.poll`, RSS/heap/event-loop p99; một dòng `performance summary` mỗi 5 phút (`PERF_REPORT_MS`). Bọc **tại chỗ** method response của interaction (discord.js 2.6.3 không có hook REST) nên **không đổi hành vi, không dependency mới, không migration, không đụng traffic upstream**. Nền đo lấy trước khi code: upstream `prices/latest` 1,25–1,48 s + giới hạn **50 req/phút**, `price_snapshots` 6 998 665 dòng / 1 097 MB (index pkey 150 MB không ai đọc), `renderHistoryPng` 12 ms ⇒ **không port Rust**. Track T14 mở ở §1 | PR #252; typecheck/lint/prettier sạch; **856/856** test (51 file); build sạch |
 | 2026-12-02 | **top.gg: submit xong** — 4 bước (ID → Details → Review → Verification) với headline 136 ký tự, long description 1 227, category `Idle Game`/`Idle Clans` (tự tạo)/`Game`/`Utility`/`stats`, English, invite `permissions=2147535872` (form mặc định `0` sẽ làm `/graph` không gửi được PNG), repo, support = invite `fepAZKG2Ss`, website. Đang **verification queue 1–2 tuần**; trang 404 tới khi duyệt. Đồng thời **đo lường MK-G1**: migration `021_bot_daily.sql` + `src/services/BotStats.ts` ghi guild count và số lệnh/ngày (không id người dùng), nối vào ready/guildCreate/guildDelete/interactionCreate | Draft card hiện headline mới; `npm run typecheck` sạch; **831/831** test (50 file); chi tiết field ở `MARKETING-COPY.md` §9.3a, target/proof bar ở §9.5 |
