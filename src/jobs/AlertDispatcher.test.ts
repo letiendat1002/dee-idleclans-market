@@ -202,6 +202,32 @@ describe('AlertDispatcher.run', () => {
     expect(call?.[1]).toEqual([[46, 12]]);
   });
 
+  it('keeps one tick at three reads from 2 to 10,000 non-firing watches', async () => {
+    for (const size of [2, 100, 1_000, 10_000]) {
+      install({
+        rows: Array.from({ length: size }, (_, i) =>
+          watch({
+            id: i + 1,
+            itemId: 46,
+            direction: 'below',
+            threshold: 3_200,
+            armed: true,
+          }),
+        ),
+        quotes: [{ itemId: 46, ask: 3_300 }],
+      });
+      const { client, send } = fakeClient();
+
+      const result = await AlertDispatcher.run(client, { pacingMs: 0 });
+
+      expect(result.evaluated).toBe(size);
+      expect(result.fired).toBe(0);
+      expect(queryMock.mock.calls).toHaveLength(3);
+      expect(send).not.toHaveBeenCalled();
+      expect(updates).toHaveLength(0);
+    }
+  });
+
   it('does not fire again while the price stays below the threshold', async () => {
     install({
       rows: [watch({ itemId: 46, direction: 'below', threshold: 3_200, armed: false })],
