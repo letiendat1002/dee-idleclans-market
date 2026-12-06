@@ -1,6 +1,6 @@
 {
   "name": "dee-idleclans-market",
-  "version": "1.9.3",
+  "version": "1.9.4",
   "description": "Dee IdleClans Market — Idle Clans market prices, charts and alerts for Discord.",
   "main": "dist/index.js",
   "scripts": {
