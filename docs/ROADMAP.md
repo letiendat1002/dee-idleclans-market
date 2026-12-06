@@ -330,9 +330,10 @@ returned to 194 ms), and 10k Discord fanout is not measurable locally. The priva
 `tasks/perf-scale/` in `dee-idleclans-private`. Release remains the owner's call; after it, read the
 real production numbers for 24–72 h.
 
-**`v1.8.3` shipped 2026-12-01** and carries `loginWithRetry` (PR #198), so a boot whose DNS is not up
-yet cannot leave the bot online-less but healthy — measured after the power cut, six minutes offline.
-Production runs `a788b67` = `v1.8.3`. Nothing is waiting on `develop` for a release today; the next
+**`v1.9.2` is the production head** (`cec5a4f`, 2026-12-04). `v1.8.3` (`a788b67`) carried
+`loginWithRetry` (PR #198), so a boot whose DNS is not up yet cannot leave the bot online-less but
+healthy — measured after the power cut, six minutes offline. The perf work above is not in `v1.9.2`;
+it waits on `develop` for the owner's release decision. The next
 release is whatever the next code change is.
 
 Open on purpose in `docs/DEFERRED.md`: D1 (one process), D5 (three `.env` copies), D30 (`/insight`
