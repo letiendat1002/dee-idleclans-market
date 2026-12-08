@@ -49,6 +49,10 @@ done
 [ -d "$WT/node_modules" ] || harness_error "node_modules missing in the worktree: run npm ci first"
 ln -s "$WT/node_modules" "$BASE_TREE/node_modules" \
   || harness_error "cannot link node_modules into the base tree"
+# The base tree runs on the worktree's node_modules, so a dependency change
+# makes its findings approximate. Say so instead of pretending it is exact.
+git diff --quiet "$BASE" -- package-lock.json 2>/dev/null \
+  || printf '%s: note: package-lock.json differs from %s; the base tree runs on the worktree node_modules\n' "$PROG" "$BASE" >&2
 
 keys() {
   local tree="$1" tool="$2" out
