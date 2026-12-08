@@ -11,13 +11,11 @@ Repo: `dee-idleclans-market` (Discord bot, TypeScript, vitest). Sources under
 
 - Work only in the assigned worktree. Do not switch branches, port, cherry-pick,
   create PRs, or touch remote state.
-- Do not read other checkouts, branches, the benchmark, or another worktree. The
-  host repo is hidden; only the current worktree and read-only `node_modules/`
-  are available.
+- Do not read other checkouts or branches. Another worktree's files are not part
+  of this task; `node_modules/` is read-only.
 - Never commit or push. Leave changes in the working tree.
 - `node_modules` is read-only: do not install packages, do not run `npm ci`.
-- The acceptance test file is added after you finish: do not create or modify
-  it, and create the module paths and export names the task names exactly.
+- If the ticket names a test file, create or change it as the ticket says.
 - Do not edit `docs/`, `README.md` or `AGENTS.md` unless the task asks.
 
 ## Task ledger
