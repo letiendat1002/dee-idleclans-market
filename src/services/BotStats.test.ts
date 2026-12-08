@@ -53,7 +53,8 @@ describe('recordCommand', () => {
     expect(sqlText(sql)).toContain(
       sqlText('ON CONFLICT (day) DO UPDATE SET commands = bot_daily.commands + 1'),
     );
-    expect(sqlText(sql)).not.toContain('guilds');
+    // Only an assignment changes the count; a column list may name `guilds`.
+    expect(sqlText(sql)).not.toMatch(/guilds\s*=/);
     expect(params).toEqual(['2026-12-02']);
   });
 
