@@ -16,8 +16,11 @@ is not here, read the cited section in that convention, not the whole file.
 
 - Work only in the assigned worktree. Do not read another checkout, branch,
   task folder, or benchmark artifact; do not run `git -C` on another repo.
-- The host repo and task memory are intentionally hidden. The only external
-  path you may read is the read-only `vendor/` and `node_modules/` toolchain.
+- In the benchmark the host repo and task memory are hidden; in local use the
+  worktree belongs to a repository you may already have open. Either way the
+  boundary is the worktree: read inside it, the read-only `vendor/` and
+  `node_modules/` toolchain, and the harness files the profile names — nothing
+  else.
 - No Docker or container access. If a check needs one, record it as pending.
 
 ## Hard invariants (never violate)
