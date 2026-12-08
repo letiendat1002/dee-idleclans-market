@@ -47,3 +47,6 @@ deploy.log
 
 # Health state written by scripts/watchdog.sh
 .watchdog-state
+
+# Working memory written by harness sessions, never a deliverable.
+.harness/STATE.md
