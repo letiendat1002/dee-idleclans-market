@@ -1,4 +1,4 @@
-# Dee IdleClans Helper — Agent Guide
+# Dee IdleClans Market — Agent Guide
 
 Who reads this: every agent starting work in this repo — when: before the first tool call, and again after a compaction.
 Neighbours: [docs/CONVENTIONS.md](docs/CONVENTIONS.md) · [docs/ROADMAP.md](docs/ROADMAP.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/DEFERRED.md](docs/DEFERRED.md).
@@ -59,7 +59,7 @@ task touches, not everything.
 | `docs/GITHUB-SETUP.md` | a maintainer changing a repo setting or workflow | before editing `.github/` or repo config |
 | `docs/GUIDE.md` | a server owner or player | installing and using the bot |
 | `docs/DIGEST-CONFIG-DESIGN.md` | an agent changing `/digest` behaviour or its permissions | before editing the digest command, table or job |
-| `docs/MARKETING-COPY.md` | whoever edits a listing surface | before publishing copy |
+| `dee-idleclans-private/docs-private/MARKETING-COPY.md` (private repo) | whoever edits a listing surface | before publishing copy; never in this repo |
 | `PRODUCT.md` | anyone deciding what the bot is for, or writing listing copy | positioning, users, brand commitments |
 
 `CONTRIBUTING.md` is the human front door, `SECURITY.md` the private-report path, `CHANGELOG.md`

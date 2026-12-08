@@ -1,0 +1,12 @@
+[Unit]
+Description=Weekly metrics report
+
+[Timer]
+# Monday 01:00 UTC is 08:00 ICT: the report opens the owner's week.
+OnCalendar=Mon *-*-* 01:00:00
+# The host is a laptop; a missed Monday still reports on the next boot.
+Persistent=true
+Unit=dee-idleclans-metrics.service
+
+[Install]
+WantedBy=timers.target

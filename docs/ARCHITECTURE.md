@@ -1,4 +1,4 @@
-# Architecture — dee-idleclans-helper
+# Architecture — dee-idleclans-market
 
 Who reads this: an agent changing a flow, a poller, a table, a cache key or a budget — when: before that change, so the topology it touches is known.
 Neighbours: [CONVENTIONS.md](CONVENTIONS.md) · [ROADMAP.md](ROADMAP.md) · [ENVIRONMENTS.md](ENVIRONMENTS.md) · [DEFERRED.md](DEFERRED.md).

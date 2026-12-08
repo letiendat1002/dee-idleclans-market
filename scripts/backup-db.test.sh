@@ -127,7 +127,12 @@ RCLONE_REMOTE=b2:bucket run
 if [ "$code" -ne 0 ]; then note "rclone upload: exited $code"; fi
 grep -q 'copy .*price_daily-.* b2:bucket' "$work/rclone.log" || note "rclone upload: archive not copied"
 grep -q 'copy .*idleclans-.* b2:bucket/daily' "$work/rclone.log" || note "rclone upload: daily not copied"
-grep -q 'delete b2:bucket/daily --min-age 30d' "$work/rclone.log" || note "rclone upload: old dailies not pruned"
+grep -q 'delete b2:bucket/daily --min-age 3d' "$work/rclone.log" || note "rclone upload: old dailies not pruned"
+
+# 10. The retention is a deployment value, not a constant.
+reset
+RCLONE_REMOTE=b2:bucket RCLONE_RETENTION_DAYS=7 run
+grep -q 'delete b2:bucket/daily --min-age 7d' "$work/rclone.log" || note "retention override: ignored"
 
 # 8. A dead-man ping that fails is a warning, not a failed backup.
 reset
@@ -143,4 +148,4 @@ grep -q 'healthcheck pinged' "$work/out" || note "healthcheck up: not reported"
 if [ "$failed" -ne 0 ]; then
   exit 1
 fi
-echo "backup-db: 8 cases behaved"
+echo "backup-db: 9 cases behaved"

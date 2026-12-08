@@ -1,0 +1,21 @@
+[Unit]
+Description=Weekly metrics report
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+# Must own the checkout and be in the docker group. Set it before installing.
+User=CHANGE_ME
+# TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID live in the root-only monitor file;
+# systemd reads it before dropping privileges, so User= needs no access to it.
+EnvironmentFile=-/etc/default/monitor-host
+# DEPLOY_DIR is defined here, next to the backup units that share the checkout.
+EnvironmentFile=-/etc/dee-idleclans/backup.env
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+# A report that fails to send must not be retried all week; the next Monday is
+# the retry, and `systemctl status` keeps the failure visible.
+Restart=no
+ExecStart=/bin/sh -c 'if [ -z "$DEPLOY_DIR" ]; then echo "DEPLOY_DIR is unset: set it in /etc/dee-idleclans/backup.env" >&2; exit 78; fi; if [ ! -x "$DEPLOY_DIR/scripts/metrics-report.sh" ]; then echo "DEPLOY_DIR=$DEPLOY_DIR has no scripts/metrics-report.sh (it arrives with v1.9.0)" >&2; exit 78; fi; exec "$DEPLOY_DIR/scripts/metrics-report.sh"'
+TimeoutStartSec=300

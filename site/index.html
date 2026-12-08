@@ -5,26 +5,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dee IdleClans Helper — Idle Clans market facts in Discord</title>
+<title>Dee IdleClans Market — Idle Clans prices, charts, alerts</title>
 <meta name="description" content="Sell price, buy order, 24h, 7d, 30d and 1y charts, and price alerts for Idle Clans, inside Discord. Every answer comes from the same two-minute snapshot.">
 <meta name="theme-color" content="#0a0d11">
-<link rel="icon" href="assets/dih-icon.png" type="image/png">
-<link rel="apple-touch-icon" href="assets/dih-icon.png">
-<link rel="canonical" href="https://letiendat1002.github.io/dee-idleclans-helper/">
+<link rel="icon" href="assets/dim-icon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="assets/dim-icon-180.png">
+<link rel="canonical" href="https://letiendat1002.github.io/dee-idleclans-market/">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Dee IdleClans Helper">
-<meta property="og:title" content="Dee IdleClans Helper">
+<meta property="og:site_name" content="Dee IdleClans Market">
+<meta property="og:title" content="Dee IdleClans Market — Idle Clans prices, charts, alerts">
 <meta property="og:description" content="Idle Clans market facts in Discord: sell price, buy order, charts and price alerts, all from the same two-minute snapshot.">
-<meta property="og:url" content="https://letiendat1002.github.io/dee-idleclans-helper/">
-<meta property="og:image" content="https://letiendat1002.github.io/dee-idleclans-helper/assets/og.png">
-<meta property="og:image:alt" content="Dee IdleClans Helper landing page: a stamped market certificate quoting Cursed flax, sell price 128g and buy order 121g.">
+<meta property="og:url" content="https://letiendat1002.github.io/dee-idleclans-market/">
+<meta property="og:image" content="https://letiendat1002.github.io/dee-idleclans-market/assets/og-market-2.png">
+<meta property="og:image:alt" content="Dee IdleClans Market landing page: a stamped market certificate quoting Cursed flax, sell price 128g and buy order 121g.">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Dee IdleClans Helper">
+<meta name="twitter:title" content="Dee IdleClans Market — Idle Clans prices, charts, alerts">
 <meta name="twitter:description" content="Idle Clans market facts in Discord: sell price, buy order, charts and price alerts, all from the same two-minute snapshot.">
-<meta name="twitter:image" content="https://letiendat1002.github.io/dee-idleclans-helper/assets/og.png">
-<meta name="twitter:image:alt" content="Dee IdleClans Helper landing page: a stamped market certificate quoting Cursed flax, sell price 128g and buy order 121g.">
+<meta name="twitter:image" content="https://letiendat1002.github.io/dee-idleclans-market/assets/og-market-2.png">
+<meta name="twitter:image:alt" content="Dee IdleClans Market landing page: a stamped market certificate quoting Cursed flax, sell price 128g and buy order 121g.">
 <link rel="preload" href="assets/fonts/libre-bodoni-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
 <script>document.documentElement.classList.add("js");</script>
@@ -34,9 +34,11 @@
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
-  "name": "Dee IdleClans Helper",
-  "description": "Idle Clans market facts in Discord: sell price, buy order, charts and price alerts from one shared two-minute snapshot.",
-  "url": "https://letiendat1002.github.io/dee-idleclans-helper/",
+  "name": "Dee IdleClans Market",
+  "alternateName": ["Idle Clans Market", "Idle Clans market bot", "Idle Clans price tracker"],
+  "description": "Idle Clans market prices in Discord: sell price, buy order, charts and price alerts from one shared two-minute snapshot.",
+  "author": { "@type": "Organization", "name": "DeeCorp" },
+  "url": "https://letiendat1002.github.io/dee-idleclans-market/",
   "applicationCategory": "GameApplication",
   "operatingSystem": "Discord",
   "isAccessibleForFree": true,
@@ -49,9 +51,9 @@
 <a class="skip" href="#main">Skip to content</a>
 
 <header class="rail">
-  <a class="brand" href="./" aria-label="Dee IdleClans Helper, home">
-    <img src="assets/dih-icon.png" alt="" width="34" height="34">
-    <span class="brand-name">Dee IdleClans Helper</span>
+  <a class="brand" href="./" aria-label="Dee IdleClans Market, home">
+    <img src="assets/dim-icon.png" alt="" width="34" height="34">
+    <span class="brand-name">Dee IdleClans Market</span>
   </a>
   <nav class="rail-nav" aria-label="Primary">
     <a href="#commands">Commands</a>
@@ -60,7 +62,7 @@
     <a href="#start">Get started</a>
   </nav>
   <div class="rail-actions">
-    <a class="rail-link" href="https://github.com/letiendat1002/dee-idleclans-helper" target="_blank" rel="noopener">GitHub</a>
+    <a class="rail-link" href="https://github.com/letiendat1002/dee-idleclans-market" target="_blank" rel="noopener">GitHub</a>
     <a class="btn btn-sm" href="https://discord.com/oauth2/authorize?client_id=1569644838012325968&amp;permissions=2147535872&amp;scope=bot%20applications.commands" target="_blank" rel="noopener">
       <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.37-.44.86-.6 1.25a18.3 18.3 0 0 0-5.49 0 12.6 12.6 0 0 0-.62-1.25.08.08 0 0 0-.08-.04 19.7 19.7 0 0 0-4.88 1.52.07.07 0 0 0-.04.03C.53 9.05-.32 13.58.1 18.06c0 .02.01.04.03.05a19.9 19.9 0 0 0 6 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.23-1.99a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.88-.9.08.08 0 0 1 0-.12l.37-.3a.07.07 0 0 1 .08 0c3.93 1.8 8.18 1.8 12.06 0a.07.07 0 0 1 .08 0l.37.3a.08.08 0 0 1 0 .12 12.3 12.3 0 0 1-1.88.9.08.08 0 0 0-.04.11c.36.7.78 1.36 1.23 1.99a.08.08 0 0 0 .08.03 19.8 19.8 0 0 0 6-3.03.08.08 0 0 0 .03-.05c.5-5.18-.84-9.68-3.55-13.66a.06.06 0 0 0-.03-.03ZM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42s.96-2.42 2.16-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42Zm7.98 0c-1.19 0-2.16-1.08-2.16-2.42s.95-2.42 2.16-2.42c1.21 0 2.17 1.1 2.15 2.42 0 1.34-.94 2.42-2.15 2.42Z"/></svg>
       Add to Discord
@@ -74,7 +76,7 @@
     <div class="sheet-wrap">
       <article class="sheet sheet-hero">
         <div class="sheet-meta">
-          <span class="issuer"><img src="assets/dih-icon.png" alt="" width="22" height="22"> Dee IdleClans Helper</span>
+          <span class="issuer"><img src="assets/dim-icon.png" alt="" width="22" height="22"> Dee IdleClans Market</span>
           <span class="serial">2-MIN POLL · 30-DAY KEEP</span>
         </div>
 
@@ -167,8 +169,8 @@
               <div class="dc-bar" aria-hidden="true"></div>
               <div class="dc-body">
                 <div class="dc-author">
-                  <img src="assets/dih-icon.png" alt="" width="20" height="20" decoding="async">
-                  <span class="dc-name">Dee IdleClans Helper</span>
+                  <img src="assets/dim-icon.png" alt="" width="20" height="20" decoding="async">
+                  <span class="dc-name">Dee IdleClans Market</span>
                   <span class="dc-app">APP</span>
                   <span class="dc-time">Today at 04:28</span>
                 </div>
@@ -188,8 +190,8 @@
               <div class="dc-bar" aria-hidden="true"></div>
               <div class="dc-body">
                 <div class="dc-author">
-                  <img src="assets/dih-icon.png" alt="" width="20" height="20" decoding="async">
-                  <span class="dc-name">Dee IdleClans Helper</span>
+                  <img src="assets/dim-icon.png" alt="" width="20" height="20" decoding="async">
+                  <span class="dc-name">Dee IdleClans Market</span>
                   <span class="dc-app">APP</span>
                   <span class="dc-time">Today at 04:28</span>
                 </div>
@@ -216,8 +218,8 @@
               <div class="dc-bar dc-bar-success" aria-hidden="true"></div>
               <div class="dc-body">
                 <div class="dc-author">
-                  <img src="assets/dih-icon.png" alt="" width="20" height="20" decoding="async">
-                  <span class="dc-name">Dee IdleClans Helper</span>
+                  <img src="assets/dim-icon.png" alt="" width="20" height="20" decoding="async">
+                  <span class="dc-name">Dee IdleClans Market</span>
                   <span class="dc-app">APP</span>
                   <span class="dc-time">Today at 04:28</span>
                 </div>
@@ -237,8 +239,8 @@
               <div class="dc-bar" aria-hidden="true"></div>
               <div class="dc-body">
                 <div class="dc-author">
-                  <img src="assets/dih-icon.png" alt="" width="20" height="20" decoding="async">
-                  <span class="dc-name">Dee IdleClans Helper</span>
+                  <img src="assets/dim-icon.png" alt="" width="20" height="20" decoding="async">
+                  <span class="dc-name">Dee IdleClans Market</span>
                   <span class="dc-app">APP</span>
                   <span class="dc-time">Today at 04:28</span>
                 </div>
@@ -343,7 +345,7 @@
           <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.37-.44.86-.6 1.25a18.3 18.3 0 0 0-5.49 0 12.6 12.6 0 0 0-.62-1.25.08.08 0 0 0-.08-.04 19.7 19.7 0 0 0-4.88 1.52.07.07 0 0 0-.04.03C.53 9.05-.32 13.58.1 18.06c0 .02.01.04.03.05a19.9 19.9 0 0 0 6 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.23-1.99a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.88-.9.08.08 0 0 1 0-.12l.37-.3a.07.07 0 0 1 .08 0c3.93 1.8 8.18 1.8 12.06 0a.07.07 0 0 1 .08 0l.37.3a.08.08 0 0 1 0 .12 12.3 12.3 0 0 1-1.88.9.08.08 0 0 0-.04.11c.36.7.78 1.36 1.23 1.99a.08.08 0 0 0 .08.03 19.8 19.8 0 0 0 6-3.03.08.08 0 0 0 .03-.05c.5-5.18-.84-9.68-3.55-13.66a.06.06 0 0 0-.03-.03ZM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42s.96-2.42 2.16-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42Zm7.98 0c-1.19 0-2.16-1.08-2.16-2.42s.95-2.42 2.16-2.42c1.21 0 2.17 1.1 2.15 2.42 0 1.34-.94 2.42-2.15 2.42Z"/></svg>
           Add to Discord
         </a>
-        <a class="link" href="https://github.com/letiendat1002/dee-idleclans-helper" target="_blank" rel="noopener">Read the source</a>
+        <a class="link" href="https://github.com/letiendat1002/dee-idleclans-market" target="_blank" rel="noopener">Read the source</a>
       </div>
       <p class="permissions">Permissions are managed by Discord, not the bot. Server Settings, then Integrations, decides which roles may use each command; Server Settings, then Roles, decides where the bot may post.</p>
     </div>
@@ -386,17 +388,17 @@
 <footer class="site-footer">
   <div class="footer-top">
     <div class="footer-brand">
-      <img src="assets/dih-icon.png" alt="" width="40" height="40" decoding="async">
+      <img src="assets/dim-icon.png" alt="" width="40" height="40" decoding="async">
       <div>
-        <p class="footer-name">Dee IdleClans Helper</p>
+        <p class="footer-name">Dee IdleClans Market</p>
         <p class="footer-tagline">Idle Clans prices, one snapshot, in Discord.</p>
       </div>
     </div>
     <nav class="footer-nav" aria-label="Footer">
       <a href="#commands">Commands</a>
-      <a href="https://github.com/letiendat1002/dee-idleclans-helper" target="_blank" rel="noopener">Source</a>
-      <a href="https://github.com/letiendat1002/dee-idleclans-helper/blob/production/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
-      <a href="https://discord.gg/fepAZKG2Ss" target="_blank" rel="noopener">Community server</a>
+      <a href="https://github.com/letiendat1002/dee-idleclans-market" target="_blank" rel="noopener">Source</a>
+      <a href="https://github.com/letiendat1002/dee-idleclans-market/blob/production/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
+      <a href="https://discord.gg/cx4qgupseq" target="_blank" rel="noopener">Community server</a>
       <a href="terms.html">Terms</a>
       <a href="privacy.html">Privacy</a>
     </nav>

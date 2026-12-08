@@ -68,7 +68,7 @@ describe('/help', () => {
     const embed = options.embeds?.[0].toJSON();
     // the author line already carries the brand; a title repeating it reads like a form letter
     expect(embed?.title).toBe('Commands');
-    expect(embed?.author?.name).toBe('Dee IdleClans Helper');
+    expect(embed?.author?.name).toBe('Dee IdleClans Market');
     expect(embed?.description).toBeUndefined();
     const text = (embed?.fields ?? []).map((field) => `${field.name} ${field.value}`).join('\n');
     expect(text).not.toContain('/buy-or-craft');
@@ -83,9 +83,9 @@ describe('/help', () => {
     expect(text).toContain('average traded price over 24h, 7d, 30d or 1y');
     expect(text).toContain('client_id=1234567890');
     expect(text).toContain('permissions=2147535872');
-    expect(text).toContain('https://discord.gg/fepAZKG2Ss');
-    expect(text).toContain('https://letiendat1002.github.io/dee-idleclans-helper/privacy.html');
-    expect(text).toContain('https://letiendat1002.github.io/dee-idleclans-helper/terms.html');
+    expect(text).toContain('https://discord.gg/cx4qgupseq');
+    expect(text).toContain('https://letiendat1002.github.io/dee-idleclans-market/privacy.html');
+    expect(text).toContain('https://letiendat1002.github.io/dee-idleclans-market/terms.html');
     expect(embed?.footer?.text).toContain('Made by HRDDee');
     expect(embed?.footer?.text).toContain(
       '5 uses per minute per command (except /help) · digest, insights and vault post publicly',
@@ -95,10 +95,10 @@ describe('/help', () => {
     expect(JSON.stringify(embed)).toContain('[Support on Ko-fi](https://ko-fi.com/letiendat1002)');
     // The site is the marketing surface, so /help has to reach it and the source.
     expect(JSON.stringify(embed)).toContain(
-      '[Website · commands and FAQ](https://letiendat1002.github.io/dee-idleclans-helper)',
+      '[Website · commands and FAQ](https://letiendat1002.github.io/dee-idleclans-market)',
     );
     expect(JSON.stringify(embed)).toContain(
-      '[Source on GitHub](https://github.com/letiendat1002/dee-idleclans-helper)',
+      '[Source on GitHub](https://github.com/letiendat1002/dee-idleclans-market)',
     );
   });
 

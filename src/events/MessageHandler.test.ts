@@ -175,7 +175,7 @@ describe('showcase content', () => {
     const embed = buildShowcaseEmbed().toJSON();
 
     expect(embed.title).toBe('Idle Clans market intel');
-    expect(embed.author?.name).toBe('Dee IdleClans Helper');
+    expect(embed.author?.name).toBe('Dee IdleClans Market');
     expect(embed.description).not.toContain('/buy-or-craft');
     expect(embed.description).toContain('`/price`');
     expect(embed.description).toContain('`/watch`');
@@ -193,7 +193,7 @@ describe('showcase content', () => {
     expect(urls[0]).toContain('client_id=1234567890');
     expect(urls[0]).toContain('scope=bot+applications.commands');
     expect(urls[0]).toContain('permissions=2147535872');
-    expect(urls[1]).toBe('https://discord.gg/fepAZKG2Ss');
-    expect(urls[2]).toBe('https://github.com/letiendat1002/dee-idleclans-helper');
+    expect(urls[1]).toBe('https://discord.gg/cx4qgupseq');
+    expect(urls[2]).toBe('https://github.com/letiendat1002/dee-idleclans-market');
   });
 });

@@ -1,7 +1,7 @@
 # Voice
 
 Who reads this: anyone writing a user-facing string — when: before shipping copy in an embed, a footer, a listing or `/help`.
-Neighbours: [UI-DESIGN.md](UI-DESIGN.md) · [MARKETING-COPY.md](MARKETING-COPY.md) · [PRODUCT.md](../PRODUCT.md) · [CONVENTIONS.md](CONVENTIONS.md).
+Neighbours: [UI-DESIGN.md](UI-DESIGN.md) · [PRODUCT.md](../PRODUCT.md) · [CONVENTIONS.md](CONVENTIONS.md). Listing copy lives in `dee-idleclans-private/docs-private/MARKETING-COPY.md`.
 
 How the bot writes. Short on purpose: every rule here exists because the copy broke it.
 
@@ -12,7 +12,7 @@ advice and exclamation marks belong to someone else.
 
 ## The brand appears once
 
-The author line already carries `Dee IdleClans Helper` and the avatar. A title repeats it and
+The author line already carries `Dee IdleClans Market` and the avatar. A title repeats it and
 reads like a form letter. The title names the surface (`Commands`, `Market Watch — 08:26 UTC`,
 `Pine log — 24h`) or the subject, never the bot.
 

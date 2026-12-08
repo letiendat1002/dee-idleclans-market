@@ -1,6 +1,7 @@
 import dotenv from 'dotenv';
 import { Pool, type QueryResult, type QueryResultRow } from 'pg';
 import { createLogger } from '../utils/logger.js';
+import { recordCount, recordDuration, sqlLabel } from '../utils/metrics.js';
 
 dotenv.config();
 
@@ -46,10 +47,20 @@ export async function query<Row extends QueryResultRow = QueryResultRow>(
   text: string,
   params?: unknown[],
 ): Promise<QueryResult<Row>> {
+  const waitStarted = performance.now();
   const client = await pool.connect();
+  recordDuration('sql.pool_wait', performance.now() - waitStarted);
+
+  const started = performance.now();
   try {
-    return await client.query<Row>(text, params);
+    const result = await client.query<Row>(text, params);
+    recordCount('sql.rows', result.rowCount ?? 0);
+    return result;
+  } catch (err) {
+    recordCount('sql.errors');
+    throw err;
   } finally {
+    recordDuration(`sql.${sqlLabel(text)}`, performance.now() - started);
     client.release();
   }
 }

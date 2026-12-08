@@ -1,4 +1,4 @@
-# Dee IdleClans Helper — server guide
+# Dee IdleClans Market — server guide
 
 Who reads this: a server owner or player installing and using the bot — when: from the invite to a command that misbehaves.
 Neighbours: [SETUP.md](SETUP.md) · [ENVIRONMENTS.md](ENVIRONMENTS.md) · [DISCORD-TESTING.md](DISCORD-TESTING.md) · [ARCHITECTURE.md](ARCHITECTURE.md).

@@ -1,5 +1,6 @@
 import { createLogger } from '../utils/logger.js';
 import { cacheService } from '../cache/CacheService.js';
+import { pathLabel, recordCount, recordDuration } from '../utils/metrics.js';
 
 const BASE = process.env.IDLECLANS_API_BASE ?? 'https://query.idleclans.com/api';
 const CLIENT_ID = process.env.IDLECLANS_CLIENT_ID;
@@ -65,14 +66,21 @@ export async function get<T>(path: string, timeoutMs = REQUEST_TIMEOUT_MS): Prom
     (headers as Record<string, string>)['ClientId'] = CLIENT_ID;
   }
 
+  const started = performance.now();
   const res = await fetch(`${BASE}${path}`, {
     headers,
     signal: AbortSignal.timeout(timeoutMs),
   });
+  const elapsed = performance.now() - started;
+
+  recordCount('upstream.requests');
+  recordDuration(`upstream.${pathLabel(path)}`, elapsed);
+  if (res.status === 429) recordCount('upstream.rate_limited');
 
   const rateLimit = parseRateLimit(res.headers);
 
   if (!res.ok) {
+    recordCount('upstream.errors');
     const body = await res.text().catch(() => '');
     logger.error(`API ${res.status} for ${path}`, { body, rateLimit });
     throw new IdleClansApiError(
@@ -283,7 +291,11 @@ export async function getTradeHistoryCached(
 ): Promise<TradeHistoryRow[] | null> {
   const key = `dee:history:${itemId}:${period}`;
   const cached = await cacheService.get<TradeHistoryRow[]>(key);
-  if (cached !== null) return cached;
+  if (cached !== null) {
+    recordCount('cache.history.hit');
+    return cached;
+  }
+  recordCount('cache.history.miss');
 
   const now = Date.now();
   if (now - historyWindowStart >= 60_000) {
@@ -291,6 +303,7 @@ export async function getTradeHistoryCached(
     historyWindowCalls = 0;
   }
   if (historyWindowCalls >= HISTORY_CALLS_PER_MINUTE) {
+    recordCount('upstream.budget_skipped.history');
     logger.warn('trade history skipped: the minute budget is spent', { itemId, period });
     return null;
   }
@@ -318,13 +331,20 @@ const AVERAGES_TTL_S = 300;
  *
  * The game allows 50 requests/min per IP, and the poller needs its share: a
  * burst of `/price` must never take the snapshot feed's budget, because every
- * other surface reads that feed. The budget is process-local, which is sound
- * while exactly one bot process exists.
+ * other surface reads that feed. Redis holds the window so every bot process
+ * competes for the same allowance.
  */
 const AVERAGES_CALLS_PER_MINUTE = 20;
 
-let averagesWindowStart = 0;
-let averagesWindowCalls = 0;
+/**
+ * Read a trade average from cache only.
+ *
+ * Background fanout uses this so it never spends the shared upstream budget
+ * that `/price` and the digest depend on.
+ */
+export async function getPriceAveragesCachedOnly(itemId: number): Promise<PriceAverages | null> {
+  return cacheService.get<PriceAverages>(`dee:averages:${itemId}`);
+}
 
 /**
  * The trade averages of one item, from the five-minute cache or upstream.
@@ -337,18 +357,18 @@ export async function getPriceAveragesCached(itemId: number): Promise<PriceAvera
   const key = `dee:averages:${itemId}`;
 
   const cached = await cacheService.get<PriceAverages>(key);
-  if (cached !== null) return cached;
-
-  const now = Date.now();
-  if (now - averagesWindowStart >= 60_000) {
-    averagesWindowStart = now;
-    averagesWindowCalls = 0;
+  if (cached !== null) {
+    recordCount('cache.averages.hit');
+    return cached;
   }
-  if (averagesWindowCalls >= AVERAGES_CALLS_PER_MINUTE) {
+  recordCount('cache.averages.miss');
+
+  const allowed = await cacheService.consumeBudget('averages', AVERAGES_CALLS_PER_MINUTE, 60_000);
+  if (!allowed) {
+    recordCount('upstream.budget_skipped.averages');
     logger.warn('trade averages skipped: the minute budget is spent', { itemId });
     return null;
   }
-  averagesWindowCalls += 1;
 
   try {
     const averages = await getPriceAverages(itemId, AVERAGES_TIMEOUT_MS);

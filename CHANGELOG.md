@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to Dee IdleClans Helper are documented in this file.
+All notable changes to Dee IdleClans Market are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
@@ -14,9 +14,80 @@ referenced here; it keeps its own history.
 
 ## [Unreleased]
 
+## [1.9.4] - 2026-12-06
+
+### Fixed
+- Alert fanout now separates transient Discord failures from permanent ones, claims each recipient
+  once per run through Redis, records sent receipts, reuses the cached DM channel with a stale-channel
+  fallback, and stops at a 110-second wall cap. Defaults remain 25 DMs per run at 1-second pacing;
+  schema, dependencies and upstream traffic are unchanged.
+
+### Added
+- Bounded fanout metrics cover DM send time, DM cache lookup time, claim conflicts, receipt recovery
+  and fail-open state.
+
+## [1.9.3] - 2026-12-06
+
+### Changed
+- The digest now aggregates each item's 24-hour window in SQL (`count`, `sum`, `min`, `max`) instead
+  of loading every snapshot row into the bot, and the alert dispatcher reads that window only for
+  items that actually fire. Output, thresholds, schedule, upstream traffic and schema are unchanged.
+- The bot now records bounded in-process performance metrics and prints one `performance summary`
+  line every five minutes: acknowledgement/final latency, command, SQL, upstream, cache, market
+  poll, RSS, heap and event-loop p99. No new dependency or always-on infrastructure.
+
+### Added
+- The verification harness covers exhaustive equivalence (634 items), 1,200 property cases, timeout
+  failures, a live alert and digest, a 10,000-watch no-fire tick and an 8-hour soak.
+
+Docs: `docs/ROADMAP.md` records the release, the measured before/after and the two limits that remain
+(10k Discord fanout is not measurable locally; p95 rose after a host suspend and returned to 194 ms
+on the post-soak spot check).
+
+## [1.9.2] - 2026-12-04
+
+### Changed
+- Display name is **Dee IdleClans Market** (was Dee IdleClans Helper). Body copy keeps the game's
+  spelling `Idle Clans` (two words) for the search phrase.
+- The repository is now `dee-idleclans-market`, so the Pages URL is
+  `https://letiendat1002.github.io/dee-idleclans-market/`. GitHub does not redirect project site
+  URLs; the old URL returns 404.
+- The community invite is `discord.gg/cx4qgupseq`; Discord grants `Dee Customer` and `Lurker` from
+  the invite itself, with no bot code involved.
+- The official icon replaces the placeholder everywhere: the Discord app avatar, the site favicon,
+  apple-touch icon and inline marks (`dim-icon*`), and the `/help` invite line carries the
+  application emoji `:dim:`.
+- The social card is now `assets/og-market-2.png` (new icon, new URL so Discord refetches it).
+- Docs: the App Directory banner (680x240, no icon) and both icon sizes are archived under
+  `docs/brand/`; `docs/LOGO.md` records the retired placeholder.
+
+## [1.9.1] - 2026-12-03
+
+### Security
+- `ws` 8.22.2 → 8.23.1 (transitive through `discord.js → @discordjs/ws`), closing
+  GHSA-37g9-w4hg-h9qr: a peer could exhaust the bot's memory with unbounded automatic pong
+  responses on the gateway socket. `npm audit` reports 0 vulnerabilities.
+
+## [1.9.0] - 2026-12-03
+
+### Fixed
+- The off-site backup no longer retries a failed upload every 60 seconds: `Restart=no` with the
+  failure handed to a new `dee-idleclans-backup-alert.service` that messages the owner. Between
+  2026-12-02 08:00 and 2026-12-03 a storage-cap failure re-dumped the database 292 times in silence.
+
+### Changed
+- Off-site retention is three daily dumps plus the monthly archive, configurable with
+  `RCLONE_RETENTION_DAYS`, instead of 30 dumps of a full database.
+
 ### Added
 - A `bot_daily` table (migration `021`) stores the guild count and the number of slash commands
   per UTC day, so growth and usage have a number to compare. No user or guild identifier is kept.
+- A weekly metrics report (`scripts/metrics-report.sh`, `dee-idleclans-metrics.timer`) posts pipeline
+  health and feature adoption to the owner, so `bot_daily` has a reader instead of being dead data.
+
+Docs: `docs/METRICS.md` records the ten questions, their sources, the 30-guild threshold for
+per-guild measurements and what is deliberately not collected; `docs/ROADMAP.md` records the track and `site/privacy.md` now discloses the
+aggregate daily counters.
 
 ## [1.8.4] - 2026-12-02
 

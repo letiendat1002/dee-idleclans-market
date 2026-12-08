@@ -1,4 +1,4 @@
-# Coding & product conventions — Dee IdleClans Helper
+# Coding & product conventions — Dee IdleClans Market
 
 Who reads this: any agent or maintainer writing, reviewing or releasing a change here — when: before the first edit, and again before the commit.
 Neighbours: [AGENTS.md](../AGENTS.md) · [ARCHITECTURE.md](ARCHITECTURE.md) · [ROADMAP.md](ROADMAP.md) · [DEFERRED.md](DEFERRED.md).

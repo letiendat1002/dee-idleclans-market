@@ -1,22 +1,26 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-const { logger, cacheGet, cacheSet } = vi.hoisted(() => {
+const { logger, cacheGet, cacheSet, consumeBudget } = vi.hoisted(() => {
   process.env.IDLECLANS_CLIENT_ID = 'client-1';
   process.env.IDLECLANS_API_BASE = 'https://api.test';
   return {
     logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     cacheGet: vi.fn(),
     cacheSet: vi.fn(),
+    consumeBudget: vi.fn(),
   };
 });
 
 vi.mock('../utils/logger.js', () => ({ createLogger: () => logger }));
-vi.mock('../cache/CacheService.js', () => ({ cacheService: { get: cacheGet, set: cacheSet } }));
+vi.mock('../cache/CacheService.js', () => ({
+  cacheService: { get: cacheGet, set: cacheSet, consumeBudget },
+}));
 
 import {
   get,
   getBuildVersions,
   getPriceAveragesCached,
+  getPriceAveragesCachedOnly,
   getPricesLatest,
   IdleClansApiError,
 } from './IdleClansApi.js';
@@ -134,6 +138,7 @@ describe('IdleClansApi.getPriceAveragesCached', () => {
     vi.setSystemTime(new Date('2026-11-21T07:00:00Z'));
     cacheGet.mockResolvedValue(null);
     cacheSet.mockResolvedValue(undefined);
+    consumeBudget.mockResolvedValue(true);
   });
 
   afterEach(() => {
@@ -169,9 +174,39 @@ describe('IdleClansApi.getPriceAveragesCached', () => {
     await expect(getPriceAveragesCached(46)).resolves.toBeNull();
   });
 
-  it('answers null once the minute budget is spent, without calling upstream', async () => {
+  it('spends the shared averages budget before calling upstream', async () => {
+    consumeBudget.mockResolvedValue(false);
+    fetchMock.mockResolvedValue(response(payload));
+
+    await expect(getPriceAveragesCached(46)).resolves.toBeNull();
+
+    expect(consumeBudget).toHaveBeenCalledWith('averages', 20, 60_000);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('reads cached averages only and never spends the upstream budget', async () => {
+    const cached = { avg1d: 100, avg7d: 110, avg30d: 120, tradeVolume1d: 5 };
+    cacheGet.mockResolvedValue(cached);
+
+    await expect(getPriceAveragesCachedOnly(46)).resolves.toEqual(cached);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(consumeBudget).not.toHaveBeenCalled();
+  });
+
+  it('returns null for a cache-only miss without calling upstream', async () => {
+    cacheGet.mockResolvedValue(null);
+
+    await expect(getPriceAveragesCachedOnly(46)).resolves.toBeNull();
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(consumeBudget).not.toHaveBeenCalled();
+  });
+
+  it('answers null once the shared budget is spent, without calling upstream', async () => {
     fetchMock.mockResolvedValue(response(payload));
     for (let index = 0; index < 20; index += 1) await getPriceAveragesCached(1_000 + index);
+    consumeBudget.mockResolvedValue(false);
     fetchMock.mockClear();
 
     const averages = await getPriceAveragesCached(2_000);
@@ -180,13 +215,13 @@ describe('IdleClansApi.getPriceAveragesCached', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('spends a fresh budget in the next minute', async () => {
+  it('fetches again after the shared budget is available', async () => {
+    consumeBudget.mockResolvedValueOnce(false);
+    await expect(getPriceAveragesCached(2_000)).resolves.toBeNull();
+
+    consumeBudget.mockResolvedValueOnce(true);
     fetchMock.mockResolvedValue(response(payload));
-    for (let index = 0; index < 20; index += 1) await getPriceAveragesCached(1_000 + index);
-    vi.setSystemTime(new Date('2026-11-21T07:01:01Z'));
 
-    const averages = await getPriceAveragesCached(2_000);
-
-    expect(averages?.avg1d).toBe(100);
+    await expect(getPriceAveragesCached(2_000)).resolves.toMatchObject({ avg1d: 100 });
   });
 });

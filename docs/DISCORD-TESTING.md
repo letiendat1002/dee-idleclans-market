@@ -1,4 +1,4 @@
-# Discord live testing — Dee IdleClans Helper
+# Discord live testing — Dee IdleClans Market
 
 Who reads this: an agent verifying a command on the real Discord surface — when: before claiming a live behaviour, and after every rebuild of the image.
 Neighbours: [CONVENTIONS.md](CONVENTIONS.md) · [GUIDE.md](GUIDE.md) · [ENVIRONMENTS.md](ENVIRONMENTS.md) · [SETUP.md](SETUP.md).
@@ -94,7 +94,7 @@ the last message node and take its text:
 Observed 2026-11-14 20:11 (after the footer fix):
 
 ```
-Dee IdleClans Helper
+Dee IdleClans Market
 Commands
  Market
 /price <item> — sell price, buy order and trade averages
@@ -105,7 +105,7 @@ Commands
  Server
 /digest #channel — post the market digest in a channel
  Share
-Add Dee IdleClans Helper to your server
+Add Dee IdleClans Market to your server
 5 uses per minute per command · only the digest posts publicly
 Only you can see this
 ```
@@ -118,7 +118,7 @@ every reply is private — `/digest` posts in the channel.
 Observed for Teak log on 2026-11-14 19:50:
 
 ```
-Dee IdleClans Helper
+Dee IdleClans Market
 Teak log
 Sell price 115g · 20,367 units
 Buy order 56g · 1,302 units
@@ -144,7 +144,7 @@ The trade averages are a separate line and are never compared with either side o
 Observed for Teak log on 2026-11-14 22:58:
 
 ```
-Dee IdleClans Helper
+Dee IdleClans Market
 Teak log — 24h
 now    108g
 low    56g

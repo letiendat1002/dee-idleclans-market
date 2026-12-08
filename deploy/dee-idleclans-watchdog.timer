@@ -1,5 +1,5 @@
 [Unit]
-Description=Watch the Dee IdleClans Helper health status every two minutes
+Description=Watch the Dee IdleClans Market health status every two minutes
 
 [Timer]
 OnBootSec=2min

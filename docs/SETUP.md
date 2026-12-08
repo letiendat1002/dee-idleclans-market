@@ -1,4 +1,4 @@
-# Setup — Dee IdleClans Helper
+# Setup — Dee IdleClans Market
 
 Who reads this: an operator or contributor running the bot on a new machine — when: first run, a fresh host, or a restore from a backup.
 Neighbours: [ENVIRONMENTS.md](ENVIRONMENTS.md) · [DISCORD-TESTING.md](DISCORD-TESTING.md) · [ARCHITECTURE.md](ARCHITECTURE.md) · [GUIDE.md](GUIDE.md).
@@ -16,7 +16,7 @@ Neighbours: [ENVIRONMENTS.md](ENVIRONMENTS.md) · [DISCORD-TESTING.md](DISCORD-T
 ## 2. Cài đặt local (không dùng Docker)
 
 ```bash
-cd dee-idleclans-helper
+cd dee-idleclans-market
 
 # Cài dependencies
 npm ci
@@ -35,7 +35,7 @@ node dist/index.js
 ## 3. Cài đặt với Docker (khuyên dùng)
 
 ```bash
-cd dee-idleclans-helper
+cd dee-idleclans-market
 
 cp .env.example .env
 # Chỉnh DISCORD_TOKEN, DISCORD_CLIENT_ID

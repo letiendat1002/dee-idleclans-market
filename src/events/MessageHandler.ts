@@ -26,10 +26,10 @@ const COOLDOWN_MS = 10_000;
 const COOLDOWN_SWEEP_AT = 1_000;
 
 /** The community server. The showcase links to it, not to the game wiki. */
-const COMMUNITY_URL = 'https://discord.gg/fepAZKG2Ss';
+const COMMUNITY_URL = 'https://discord.gg/cx4qgupseq';
 
 /** The source. A stranger can check the code and the licence before inviting the bot. */
-const REPO_URL = 'https://github.com/letiendat1002/dee-idleclans-helper';
+const REPO_URL = 'https://github.com/letiendat1002/dee-idleclans-market';
 
 /**
  * ViewChannel | SendMessages | EmbedLinks | AttachFiles | UseApplicationCommands

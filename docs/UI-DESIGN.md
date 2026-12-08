@@ -5,7 +5,7 @@ Neighbours: [VOICE.md](VOICE.md) · [CHART.md](CHART.md) · [MARKET-INSIGHTS.md]
 
 This file is the **design system of record** for the bot. Product context (users, positioning,
 constraints, brand commitments) lives in `PRODUCT.md` at the repo root; do not create a second
-`DESIGN.md` or a duplicate brand page -- a future session reads this file and `docs/VOICE.md`. — Dee IdleClans Helper
+`DESIGN.md` or a duplicate brand page -- a future session reads this file and `docs/VOICE.md`. — Dee IdleClans Market
 
 An embed is the whole UI. Discord gives us one colour bar, one author line, a title, a
 description, up to 25 fields, one footer and one image/thumbnail per embed — no fonts, no CSS,
@@ -111,7 +111,7 @@ footer stays plain text.
 The ids live in `src/ui/theme.ts`. Re-uploading an emoji creates a new id, so an icon swap means
 editing that one file.
 
-Brand line on hero surfaces: `setAuthor({ name: 'Dee IdleClans Helper', iconURL: <bot avatar> })`,
+Brand line on hero surfaces: `setAuthor({ name: 'Dee IdleClans Market', iconURL: <bot avatar> })`,
 and `setThumbnail(<bot avatar>)` where text density allows it (help, showcase, empty state).
 The avatar comes from `client.user.displayAvatarURL()`, so no asset is shipped and nothing goes
 stale. Data-dense embeds (the digest table) keep the author line but skip the
@@ -141,7 +141,7 @@ units`). It is not called "buy price": that reads as the price you pay when buyi
 sell price. Only `/price` prints a bid; every other surface quotes asks, because a comparison of
 purchases compares asks throughout.
 
-The brand appears once per embed: the author line. A title that repeats `Dee IdleClans Helper`
+The brand appears once per embed: the author line. A title that repeats `Dee IdleClans Market`
 reads like a form letter, so a title names the surface or the subject instead (`Commands`,
 `Market Watch — 08:26 UTC`, `Pine log — 24h`). Wording follows `docs/VOICE.md`.
 

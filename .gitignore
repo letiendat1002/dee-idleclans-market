@@ -6,10 +6,8 @@ dist/
 site/_site/
 
 # Secrets — NEVER commit. Bot token lives here.
-.env
-.env.dev
-.env.local
-.env.*.local
+.env*
+!.env.example
 
 # Working plan files — shared via ticket description, not via git
 docs/superpowers/
@@ -23,6 +21,16 @@ bot.log
 
 # Release record written by scripts/deploy.sh
 .deployed-sha
+
+# Scratch and temporary files — never commit
+.tmp-*
+*.tmp
+tmp/
+*.bak
+*.orig
+*.rej
+*.tsbuildinfo
+coverage/
 
 # Editor / OS
 .DS_Store

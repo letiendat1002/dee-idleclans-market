@@ -3,18 +3,20 @@
  *
  * One tick reads every watch row — armed or not, because a disarmed row must
  * be seen to re-arm — compares each item's current ask with the threshold and
- * sends one DM per fresh crossing. The `armed` flag is the whole hysteresis
- * memory: a row fires only while armed, then disarms, and re-arms when the
- * price returns to the other side of the threshold. There is no "previous
- * ask" state, and the comparisons are strict, because the `/watch` modal
- * pre-fills the threshold with the current ask.
+ * sends one DM per fresh crossing. The 24h series behind the DMs is read once
+ * for all items that fire, not once per row. The `armed` flag is the whole
+ * hysteresis memory: a row fires only while armed, then disarms, and re-arms
+ * when the price returns to the other side of the threshold. There is no
+ * "previous ask" state, and the comparisons are strict, because the `/watch`
+ * modal pre-fills the threshold with the current ask.
  *
  * The state flips are written here, not in WatchlistService: only the
  * dispatcher knows whether a price really crossed.
  */
-import { EmbedBuilder, type MessageCreateOptions } from 'discord.js';
+import { ChannelType, EmbedBuilder, Routes, type MessageCreateOptions } from 'discord.js';
 import { query } from '../db/pool.js';
 import { createLogger } from '../utils/logger.js';
+import { recordCount, recordDuration } from '../utils/metrics.js';
 import {
   COLORS,
   ICONS,
@@ -24,7 +26,10 @@ import {
   priceFooter,
   tradeAverageText,
 } from '../ui/theme.js';
-import { getPriceAverages, type PriceAverages } from '../services/IdleClansApi.js';
+import { getPriceAveragesCachedOnly, type PriceAverages } from '../services/IdleClansApi.js';
+import type { AskAggregate } from '../services/AlertEngine.js';
+import { AlertDeliveryStore } from '../services/AlertDeliveryStore.js';
+import { DmChannelStore } from '../services/DmChannelStore.js';
 import { ItemCatalogue } from '../services/ItemCatalogue.js';
 import { SnapshotStore } from '../services/SnapshotStore.js';
 import { WatchlistService, type WatchlistRow } from '../services/WatchlistService.js';
@@ -37,11 +42,14 @@ const DEFAULT_INTERVAL_MS = 120_000;
 /** The lookback window of the average and the range shown in the DM. */
 const WINDOW_MS = 24 * 60 * 60 * 1000;
 
-/** One DM per second, so a mass crossing does not trip Discord's anti-spam. */
+/** One DM per second until a real Discord probe justifies a faster pace. */
 const PACING_MS = 1_000;
 
 /** The most DM attempts one tick may make; the rest stay armed for the next tick. */
 const MAX_DMS_PER_RUN = 25;
+
+/** Stop a slow tick before it overlaps the next one; the rest stay armed. */
+const MAX_RUN_MS = 110_000;
 
 /** A feed older than this is not a price: the alert waits for a fresh snapshot. */
 const MAX_STALE_MS = 10 * 60_000;
@@ -59,14 +67,62 @@ export interface DispatchOptions {
   pacingMs?: number;
   /** The most DMs this tick may send. */
   maxDms?: number;
+  /** The wall-clock limit for one tick; the rest stay armed. */
+  maxRunMs?: number;
 }
 
 /** The slice of the Discord client the dispatcher needs: opening a DM. */
 export interface AlertClient {
   users: {
-    createDM(userId: string): Promise<{ send(payload: MessageCreateOptions): Promise<unknown> }>;
+    createDM(userId: string): Promise<{
+      id?: string;
+      send(payload: MessageCreateOptions): Promise<unknown>;
+    }>;
+  };
+  channels?: {
+    fetch(id: string): Promise<unknown>;
+  };
+  rest?: {
+    post(route: string, options: { body: MessageCreateOptions }): Promise<unknown>;
   };
   user?: { displayAvatarURL?: (options?: { size?: number }) => string } | null;
+}
+
+function envNumber(name: string, fallback: number, min: number): number {
+  const value = Number(process.env[name]);
+  return Number.isFinite(value) && value >= min ? value : fallback;
+}
+
+function isRateLimited(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false;
+  const { status, code } = err as { status?: unknown; code?: unknown };
+  return status === 429 || code === 40003;
+}
+
+function isSendable(
+  value: unknown,
+): value is { send(payload: MessageCreateOptions): Promise<unknown> } {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    (value as { type?: unknown }).type === ChannelType.DM &&
+    typeof (value as { send?: unknown }).send === 'function'
+  );
+}
+
+function isUnknownChannel(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false;
+  const { status, code } = err as { status?: unknown; code?: unknown };
+  return status === 404 || code === 10003;
+}
+
+/** Discord codes that will not recover by retrying the same user. */
+const PERMANENT_DM_CODES = new Set([50007, 50001, 10003, 10013]);
+
+function isPermanentDmFailure(err: unknown): boolean {
+  if (typeof err !== 'object' || err === null) return false;
+  const { code } = err as { code?: unknown };
+  return typeof code === 'number' && PERMANENT_DM_CODES.has(code);
 }
 
 /**
@@ -81,25 +137,22 @@ function buildEmbed(
   itemName: string,
   ask: number,
   askVolume: number | null,
-  history: number[],
+  aggregate: AskAggregate | null,
   snapshotAt: Date | null,
   avatarUrl: string | null,
   averages: PriceAverages | null,
 ): EmbedBuilder {
-  const prices = history.filter((price) => price > 0);
   const crossed = row.direction === 'below' ? 'fell below' : 'rose above';
   const lines: string[] = [
     `**${formatMoney(ask)}** — the sell price ${crossed} your **${formatMoney(row.threshold)}** threshold.`,
     '',
   ];
 
-  if (prices.length > 0) {
-    const average = prices.reduce((sum, price) => sum + price, 0) / prices.length;
-    const low = Math.min(...prices);
-    const high = Math.max(...prices);
+  if (aggregate !== null && aggregate.count > 0) {
+    const average = aggregate.sum / aggregate.count;
     const volume = askVolume === null ? 'volume unknown' : `volume ${formatNumber(askVolume)}`;
     lines.push(
-      `avg sell price (${prices.length} snapshots) ${formatMoney(average)} · range ${formatMoney(low)}–${formatMoney(high)} · ${volume}`,
+      `avg sell price (${aggregate.count} snapshots) ${formatMoney(average)} · range ${formatMoney(aggregate.lo)}–${formatMoney(aggregate.hi)} · ${volume}`,
     );
   } else {
     lines.push(
@@ -137,13 +190,22 @@ export class AlertDispatcher {
   /**
    * Run one dispatch tick.
    *
-   * Reads every row and one bulk ask history, then fires the armed crossings,
-   * re-arms the disarmed rows whose price came back, and leaves everything
+   * Reads every row and the quotes of the watched items, then fires the armed
+   * crossings — one bulk 24h read covers every item that fires — re-arms the
+   * disarmed rows whose price came back in one statement, and leaves everything
    * else untouched.
    */
   static async run(client: AlertClient, options: DispatchOptions = {}): Promise<DispatchResult> {
-    const pacingMs = options.pacingMs ?? PACING_MS;
-    const maxDms = options.maxDms ?? MAX_DMS_PER_RUN;
+    const pacingMs = Math.max(0, options.pacingMs ?? envNumber('ALERT_PACING_MS', PACING_MS, 0));
+    const maxDms = Math.max(
+      1,
+      Math.floor(options.maxDms ?? envNumber('ALERT_MAX_DMS_PER_RUN', MAX_DMS_PER_RUN, 1)),
+    );
+    const maxRunMs = Math.max(
+      1,
+      Math.floor(options.maxRunMs ?? envNumber('ALERT_MAX_RUN_MS', MAX_RUN_MS, 1)),
+    );
+    const startedAt = Date.now();
 
     const rows = await WatchlistService.listAll();
     const result: DispatchResult = { evaluated: rows.length, fired: 0, dmBlocked: 0 };
@@ -164,13 +226,11 @@ export class AlertDispatcher {
 
     const itemIds = [...new Set(rows.map((row) => row.itemId))];
     const quotes = await SnapshotStore.latestQuotesFor(itemIds);
-    const histories = await SnapshotStore.askHistories(
-      itemIds,
-      new Date(now.getTime() - WINDOW_MS),
-    );
+    const since = new Date(now.getTime() - WINDOW_MS);
 
-    let names: Map<number, string> | null = null;
-    let attempted = 0;
+    const toFire: Array<{ row: WatchlistRow; ask: number; askVolume: number | null }> = [];
+    const rearmIds: number[] = [];
+    let capLogged = false;
 
     for (const row of rows) {
       const quote = quotes.get(row.itemId);
@@ -181,51 +241,124 @@ export class AlertDispatcher {
       const crossed = row.direction === 'below' ? ask < row.threshold : ask > row.threshold;
 
       if (row.armed && crossed) {
-        if (attempted >= maxDms) {
-          logger.warn('alert dispatch paused, the per-run DM cap is reached', { cap: maxDms });
+        if (toFire.length >= maxDms) {
+          if (!capLogged) {
+            logger.warn('alert dispatch paused, the per-run DM cap is reached', { cap: maxDms });
+            capLogged = true;
+          }
           continue;
         }
-
-        if (names === null) names = await AlertDispatcher.namesById(itemIds);
-        const itemName = names.get(row.itemId) ?? 'Unknown item';
-
-        if (pacingMs > 0 && attempted > 0) {
-          await new Promise<void>((resolve) => setTimeout(resolve, pacingMs));
-        }
-        // A failed attempt counts too: a burst of closed DMs must stay bounded.
-        attempted += 1;
-
-        const embed = buildEmbed(
-          row,
-          itemName,
-          ask,
-          quote?.askVolume ?? null,
-          histories.get(row.itemId) ?? [],
-          latest,
-          client.user?.displayAvatarURL?.({ size: 128 }) ?? null,
-          await getPriceAverages(row.itemId).catch(() => null),
-        );
-
-        try {
-          const dm = await client.users.createDM(row.discordUserId);
-          await dm.send({ embeds: [embed] });
-          await AlertDispatcher.markFired(row.id, now, true);
-          result.fired += 1;
-        } catch (err) {
-          await AlertDispatcher.markFired(row.id, now, false);
-          result.dmBlocked += 1;
-          logger.warn('alert DM blocked', {
-            rowId: row.id,
-            error: err instanceof Error ? err.message : String(err),
-          });
-        }
+        toFire.push({ row, ask, askVolume: quote?.askVolume ?? null });
         continue;
       }
 
       // Re-arm only a row that delivered; a blocked DM waits for the user to
       // re-issue /watch, so it is never retried in a loop.
       if (!row.armed && !crossed && row.delivered) {
-        await AlertDispatcher.rearm(row.id);
+        rearmIds.push(row.id);
+      }
+    }
+
+    if (rearmIds.length > 0) {
+      await WatchlistService.rearmMany(rearmIds);
+      await AlertDeliveryStore.clearMany(rearmIds);
+    }
+
+    if (toFire.length > 0) {
+      const firingItemIds = [...new Set(toFire.map(({ row }) => row.itemId))];
+      const names = await AlertDispatcher.namesById(firingItemIds);
+      const aggregates = await SnapshotStore.askAggregates(firingItemIds, since);
+      const averages = new Map<number, PriceAverages | null>();
+      for (const itemId of firingItemIds) {
+        averages.set(itemId, await getPriceAveragesCachedOnly(itemId));
+      }
+
+      for (let index = 0; index < toFire.length; index += 1) {
+        const { row, ask, askVolume } = toFire[index];
+        if (Date.now() - startedAt >= maxRunMs) {
+          logger.warn('alert dispatch paused, the wall-time cap is reached', {
+            capMs: maxRunMs,
+          });
+          break;
+        }
+        if (pacingMs > 0 && index > 0) {
+          await new Promise<void>((resolve) => setTimeout(resolve, pacingMs));
+        }
+
+        const embed = buildEmbed(
+          row,
+          names.get(row.itemId) ?? 'Unknown item',
+          ask,
+          askVolume,
+          aggregates.get(row.itemId) ?? null,
+          latest,
+          client.user?.displayAvatarURL?.({ size: 128 }) ?? null,
+          averages.get(row.itemId) ?? null,
+        );
+
+        if (await AlertDeliveryStore.wasSent(row.id)) {
+          recordCount('discord.dm_receipt_recovered');
+          try {
+            await AlertDispatcher.markFired(row.id, now, true);
+            result.fired += 1;
+          } catch (err) {
+            logger.error('alert delivery receipt could not be committed', {
+              rowId: row.id,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          }
+          continue;
+        }
+
+        if (!(await AlertDeliveryStore.claim(row.id))) {
+          recordCount('discord.dm_claim_conflict');
+          logger.warn('alert DM already claimed by another process', { rowId: row.id });
+          continue;
+        }
+
+        const sendStarted = performance.now();
+        try {
+          await AlertDispatcher.sendDm(row.discordUserId, { embeds: [embed] }, client);
+          await AlertDeliveryStore.markSent(row.id);
+        } catch (err) {
+          await AlertDeliveryStore.releaseClaim(row.id);
+          if (isRateLimited(err)) {
+            recordCount('discord.dm_throttled');
+            logger.warn('alert DM rate limited; the rest stay armed for the next tick', {
+              rowId: row.id,
+            });
+            break;
+          }
+          if (!isPermanentDmFailure(err)) {
+            recordCount('discord.dm_transient');
+            logger.warn('alert DM transient failure; the row stays armed', {
+              rowId: row.id,
+              error: err instanceof Error ? err.message : String(err),
+            });
+            break;
+          }
+          recordCount('discord.dm_blocked');
+          await AlertDispatcher.markFired(row.id, now, false);
+          result.dmBlocked += 1;
+          logger.warn('alert DM blocked', {
+            rowId: row.id,
+            error: err instanceof Error ? err.message : String(err),
+          });
+          continue;
+        } finally {
+          recordDuration('discord.dm_send_ms', performance.now() - sendStarted);
+        }
+
+        try {
+          await AlertDispatcher.markFired(row.id, now, true);
+          result.fired += 1;
+        } catch (err) {
+          logger.error('alert delivered but the row update failed', {
+            rowId: row.id,
+            error: err instanceof Error ? err.message : String(err),
+          });
+          result.fired += 1;
+        }
       }
     }
 
@@ -273,7 +406,46 @@ export class AlertDispatcher {
     }
   }
 
-  /** The display name of every watched item, in one query. */
+  private static async sendDm(
+    userId: string,
+    payload: MessageCreateOptions,
+    client: AlertClient,
+  ): Promise<void> {
+    const cacheStarted = performance.now();
+    const stored = await DmChannelStore.get(userId);
+    recordDuration('discord.dm_cache_get_ms', performance.now() - cacheStarted);
+    if (stored !== null) {
+      if (client.rest) {
+        try {
+          await client.rest.post(Routes.channelMessages(stored), { body: payload });
+          recordCount('discord.dm_cache_hit');
+          return;
+        } catch (err) {
+          if (!isUnknownChannel(err)) throw err;
+          await DmChannelStore.remove(userId);
+        }
+      } else if (client.channels) {
+        try {
+          const channel = await client.channels.fetch(stored);
+          if (isSendable(channel)) {
+            await channel.send(payload);
+            recordCount('discord.dm_cache_hit');
+            return;
+          }
+          if (channel === null) await DmChannelStore.remove(userId);
+        } catch (err) {
+          if (isUnknownChannel(err)) await DmChannelStore.remove(userId);
+        }
+      }
+    }
+
+    const dm = await client.users.createDM(userId);
+    if (dm.id) await DmChannelStore.set(userId, dm.id);
+    recordCount('discord.dm_open');
+    await dm.send(payload);
+  }
+
+  /** The display name of every firing item, in one query. */
   private static async namesById(itemIds: number[]): Promise<Map<number, string>> {
     const rows = await ItemCatalogue.getByIds(itemIds);
     const names = new Map<number, string>();
@@ -288,11 +460,6 @@ export class AlertDispatcher {
       'UPDATE watchlists SET armed = FALSE, last_fired_at = $2, delivered = $3 WHERE id = $1',
       [id, at, delivered],
     );
-  }
-
-  /** Arm a row again after the price returned to the other side. */
-  private static async rearm(id: number): Promise<void> {
-    await query('UPDATE watchlists SET armed = TRUE WHERE id = $1', [id]);
   }
 
   /** Clear the interval timer, if one is running. */

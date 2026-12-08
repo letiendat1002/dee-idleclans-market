@@ -138,6 +138,20 @@ describe('WatchlistService', () => {
     expect(rows.every((row) => row.lastFiredAt !== null)).toBe(true);
   });
 
+  it('rearmMany arms several rows in one statement', async () => {
+    const below = await WatchlistService.add(USER_ID, null, itemId, 'below', 3200);
+    const above = await WatchlistService.add(USER_ID, null, itemId, 'above', 5000);
+    await query('UPDATE watchlists SET armed = FALSE WHERE id = ANY($1::int[])', [
+      [below.id, above.id],
+    ]);
+
+    const rearmed = await WatchlistService.rearmMany([below.id, above.id]);
+
+    expect(rearmed).toBe(2);
+    const rows = await WatchlistService.list(USER_ID);
+    expect(rows.every((row) => row.armed)).toBe(true);
+  });
+
   it('listAll returns the rows of every user', async () => {
     await WatchlistService.add(USER_ID, null, itemId, 'below', 3200);
     await WatchlistService.add(OTHER_USER_ID, null, itemId, 'above', 5000);

@@ -59,9 +59,13 @@ if [ -n "${RCLONE_REMOTE:-}" ]; then
     # --retries rides out a transient DNS or network blip instead of failing the
     # day's backup; the staleness alert in watchdog.sh is the backstop.
     RCLONE_RETRIES=${RCLONE_RETRIES:-3}
+    # Every dump is a full snapshot, so older copies only cover a corrupt newest
+    # one. Three days keeps that safety net without 30 x 80 MB of history, which
+    # is what pushed the bucket into its storage cap on 2026-12-02.
+    RCLONE_RETENTION_DAYS=${RCLONE_RETENTION_DAYS:-3}
     rclone copy "$ARCHIVE" "$RCLONE_REMOTE" --retries "$RCLONE_RETRIES" --log-level ERROR
     rclone copy "$OUT" "$RCLONE_REMOTE/daily" --retries "$RCLONE_RETRIES" --log-level ERROR
-    rclone delete "$RCLONE_REMOTE/daily" --min-age 30d --include "idleclans-*.sql.gz" \
+    rclone delete "$RCLONE_REMOTE/daily" --min-age "${RCLONE_RETENTION_DAYS}d" --include "idleclans-*.sql.gz" \
       --retries "$RCLONE_RETRIES" --log-level ERROR
     echo "$(date -Is) uploaded to $RCLONE_REMOTE"
   else

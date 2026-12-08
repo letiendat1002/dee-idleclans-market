@@ -86,7 +86,7 @@ put an unreleased bump straight into the branch the host deploys.
 ## Restoring the settings
 
 ```bash
-SLUG=letiendat1002/dee-idleclans-helper
+SLUG=letiendat1002/dee-idleclans-market
 
 # `gh repo edit` has no flag for turning the wiki or projects off in every gh
 # release, so those go through the API with the security settings.

@@ -84,6 +84,11 @@ jobs:
       - name: Backup failure paths behave
         run: bash scripts/backup-db.test.sh
 
+      # The weekly report is the only reader of bot_daily; a broken format would
+      # go unnoticed until the first Monday it posts nothing useful.
+      - name: Metrics report renders its message
+        run: bash scripts/metrics-report.test.sh
+
       - run: npm ci
 
       # Before the database work: a leaked credential or an operator path must

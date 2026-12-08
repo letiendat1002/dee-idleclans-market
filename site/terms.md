@@ -1,11 +1,11 @@
 ---
 layout: default
-title: Terms of Service — Dee IdleClans Helper
-description: The terms that cover Dee IdleClans Helper, a free Discord bot that reports Idle Clans market data.
+title: Terms of Service — Dee IdleClans Market
+description: The terms that cover Dee IdleClans Market, a free Discord bot that reports Idle Clans market data.
 ---
 # Terms of Service
 
-Dee IdleClans Helper ("the bot") is a free Discord bot that reports Idle Clans market data. It is
+Dee IdleClans Market ("the bot") is a free Discord bot that reports Idle Clans market data. It is
 run by an individual developer ("we"). It is not affiliated with Idle Clans or with Discord.
 
 Last updated: 2026-11-25.
@@ -44,5 +44,5 @@ except where the law requires a refund.
 
 ## Contact
 
-- Repository issues: <https://github.com/letiendat1002/dee-idleclans-helper/issues>
-- Support server: <https://discord.gg/fepAZKG2Ss>
+- Repository issues: <https://github.com/letiendat1002/dee-idleclans-market/issues>
+- Support server: <https://discord.gg/cx4qgupseq>

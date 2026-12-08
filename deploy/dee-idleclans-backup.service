@@ -3,6 +3,13 @@ Description=Dump the bot database and copy it off-site
 After=network-online.target docker.service
 Wants=network-online.target
 Requires=docker.service
+# A failed upload must reach the owner; without this the service failed silently
+# from 2026-12-02 08:00 UTC to 2026-12-03.
+OnFailure=dee-idleclans-backup-alert.service
+# StartLimit* belong to [Unit]; in [Service] systemd ignores them, which let a
+# failing upload re-dump the database every 60 s (292 restarts).
+StartLimitIntervalSec=600
+StartLimitBurst=5
 
 [Service]
 Type=oneshot
@@ -12,11 +19,10 @@ User=CHANGE_ME
 # the scripts have working defaults for the last two when it is absent.
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
 EnvironmentFile=-/etc/dee-idleclans/backup.env
-# Persistent=true runs the missed tick right after boot, while Postgres is still
-# starting: the first attempt can fail with "the database system is starting up".
-Restart=on-failure
-RestartSec=60
-StartLimitIntervalSec=600
-StartLimitBurst=5
+# Restart=no on purpose: the hourly timer is the retry, and a retry here means a
+# full dump every 60 s while the off-site copy is broken. Persistent=true still
+# runs the missed tick after boot, when the first attempt can fail with "the
+# database system is starting up"; the next hourly tick covers it.
+Restart=no
 ExecStart=/bin/sh -c 'if [ -z "$DEPLOY_DIR" ]; then echo "DEPLOY_DIR is unset: set it in /etc/dee-idleclans/backup.env" >&2; exit 78; fi; if [ ! -x "$DEPLOY_DIR/scripts/backup-db.sh" ]; then echo "DEPLOY_DIR=$DEPLOY_DIR has no scripts/backup-db.sh: set it in /etc/dee-idleclans/backup.env" >&2; exit 78; fi; exec "$DEPLOY_DIR/scripts/backup-db.sh"'
 TimeoutStartSec=600

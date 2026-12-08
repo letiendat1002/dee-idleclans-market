@@ -2,7 +2,7 @@
 # credential shapes this project actually uses, so a leak is caught by the tool
 # that knows the format instead of by a reviewer's memory.
 
-title = "dee-idleclans-helper"
+title = "dee-idleclans-market"
 
 [extend]
 useDefault = true

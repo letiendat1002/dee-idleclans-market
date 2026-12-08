@@ -11,7 +11,7 @@ application, nên app dev không bao giờ nhận lệnh ở guild của app pro
 
 | | Production | Dev |
 |---|---|---|
-| Application | Dee IdleClans Helper `1569644838012325968` | DIH Dev `1573952148209795072` |
+| Application | Dee IdleClans Market `1569644838012325968` | DIH Dev `1573952148209795072` |
 | Bot user | `DIH#7997` | `DIH Dev#5813` |
 | Guild | **Horde** `1150269874514440294` — vào 2026-11-24, chạy category `DEE IDLECLANS HELPER` (xem §2) | Test server riêng `<dev-guild-id>` |
 | Env file | `.env` | `.env.dev` |
@@ -106,7 +106,7 @@ thì test được ngay. Đổi schema lệnh thường xuyên thì chấp nhậ
 
 ## 5. Timer
 
-`dee-idleclans-backup`, `-watchdog`, `-deploy` là của **host production**. Không bật trên laptop:
+`dee-idleclans-backup`, `-backup-alert`, `-watchdog`, `-deploy`, `-metrics` là của **host production**. Không bật trên laptop:
 chúng trỏ vào một checkout và một stack cụ thể, bật ở hai nơi là hai lần backup/watchdog chồng nhau.
 
 ## 6. Rotate token

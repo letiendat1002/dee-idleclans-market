@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/assets/dih-icon.png" width="100" height="100" alt="Dee IdleClans Helper icon">
+  <img src="docs/brand/app-icon-512.png" width="100" height="100" alt="Dee IdleClans Market icon">
 </p>
 
-<h1 align="center">Dee IdleClans Helper</h1>
+<h1 align="center">Dee IdleClans Market</h1>
 
 <p align="center">
   Sell prices, buy orders, charts and price alerts for Idle Clans, inside Discord.
@@ -10,14 +10,14 @@
 
 <p align="center">
   <a href="https://discord.com/oauth2/authorize?client_id=1569644838012325968&permissions=2147535872&scope=bot%20applications.commands"><img src="https://img.shields.io/badge/Add_to_Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Add the bot to a server"></a>
-  <a href="https://letiendat1002.github.io/dee-idleclans-helper/"><img src="https://img.shields.io/badge/Website-0B1622?style=for-the-badge" alt="Website"></a>
+  <a href="https://letiendat1002.github.io/dee-idleclans-market/"><img src="https://img.shields.io/badge/Website-0B1622?style=for-the-badge" alt="Website"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/letiendat1002/dee-idleclans-helper/actions/workflows/tests.yml"><img src="https://github.com/letiendat1002/dee-idleclans-helper/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
-  <a href="https://github.com/letiendat1002/dee-idleclans-helper/releases"><img src="https://img.shields.io/github/v/release/letiendat1002/dee-idleclans-helper?label=release" alt="Latest release"></a>
+  <a href="https://github.com/letiendat1002/dee-idleclans-market/actions/workflows/tests.yml"><img src="https://github.com/letiendat1002/dee-idleclans-market/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
+  <a href="https://github.com/letiendat1002/dee-idleclans-market/releases"><img src="https://img.shields.io/github/v/release/letiendat1002/dee-idleclans-market?label=release" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/node-%3E%3D22-339933?logo=nodedotjs&logoColor=white" alt="Node 22 or newer">
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/letiendat1002/dee-idleclans-helper" alt="MIT license"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/letiendat1002/dee-idleclans-market" alt="MIT license"></a>
 </p>
 
 Ask about an item and the bot answers with the numbers the game shows: the **sell price** a buyer
@@ -75,11 +75,11 @@ are in [CHANGELOG.md](CHANGELOG.md).
 The bot is free and has no paid tier: a donation unlocks nothing. If it saves you time,
 [support it on Ko-fi](https://ko-fi.com/letiendat1002) or
 [through GitHub Sponsors](https://github.com/sponsors/letiendat1002). Questions and bug reports:
-the [support server](https://discord.gg/fepAZKG2Ss).
+the [support server](https://discord.gg/cx4qgupseq).
 
 ## License
 
 MIT, see [LICENSE](LICENSE). The game's OpenAPI description is not redistributed here;
 [docs/DATA-PROVENANCE.md](docs/DATA-PROVENANCE.md) names every endpoint the code uses and what each
-field means. [Privacy Policy](https://letiendat1002.github.io/dee-idleclans-helper/privacy.html) ·
-[Terms of Service](https://letiendat1002.github.io/dee-idleclans-helper/terms.html)
+field means. [Privacy Policy](https://letiendat1002.github.io/dee-idleclans-market/privacy.html) ·
+[Terms of Service](https://letiendat1002.github.io/dee-idleclans-market/terms.html)

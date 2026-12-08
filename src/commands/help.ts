@@ -20,13 +20,13 @@ const logger = createLogger('HELP');
 const INVITE_PERMISSIONS = 2147535872;
 
 /** The community server: the same URL the showcase button points at. */
-const COMMUNITY_URL = 'https://discord.gg/fepAZKG2Ss';
+const COMMUNITY_URL = 'https://discord.gg/cx4qgupseq';
 
 /** The published site: policy pages, plus the commands and FAQ the site carries. */
-const POLICY_URL = 'https://letiendat1002.github.io/dee-idleclans-helper';
+const POLICY_URL = 'https://letiendat1002.github.io/dee-idleclans-market';
 
 /** The public source. The code is MIT; the site links here as "Source on GitHub". */
-const SOURCE_URL = 'https://github.com/letiendat1002/dee-idleclans-helper';
+const SOURCE_URL = 'https://github.com/letiendat1002/dee-idleclans-market';
 
 /**
  * The support page. Ko-fi takes a card or PayPal without an account, which is what
@@ -54,7 +54,7 @@ function inviteUrl(): string {
 
 export const builder = new SlashCommandBuilder()
   .setName('help')
-  .setDescription('Show help for Dee IdleClans Helper');
+  .setDescription('Show help for Dee IdleClans Market');
 
 export async function handle(interaction: ChatInputCommandInteraction): Promise<void> {
   try {
@@ -104,7 +104,7 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
         {
           name: `${ICONS.wiki} Links`,
           value: [
-            `[Add to your server](${inviteUrl()})`,
+            `${ICONS.dim} [Add to your server](${inviteUrl()})`,
             `[Website · commands and FAQ](${POLICY_URL})`,
             `[Community server](${COMMUNITY_URL})`,
             `[Source on GitHub](${SOURCE_URL})`,

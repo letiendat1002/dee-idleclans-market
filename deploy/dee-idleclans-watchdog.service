@@ -1,5 +1,5 @@
 [Unit]
-Description=Restart Dee IdleClans Helper when it is unhealthy
+Description=Restart Dee IdleClans Market when it is unhealthy
 After=network-online.target docker.service
 
 [Service]

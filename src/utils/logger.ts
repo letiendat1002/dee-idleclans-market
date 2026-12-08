@@ -1,5 +1,5 @@
 /**
- * Simple structured logger for Dee IdleClans Helper.
+ * Simple structured logger for Dee IdleClans Market.
  * Outputs to stdout with level, timestamp, and tag — suitable for Docker logging driver.
  */
 type LogLevel = 'info' | 'warn' | 'error' | 'debug';

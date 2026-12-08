@@ -1,5 +1,5 @@
 [Unit]
-Description=Deploy Dee IdleClans Helper from origin/production
+Description=Deploy Dee IdleClans Market from origin/production
 After=network-online.target docker.service
 Wants=network-online.target
 
