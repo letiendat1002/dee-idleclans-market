@@ -8,8 +8,11 @@
  *
  * The guild of a row is optional: an alert may be armed from a DM, and a
  * server that never ran `/digest` has no guild settings either.
+ *
+ * Every statement of the table lives in the watchlist repository; this service
+ * only shapes the rows.
  */
-import { query } from '../db/pool.js';
+import { WatchlistRepository, type WatchlistDbRow } from '../repositories/watchlist.repository.js';
 
 /** The side of the threshold that fires the alert. */
 export type WatchDirection = 'below' | 'above';
@@ -27,24 +30,6 @@ export interface WatchlistRow {
   lastFiredAt: Date | null;
   createdAt: Date;
 }
-
-/** A row as Postgres returns it: the bigint columns come back as strings. */
-interface WatchlistDbRow {
-  id: number;
-  discord_user_id: string | number;
-  guild_id: string | number | null;
-  item_id: number;
-  direction: string;
-  threshold: string | number;
-  armed: boolean;
-  delivered: boolean;
-  last_fired_at: Date | null;
-  created_at: Date;
-}
-
-/** The columns every read of the table needs. */
-const COLUMNS =
-  'id, discord_user_id, guild_id, item_id, direction, threshold, armed, delivered, last_fired_at, created_at';
 
 /** Turn a stored row into the row the callers use. */
 function toRow(row: WatchlistDbRow): WatchlistRow {
@@ -79,43 +64,25 @@ export class WatchlistService {
     direction: WatchDirection,
     threshold: number,
   ): Promise<WatchlistRow> {
-    const res = await query<WatchlistDbRow>(
-      `INSERT INTO watchlists (discord_user_id, guild_id, item_id, direction, threshold)
-       VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (discord_user_id, item_id, direction)
-       DO UPDATE SET threshold = EXCLUDED.threshold,
-                     guild_id = EXCLUDED.guild_id,
-                     armed = TRUE,
-                     delivered = TRUE
-       RETURNING ${COLUMNS}`,
-      [userId, guildId, itemId, direction, threshold],
-    );
+    const row = await WatchlistRepository.insert(userId, guildId, itemId, direction, threshold);
 
-    return toRow(res.rows[0]);
+    return toRow(row);
   }
 
   /**
    * Return the rows of one user, armed or not.
    */
   static async list(userId: string): Promise<WatchlistRow[]> {
-    const res = await query<WatchlistDbRow>(
-      `SELECT ${COLUMNS} FROM watchlists WHERE discord_user_id = $1 ORDER BY created_at, id`,
-      [userId],
-    );
+    const rows = await WatchlistRepository.listByUser(userId);
 
-    return res.rows.map(toRow);
+    return rows.map(toRow);
   }
 
   /**
    * Remove every alert of the user for an item and return how many rows went.
    */
   static async remove(userId: string, itemId: number): Promise<number> {
-    const res = await query('DELETE FROM watchlists WHERE discord_user_id = $1 AND item_id = $2', [
-      userId,
-      itemId,
-    ]);
-
-    return res.rowCount ?? 0;
+    return WatchlistRepository.deleteByUserAndItem(userId, itemId);
   }
 
   /**
@@ -125,12 +92,7 @@ export class WatchlistService {
    * row of another user is none of the caller's business.
    */
   static async removeById(id: number, userId: string): Promise<number> {
-    const res = await query('DELETE FROM watchlists WHERE id = $1 AND discord_user_id = $2', [
-      id,
-      userId,
-    ]);
-
-    return res.rowCount ?? 0;
+    return WatchlistRepository.deleteById(id, userId);
   }
 
   /**
@@ -140,9 +102,9 @@ export class WatchlistService {
    * re-arms when the price comes back to the other side of the threshold.
    */
   static async listAll(): Promise<WatchlistRow[]> {
-    const res = await query<WatchlistDbRow>(`SELECT ${COLUMNS} FROM watchlists ORDER BY id`);
+    const rows = await WatchlistRepository.listAll();
 
-    return res.rows.map(toRow);
+    return rows.map(toRow);
   }
 
   /**
@@ -153,8 +115,14 @@ export class WatchlistService {
   static async rearmMany(ids: number[]): Promise<number> {
     if (ids.length === 0) return 0;
 
-    const res = await query('UPDATE watchlists SET armed = TRUE WHERE id = ANY($1::int[])', [ids]);
+    return WatchlistRepository.rearm(ids);
+  }
 
-    return res.rowCount ?? 0;
+  /**
+   * Record a fire: disarm the row, stamp the time, and note whether the DM
+   * arrived.
+   */
+  static async markFired(id: number, at: Date, delivered: boolean): Promise<void> {
+    await WatchlistRepository.markFired(id, at, delivered);
   }
 }

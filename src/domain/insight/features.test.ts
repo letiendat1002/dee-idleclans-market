@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 
 import { buildFeatures, windowEndingAt, type FeatureRow } from './features.js';
 import { scaleOf } from './stats.js';
-import type { Period, TradeBucket } from '../TradeBuckets.js';
+import type { Period, TradeBucket } from '../market.js';
 
 /** The first day of the window every fixture starts on. */
 const START = Date.UTC(2026, 10, 1);

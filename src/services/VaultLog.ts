@@ -10,9 +10,16 @@
  * The dedupe table is per clan and not per channel: one fetch of a clan log
  * serves every channel that follows that clan, and the same entry the game
  * publishes again on the next poll never posts twice.
+ *
+ * Every statement of the three tables lives in the vault repository; this
+ * service parses the clan log and shapes the rows.
  */
 import { createHash } from 'node:crypto';
-import { query } from '../db/pool.js';
+import {
+  VaultRepository,
+  type VaultChannelDbRow,
+  type VaultEventDbRow,
+} from '../repositories/vault.repository.js';
 import { createLogger } from '../utils/logger.js';
 import { DeeError, ErrCodes } from '../utils/errors.js';
 import type { ClanLogEntry } from './IdleClansApi.js';
@@ -96,28 +103,6 @@ const WITHDRAW_RE = /^withdrew (\d+)x (.+?)(?: from tier (\d+))?\.$/;
 
 /** `USERNAME moved 5x Gold from tier 1 to tier 2.` */
 const MOVE_RE = /^moved (\d+)x (.+?) from tier (\d+) to tier (\d+)\.$/;
-
-/** A row of `vault_channels` as Postgres returns it: the bigint columns are strings. */
-interface VaultChannelDbRow {
-  guild_id: string | number;
-  channel_id: string | number;
-  clan_name: string;
-  created_by: string | number;
-  created_at: Date | string | null;
-  last_post_at?: Date | string | null;
-}
-
-/** A row of `vault_events` as Postgres returns it. */
-interface VaultEventDbRow {
-  clan_name: string;
-  event_key: string;
-  member_username: string;
-  message: string;
-  kind: string;
-  item_name: string | null;
-  quantity: number | null;
-  happened_at: Date | string;
-}
 
 /** Turn a stored timestamp into a date. */
 function toDate(value: Date | string | null): Date {
@@ -283,14 +268,11 @@ export class VaultLog {
       );
     }
 
-    await query(
-      `INSERT INTO vault_channels (guild_id, channel_id, clan_name, created_by)
-       VALUES ($1, $2, $3, $4)
-       ON CONFLICT (guild_id, channel_id, clan_name) DO NOTHING`,
-      [guildId, channelId, clanName, userId],
-    );
+    await VaultRepository.addChannel(guildId, channelId, clanName, userId);
 
-    const rows = await VaultLog.readSubscription(guildId, channelId, clanName);
+    const rows = (await VaultRepository.readSubscription(guildId, channelId, clanName)).map(
+      toSubscription,
+    );
     return (
       rows[0] ?? {
         guildId,
@@ -310,12 +292,7 @@ export class VaultLog {
    * the caller's business.
    */
   static async unsubscribe(guildId: string, channelId: string, clanName: string): Promise<number> {
-    const res = await query(
-      'DELETE FROM vault_channels WHERE guild_id = $1 AND channel_id = $2 AND clan_name = $3',
-      [guildId, channelId, clanName],
-    );
-
-    return res.rowCount ?? 0;
+    return VaultRepository.removeChannel(guildId, channelId, clanName);
   }
 
   /**
@@ -326,52 +303,33 @@ export class VaultLog {
    * deleted by mistake.
    */
   static async removeChannel(guildId: string, channelId: string): Promise<number> {
-    const res = await query('DELETE FROM vault_channels WHERE guild_id = $1 AND channel_id = $2', [
-      guildId,
-      channelId,
-    ]);
-
-    return res.rowCount ?? 0;
+    return VaultRepository.removeChannelOfGuild(guildId, channelId);
   }
 
   /** Remove every row of a channel, whatever guild or clan it belonged to. */
   static async removeChannelById(channelId: string): Promise<number> {
-    const res = await query('DELETE FROM vault_channels WHERE channel_id = $1', [channelId]);
-
-    return res.rowCount ?? 0;
+    return VaultRepository.removeChannelById(channelId);
   }
 
   /** Return the channels of a guild that follow a clan vault. */
   static async listSubscriptions(guildId: string): Promise<VaultSubscription[]> {
-    const res = await query<VaultChannelDbRow>(
-      `SELECT guild_id, channel_id, clan_name, created_by, created_at, last_post_at
-       FROM vault_channels WHERE guild_id = $1
-       ORDER BY clan_name, created_at, channel_id`,
-      [guildId],
-    );
+    const rows = await VaultRepository.listSubscriptions(guildId);
 
-    return res.rows.map(toSubscription);
+    return rows.map(toSubscription);
   }
 
   /** Return the names of every clan a guild or a channel follows. */
   static async listClans(): Promise<string[]> {
-    const res = await query<{ clan_name: string }>(
-      'SELECT DISTINCT clan_name FROM vault_channels ORDER BY clan_name',
-    );
+    const rows = await VaultRepository.listClans();
 
-    return res.rows.map((row) => row.clan_name);
+    return rows.map((row) => row.clan_name);
   }
 
   /** Return every channel that follows the vault of one clan. */
   static async listTargetsForClan(clanName: string): Promise<VaultSubscription[]> {
-    const res = await query<VaultChannelDbRow>(
-      `SELECT guild_id, channel_id, clan_name, created_by, created_at, last_post_at
-       FROM vault_channels WHERE clan_name = $1
-       ORDER BY guild_id, channel_id`,
-      [clanName],
-    );
+    const rows = await VaultRepository.listTargetsForClan(clanName);
 
-    return res.rows.map(toSubscription);
+    return rows.map(toSubscription);
   }
 
   /**
@@ -406,26 +364,20 @@ export class VaultLog {
 
     if (events.length === 0) return [];
 
-    const res = await query<VaultEventDbRow>(
-      `INSERT INTO vault_events (clan_name, event_key, member_username, message, kind, item_name, quantity, happened_at)
-       SELECT $1, t.event_key, t.member_username, t.message, t.kind, t.item_name, t.quantity, t.happened_at
-       FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::int[], $8::timestamptz[])
-         AS t(event_key, member_username, message, kind, item_name, quantity, happened_at)
-       ON CONFLICT (clan_name, event_key) DO NOTHING
-       RETURNING clan_name, event_key, member_username, message, kind, item_name, quantity, happened_at`,
-      [
-        clanName,
-        events.map((event) => event.eventKey),
-        events.map((event) => event.memberUsername),
-        events.map((event) => event.message),
-        events.map((event) => event.kind),
-        events.map((event) => event.itemName),
-        events.map((event) => event.quantity),
-        events.map((event) => event.happenedAt),
-      ],
+    const rows = await VaultRepository.insertEvents(
+      clanName,
+      events.map((event) => ({
+        eventKey: event.eventKey,
+        memberUsername: event.memberUsername,
+        message: event.message,
+        kind: event.kind,
+        itemName: event.itemName,
+        quantity: event.quantity,
+        happenedAt: event.happenedAt,
+      })),
     );
 
-    return res.rows
+    return rows
       .map(toEvent)
       .sort((left, right) => left.happenedAt.getTime() - right.happenedAt.getTime());
   }
@@ -445,16 +397,9 @@ export class VaultLog {
    * to the game.
    */
   static async recentFor(clanName: string, limit: number): Promise<VaultEvent[]> {
-    const res = await query<VaultEventDbRow>(
-      `SELECT clan_name, event_key, member_username, message, kind, item_name, quantity, happened_at
-       FROM vault_events
-       WHERE clan_name = $1
-       ORDER BY happened_at DESC, event_key DESC
-       LIMIT $2`,
-      [clanName, limit],
-    );
+    const rows = await VaultRepository.recentEvents(clanName, limit);
 
-    return res.rows.map(toEvent).reverse();
+    return rows.map(toEvent).reverse();
   }
 
   /**
@@ -469,19 +414,7 @@ export class VaultLog {
     // tiers live in the message text rather than in columns, so a SQL GROUP BY
     // would need a migration to buy nothing. Revisit with tier columns if a clan
     // ever holds thousands of rows.
-    const res = await query<{
-      message: string | null;
-      kind: string;
-      item_name: string | null;
-      quantity: number | null;
-      happened_at: Date | string;
-    }>(
-      `SELECT message, kind, item_name, quantity, happened_at
-       FROM vault_events WHERE clan_name = $1 ORDER BY happened_at ASC`,
-      [clanName],
-    );
-
-    const rows = res.rows;
+    const rows = await VaultRepository.rollupRows(clanName);
     if (rows.length === 0) return { since: null, tiers: [] };
 
     const byTier = new Map<number, Map<string, number>>();
@@ -538,20 +471,9 @@ export class VaultLog {
     channelId: string,
     since: Date,
   ): Promise<VaultEvent[]> {
-    const res = await query<VaultEventDbRow>(
-      `SELECT e.clan_name, e.event_key, e.member_username, e.message, e.kind, e.item_name, e.quantity, e.happened_at
-       FROM vault_events e
-       WHERE e.clan_name = $1
-         AND e.happened_at >= $2
-         AND NOT EXISTS (
-           SELECT 1 FROM vault_deliveries d
-           WHERE d.clan_name = e.clan_name AND d.event_key = e.event_key AND d.channel_id = $3
-         )
-       ORDER BY e.happened_at, e.event_key`,
-      [clanName, since, channelId],
-    );
+    const rows = await VaultRepository.undeliveredFor(clanName, since, channelId);
 
-    return res.rows.map(toEvent);
+    return rows.map(toEvent);
   }
 
   /**
@@ -564,56 +486,20 @@ export class VaultLog {
   ): Promise<void> {
     if (eventKeys.length === 0) return;
 
-    await query(
-      `INSERT INTO vault_deliveries (clan_name, event_key, channel_id)
-       SELECT $1, t, $3 FROM unnest($2::text[]) AS t
-       ON CONFLICT DO NOTHING`,
-      [clanName, eventKeys, channelId],
-    );
+    await VaultRepository.markDelivered(clanName, eventKeys, channelId);
   }
 
   /** Record that a channel accepted a post, so `/vault list` can show it. */
   static async markPosted(guildId: string, channelId: string, clanName: string): Promise<void> {
-    await query(
-      `UPDATE vault_channels SET last_post_at = NOW()
-       WHERE guild_id = $1 AND channel_id = $2 AND clan_name = $3`,
-      [guildId, channelId, clanName],
-    );
+    await VaultRepository.markPosted(guildId, channelId, clanName);
   }
 
   static async pruneOlderThanDays(days: number): Promise<number> {
-    const res = await query(
-      "DELETE FROM vault_events WHERE happened_at < NOW() - ($1::int * INTERVAL '1 day')",
-      [days],
-    );
+    const deleted = await VaultRepository.pruneEvents(days);
+    await VaultRepository.pruneDeliveries();
 
-    await query(
-      `DELETE FROM vault_deliveries d
-       WHERE NOT EXISTS (
-         SELECT 1 FROM vault_events e
-         WHERE e.clan_name = d.clan_name AND e.event_key = d.event_key
-       )`,
-    );
-
-    const deleted = res.rowCount ?? 0;
     logger.info('clan vault events pruned', { deleted, days });
 
     return deleted;
-  }
-
-  /** Read one row of the table, or an empty list when it is gone. */
-  private static async readSubscription(
-    guildId: string,
-    channelId: string,
-    clanName: string,
-  ): Promise<VaultSubscription[]> {
-    const res = await query<VaultChannelDbRow>(
-      `SELECT guild_id, channel_id, clan_name, created_by, created_at, last_post_at
-       FROM vault_channels
-       WHERE guild_id = $1 AND channel_id = $2 AND clan_name = $3`,
-      [guildId, channelId, clanName],
-    );
-
-    return res.rows.map(toSubscription);
   }
 }

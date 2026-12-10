@@ -20,6 +20,7 @@ import {
 } from '../services/TradeBuckets.js';
 import type { TradeHistoryRow } from '../services/IdleClansApi.js';
 import { createLogger } from '../utils/logger.js';
+import { errorMessage } from '../utils/errors.js';
 
 const logger = createLogger('TRADE-INGEST');
 
@@ -209,7 +210,7 @@ export class TradeIngestJob {
       await TradeIngestJob.run(now, ask);
     } catch (err) {
       logger.error('trade ingest pass failed', {
-        error: err instanceof Error ? err.message : String(err),
+        error: errorMessage(err),
       });
     } finally {
       TradeIngestJob.ticking = false;

@@ -19,13 +19,15 @@ import {
   type ModalSubmitInteraction,
 } from 'discord.js';
 import { ItemCatalogue } from '../services/ItemCatalogue.js';
+import { respondWithItemChoices } from './itemChoices.js';
 import { SnapshotStore } from '../services/SnapshotStore.js';
 import { WatchlistService } from '../services/WatchlistService.js';
 import { rateLimiter } from '../utils/RateLimiter.js';
-import { DeeError, formatUnexpectedError } from '../utils/errors.js';
 import { createLogger } from '../utils/logger.js';
+import { formatUnexpectedError } from '../utils/errors.js';
 import { safeReply } from '../ui/reply.js';
-import { COLORS, ICONS, brandAuthor, formatMoney, priceFooter } from '../ui/theme.js';
+import { answerRefusal } from '../ui/guard.js';
+import { selfAvatar, COLORS, ICONS, brandAuthor, formatMoney, priceFooter } from '../ui/theme.js';
 
 const logger = createLogger('WATCH');
 
@@ -116,16 +118,12 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
   try {
     await rateLimiter.check(userId, 'watch');
   } catch (err) {
-    if (err instanceof DeeError) {
-      await safeReply(interaction, { content: err.message, flags: 64 });
-      return;
-    }
+    if (await answerRefusal(interaction, err)) return;
     throw err;
   }
 
   try {
-    const itemId = Number(rawItem);
-    const item = Number.isInteger(itemId) ? await ItemCatalogue.getById(itemId) : null;
+    const item = await ItemCatalogue.resolve(rawItem);
 
     if (!item) {
       await safeReply(interaction, {
@@ -204,7 +202,7 @@ export async function handleWatchModal(interaction: ModalSubmitInteraction): Pro
     const ask = quote?.ask ?? null;
 
     const snapshotAt = await SnapshotStore.latestSnapshotAt();
-    const avatarUrl = interaction.client.user?.displayAvatarURL({ size: 128 }) ?? null;
+    const avatarUrl = selfAvatar(interaction);
     const askText = ask === null || ask <= 0 ? 'no sell order' : formatMoney(ask);
     const motion = direction === 'below' ? `${ICONS.down} falls below` : `${ICONS.up} rises above`;
     const alreadyCrossed =
@@ -239,8 +237,5 @@ export async function handleWatchModal(interaction: ModalSubmitInteraction): Pro
 }
 
 export async function autocomplete(interaction: AutocompleteInteraction): Promise<void> {
-  const focused = interaction.options.getFocused();
-  const rows = await ItemCatalogue.search(focused, { tradeableOnly: true, limit: 25 });
-
-  await interaction.respond(rows.map((row) => ({ name: row.name, value: String(row.itemId) })));
+  await respondWithItemChoices(interaction);
 }

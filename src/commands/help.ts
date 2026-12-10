@@ -8,7 +8,7 @@ import { SlashCommandBuilder, ChatInputCommandInteraction, EmbedBuilder } from '
 import { formatUnexpectedError } from '../utils/errors.js';
 import { createLogger } from '../utils/logger.js';
 import { safeReply } from '../ui/reply.js';
-import { COLORS, ICONS, brandAuthor, formatUtcClock } from '../ui/theme.js';
+import { selfAvatar, COLORS, ICONS, brandAuthor, formatUtcClock } from '../ui/theme.js';
 import { ItemCatalogue } from '../services/ItemCatalogue.js';
 
 const logger = createLogger('HELP');
@@ -58,7 +58,7 @@ export const builder = new SlashCommandBuilder()
 
 export async function handle(interaction: ChatInputCommandInteraction): Promise<void> {
   try {
-    const avatarUrl = interaction.client.user?.displayAvatarURL({ size: 128 }) ?? null;
+    const avatarUrl = selfAvatar(interaction);
     const embed = new EmbedBuilder()
       .setColor(COLORS.brand)
       .setAuthor(brandAuthor(avatarUrl))

@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 
-import type { Claim, Finding } from './patterns.js';
-import { renderPublic, type InsightSubject } from './render.js';
+import type { Claim, Finding } from '../domain/insight/patterns.js';
+import { renderPublic } from './insightCard.js';
+import type { InsightSubject } from '../domain/insight/types.js';
 
 /** The moment the pinned range_low card was found. */
 const FOUND_AT = new Date('2026-11-08T12:00:00Z');

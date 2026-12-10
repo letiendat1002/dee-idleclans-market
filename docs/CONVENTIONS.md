@@ -141,47 +141,83 @@ preferences.
 src/
   index.ts                 Discord client, interaction routing, job wiring
   registerCommands.ts      slash command registration — global only; the guild copy is cleared
+  collector.ts             the market collector: its own entry point, no Discord token
   cache/CacheService.ts    Redis sliding window + rate limiter
   commands/                one file per slash command
   ui/theme.ts              colours, icon ids, money/footer formatters — the shared vocabulary
-  ui/chart.ts              PURE: prices → PNG area chart (zlib only, no dependency)
   ui/chartHistory.ts       trade history → the 900×260 raster, drawn in-process; null under two points
   ui/reply.ts              safeReply — the one way to answer an interaction that may have expired
   ui/channel.ts            canPost — the one View+Send check every posting surface uses
+  ui/guard.ts              answerRefusal — the one way a command answers a refusal
   ui/share.ts              the card buttons: `Post to channel` (cooldown, attribution line)
                            and one watch button per direction (opens the /watch form)
+  ui/insightCard.ts        the insight card: a finding → an embed
   events/MessageHandler.ts @mention → public showcase embed (Task 9)
   jobs/
-    MarketDigest.ts        per-guild scheduled digest post
-    VaultNotifier.ts       per-guild clan vault post, one message per poll
+    runner.ts              the one runner of the periodic jobs: advisory lock, timeout, metrics
     AlertDispatcher.ts     /watch DM alerts, one-shot with hysteresis
-  services/
+    MarketDigest.ts        per-guild scheduled digest post
+    MarketInsights.ts      the daily insight cards
+    TradeIngest.ts         the trade buckets of one period
+    VaultNotifier.ts       per-guild clan vault post, one message per poll
+    snapshotFreshness.ts   how old a snapshot may be before it is not a price
+  services/                the application layer: one use case per file
     IdleClansApi.ts        the only place that talks to the Idle Clans API
     ItemCatalogue.ts       game-data + metadata → Postgres `items`; backs every autocomplete
     MarketService.ts       polls `prices/latest` → `price_snapshots`
     SnapshotStore.ts       reads snapshots + 24h ask history
-    CraftAdvisor.ts        PURE: buy-vs-craft and sell-raw-vs-craft
-    AlertEngine.ts         PURE: is this move notable?
-    WatchlistService.ts    the /watch rows
+    WatchlistService.ts    the /watch rows; the SQL lives in the repository
     DigestSettings.ts      digest_channels rows (channel, interval, owner)
+    InsightSettings.ts     insight_channels rows (channel, interval, quota)
+    InsightStore.ts        insights + insight_deliveries rows
     VaultLog.ts            vault_channels + vault_events rows
+    TradeBuckets.ts        the trade buckets of one item, period and bucket
+    MarketIndex.ts         the daily market index
+    BotStats.ts            the guild and command counters
+    AlertDeliveryStore.ts  the Redis delivery receipt of one alert row
+    DmChannelStore.ts      the cached DM channel of one user
+    digestCooldown.service.ts  the per-item cooldown of the digest
+    featureBuild.service.ts    the daily features of every tradeable item
+  domain/                  PURE: no clock, no database, no network, no randomness
+    AlertEngine.ts         is this move notable?
+    marketStats.ts         how much a return can be trusted
+    mappers.ts             the row → value converters the use cases share
+    market.ts              the market value shapes: Period, TradeBucket
+    insight/               the insight engine: patterns, features, select, stats, measure, scan
+  repositories/            the SQL, one file per group of tables it owns
+    watchlist.repository.ts     the `watchlists` table
+    alertCooldown.repository.ts the `alert_cooldowns` table
+    feature.repository.ts       the `item_features` table
+    snapshot.repository.ts      `price_snapshots` + `price_daily`
+    catalogue.repository.ts     `items` + `catalogue_meta`
+    tradeBucket.repository.ts   the `trade_buckets` table
+    marketIndex.repository.ts   the `market_index_daily` table
+    digestSettings.repository.ts `digest_channels` + `guild_settings`
+    insightSettings.repository.ts the `insight_channels` table
+    botStats.repository.ts      the `bot_daily` table
+    vault.repository.ts         `vault_channels` + `vault_events` + `vault_deliveries`
+    insight.repository.ts       `insights` + `insight_deliveries`
+  ports/
+    jobLock.ts             the lock port (types only): JobLock, JobLockProvider
   db/
     pool.ts, migrate.ts    Postgres pool + migration runner
+    advisory.ts            session-scoped Postgres advisory locks and their keys
+    jobLock.ts             the Postgres adapter of the job lock port
     migrations/NNN_name.sql
-  utils/                   logger, errors (DeeError tiers), RateLimiter
+  utils/                   logger, errors (DeeError tiers), RateLimiter, dates
 ```
 
 ### 4.1 Layer rules
 
-- **Pure functions stay pure.** `CraftAdvisor` and `AlertEngine` take their whole world through a
-  context object and must not touch the clock, the database, Redis, the network or
-  `Math.random()`. Their only imports are `import type` — so the emitted CommonJS has zero
-  `require()` calls and no runtime dependency on `db/pool`. This is what makes them unit-testable
-  without a network.
-- **One owner per table.** `SnapshotStore` owns `price_snapshots`; `WatchlistService` owns the
-  CRUD of `watchlists`; the `AlertDispatcher` owns the *state transitions* of a watch row
-  (`armed`, `last_fired_at`, `delivered`) through its own UPDATEs. A second writer must not
-  appear.
+- **Pure functions stay pure.** The modules of `src/domain/` — `AlertEngine`, `marketStats`, the
+  `insight/` engine — take their whole world through parameters and must not touch the clock, the
+  database, Redis, the network or `Math.random()`. Their only imports are within `src/domain/`, so
+  the emitted CommonJS has no runtime dependency on `db/pool`. This is what makes them
+  unit-testable without a network.
+- **One owner per table.** `snapshot.repository.ts` owns `price_snapshots` and `price_daily`;
+  `watchlist.repository.ts` owns the CRUD of `watchlists`; the `AlertDispatcher` drives the *state
+  transitions* of a watch row (`armed`, `last_fired_at`, `delivered`) through
+  `WatchlistService.markFired`, i.e. through that same repository. A second writer must not appear.
 - **One place talks to the API.** `IdleClansApi` is the only module that calls `fetch`. Its
   requests carry a timeout (30 s) — without one a hung request never settles, the market poll's
   `finally` never resets the `polling` flag, and the feed dies silently and permanently.
@@ -195,8 +231,71 @@ src/
 ```
 Idle Clans API ──poll every 2 min──> MarketService ──> price_snapshots (Postgres)
 ItemCatalogue  ──on build change───> items (Postgres) + recipes JSON
-snapshot rows  ──> CraftAdvisor (pure) / AlertEngine (pure) ──> embeds + DMs
+snapshot rows  ──> src/domain/ (pure) ──> embeds + DMs
 ```
+
+### 4.3 Target architecture (modular monolith, ports/adapters)
+
+Một process, một repo, chia tầng theo trách nhiệm. Không microservice, không ORM, không DDD đầy đủ: ports/adapters ở mức "hexagonal-lite".
+
+```
+entrypoint adapters -> application (use case) -> domain
+adapters (repositories, ui, platform) -> ports (interface) + domain
+```
+
+Luật một chiều: mũi tên chỉ đi vào trong. Entrypoint biết `application/`; `application/` chỉ biết `domain/` và `ports/`; adapter biết `ports/` + `domain/`; `domain/` không import gì ra ngoài chính nó. Không import ngược ra ngoài, không vòng import.
+
+| Tầng | Chứa | Được import | Không được import |
+|---|---|---|---|
+| entrypoint adapters | `src/commands/`, `src/jobs/`, `src/events/` | `src/application/`, `src/ports/` | `src/repositories/`, `src/db/` |
+| application | `src/application/` (mới), tạm thời `src/services/` | `src/domain/`, `src/ports/`, `src/repositories/` | `discord.js`, SQL trực tiếp, `src/ui/` |
+| domain | `src/domain/` | chỉ trong `src/domain/` | db, Redis, network, clock, `src/ui/` |
+| ports | `src/ports/` (chỉ interface) | `src/domain/` (`import type`) | implementation, `discord.js` |
+| repositories | `src/repositories/` (chỉ SQL) | `src/ports/`, `src/db/` | `src/application/`, `discord.js` |
+| ui | `src/ui/` | `src/domain/` (`import type`), `discord.js` | `src/repositories/` |
+| platform | `src/db/`, `src/cache/`, `src/utils/` | thư viện ngoài | `src/application/`, `src/commands/` |
+
+**Golden rules**
+
+- SQL chỉ trong `src/repositories/`. Không `pool.query` ở application, command hay job.
+- `discord.js` chỉ trong `src/ui/` và entrypoint adapter; `src/application/` và `src/domain/` không import nó.
+- `src/domain/` thuần: nhận đủ input qua tham số, không đọc clock, db, Redis, network hay `Math.random()`.
+- Không service nào import service khác. Cần dữ liệu của service khác thì đi qua port, hoặc use case điều phối cả hai.
+- Không vòng import. `src/architecture.test.ts` đọc import graph và fail khi có cạnh sai tầng hoặc chu trình.
+- Đã enforce: tầng (bảng trên), `src/domain/` thuần (kể cả không đọc clock/`Math.random()`/`process.env`), và SQL chỉ qua `src/db/` (chỉ `src/repositories/` + `src/db/` + hai entrypoint `index.ts`/`collector.ts` được chạm). Chưa enforce: "không service nào import service khác" — còn 5 cạnh runtime (`MarketService`→`IdleClansApi`/`SnapshotStore`, `featureBuild.service`→`TradeBuckets`/`MarketIndex`, `MarketIndex`→`TradeBuckets`); ghi ở cuối `src/architecture.test.ts`.
+
+**Đặt tên theo vai trò (suffix)**
+
+| Suffix | Tầng | Nghĩa |
+|---|---|---|
+| `*.repository.ts` | repositories | đọc/ghi nhóm bảng nó sở hữu, chỉ SQL |
+| `*.service.ts` | application | một use case, ghép domain + port |
+| `*.policy.ts` | domain | quyết định thuần, không IO |
+| `*.gateway.ts` | adapters | cổng ra ngoài: Idle Clans API, Discord, cache |
+| `*.card.ts` | ui | dựng embed/component từ một view model |
+
+**Test theo tầng**
+
+| Tầng | Test gì | Cách |
+|---|---|---|
+| domain | mọi nhánh quy tắc thuần | unit, không mock IO |
+| application | use case + port | mock port, assert kết quả |
+| repositories | SQL | chạy với Postgres của suite |
+| ui | card render | assert field, không cần Discord |
+| architecture | luật tầng | `src/architecture.test.ts` |
+
+`src/jobs/runner.ts` là runner duy nhất cho job định kỳ: mỗi lần chạy lấy Postgres advisory lock qua port (`src/ports/jobLock.ts`, adapter ở `src/db/jobLock.ts`), có timeout và metrics. Lock giữ theo lần chạy chứ không theo lịch, nên hai replica vẫn phải là một.
+
+**Chuyển đổi tăng dần.** Không big-bang. Module cũ chỉ chuyển khi có người sửa tới nó; `src/services/` nhỏ dần và biến mất khi rỗng. Code mới đi thẳng vào tầng đích.
+
+**Không làm (cố ý)**
+
+- Không repository cho mỗi bảng: một repository gom nhóm bảng nó sở hữu, không sinh file rỗng theo schema.
+- Không ORM, không query builder; SQL viết tay như §6.3.
+- Không `BaseRepository` generic hay abstraction dùng chung: lặp ít còn hơn một base class sai.
+- Chưa có event bus hay outbox: chỉ thêm khi có nhu cầu thật, không dựng trước.
+- Không microservice.
+- Không big-bang rewrite.
 
 ---
 
@@ -290,11 +389,11 @@ subsections are the review checklist, not a style guide.
 
 ### 6.1 Shape and layering (maintainability)
 
-- **Dependency direction**: `commands/` -> `services/` -> `db/`, with `ui/` and `utils/` as leaves.
-  No service imports a command; nothing above `db/` is imported by it. A cycle means one file is
-  doing two jobs.
-- **Pure stays pure** (§4.1): `CraftAdvisor`, `AlertEngine`, `ui/chart.ts` take their world through
-  arguments -- no clock, no IO, no `Math.random()`.
+- **Dependency direction**: `commands/` and `jobs/` -> `services/` -> `repositories/` -> `db/`, with
+  `domain/`, `ui/` and `utils/` as leaves. No service imports a command; nothing above `db/` is
+  imported by it. A cycle means one file is doing two jobs.
+- **Pure stays pure** (§4.1): the modules of `src/domain/` take their world through arguments --
+  no clock, no IO, no `Math.random()`.
 - **One owner per concern**: `ui/share.ts` renders and posts a control card, `ui/channel.ts`
   decides whether posting is possible, `ui/reply.ts` answers an interaction that may have expired,
   `ui/theme.ts` owns money/footers/colours, `utils/errors.ts` owns the tiers. A second copy of a
@@ -578,3 +677,9 @@ is validated on the dev stack with the dev application, not with a pre-release t
 Why: the code is useful to other server owners; runbooks, legal notes, vendor specs and marketing
 assets are not. Consequence: public docs never link a private path (`§1`), and
 `scripts/scan-secrets.sh` blocks an operator path or token from reaching a commit.
+
+**ADR-5 · 2026-12-09 · Modular monolith with ports/adapters, migrated in place.**
+Why: the bot is one process with one database and one Discord client, so microservices would add network hops, deploys and failure modes the owner has to operate; the cost that hurts is tangled imports, not process boundaries. Consequence: §4.3 fixes the layers and `src/architecture.test.ts` enforces them; modules move when they are touched, and there is no big-bang rewrite.
+
+**ADR-6 · 2026-12-10 · The application layer calls the repository directly; a port earns its place only at a swappable seam.**
+Why: a port per table would double the file count of a bot whose SQL is already tested through `vi.mock('../db/pool.js')`, and §4.3 asks for no empty abstractions. Consequence: `src/services/` may import `src/repositories/`, and `src/ports/` holds only the seams that must be swappable — today the job lock, where the runner has to run without Postgres in a unit test.

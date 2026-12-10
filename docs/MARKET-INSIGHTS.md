@@ -1,6 +1,6 @@
 # Market insights: trade averages, and the claims they refuse
 
-Who reads this: an agent changing the insight detector, the insight card or `/insight` — when: before editing `src/services/insight/*`, `src/jobs/MarketInsights.ts`, `src/services/InsightStore.ts` or `src/commands/insight.ts`.
+Who reads this: an agent changing the insight detector, the insight card or `/insight` — when: before editing `src/domain/insight/*`, `src/jobs/MarketInsights.ts`, `src/services/InsightStore.ts` or `src/commands/insight.ts`.
 Neighbours: [VOICE.md](VOICE.md) · [UI-DESIGN.md](UI-DESIGN.md) · [CHART.md](CHART.md) · [DATA-PROVENANCE.md](DATA-PROVENANCE.md) · [CONVENTIONS.md](CONVENTIONS.md).
 
 ## What this is and what it refuses to claim
@@ -21,8 +21,8 @@ completed UTC day.
 | Table                | Holds                                                             | Written by                                  | Read by                                                            |
 | -------------------- | ----------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------ |
 | `trade_buckets`      | one average, low, high and unit count per item, period and bucket | `TradeIngest.ingestSlice` → `upsertBuckets` | `readBuckets` → `buildFeatures`, `MarketIndex`                     |
-| `market_index_daily` | the median return of trusted items for one UTC day                | nothing yet -- `buildIndex` has no caller   | `FeatureBuild.buildAll` (always reads null)                        |
-| `item_features`      | one feature row per item, period and day (`v2`)                   | `FeatureBuild.buildAll`                     | `InsightStore.featuresFor`, `/insight preview`, the measure script |
+| `market_index_daily` | the median return of trusted items for one UTC day                | nothing yet -- `buildIndex` has no caller   | `featureBuild.service.buildAll` (always reads null)                |
+| `item_features`      | one feature row per item, period and day (`v2`)                   | `featureBuild.service.buildAll`             | `InsightStore.featuresFor`, `/insight preview`, the measure script |
 
 `trade_buckets` columns are nullable on purpose: a null `avg`, `low`, `high` or `units` means the
 bucket traded nothing. `upsertBuckets` writes only a changed row (`IS DISTINCT FROM`), so a second
@@ -38,7 +38,7 @@ bucket is older than `DEFAULT_THRESHOLD_HOURS = 36`. `TradeIngest` asks no clock
 
 `market_index_daily` is the median return of each item's last two observed `30d` buckets, after
 dropping a missing or non-positive price and anything with `trust < MIN_TRUST = 0.5`. It needs
-`MIN_CONTRIBUTORS = 10` contributors and writes `method_version = 'v2'`. `FeatureBuild` reads it for
+`MIN_CONTRIBUTORS = 10` contributors and writes `method_version = 'v2'`. `featureBuild.service` reads it for
 `30d` only: `marketReturnFor` returns `null` for `1y`.
 
 The index is **not built today**: `MarketIndex.buildIndex` has no caller, `market_index_daily` is
@@ -180,7 +180,7 @@ no lock, no write. `scripts/insight-measure.ts` replays the days exactly as the 
 - **`median reversion@3`** — of the price move that ended at the claim, the share given back three
   observations later: `(claim − after) ÷ (claim − before)`, clamped to `[0, 1]`. 0 means the price
   kept going, 1 means it returned to where it started.
-- **`gate`** — `verdict()` in `src/services/insight/measure.ts` against `FLOORS`.
+- **`gate`** — `verdict()` in `src/domain/insight/measure.ts` against `FLOORS`.
 
 ### The floors
 
@@ -249,7 +249,7 @@ Posting is still **not enabled anywhere**; the owner decides at Task 13. What th
 which patterns _may_ post (`verdict` = `pass`): `history_position` and `timeline_event`. `isolated_move`
 fails and `volume_regime` is unmeasured, so neither may ship as things stand.
 
-That is not advice in a doc: `POSTABLE_PATTERNS` in `src/services/insight/scan.ts` is the filter
+That is not advice in a doc: `POSTABLE_PATTERNS` in `src/domain/insight/scan.ts` is the filter
 `findingsOf` applies, so a claim from a pattern the measurement did not pass never reaches the
 queue, `/insight preview` or a card. The test beside it fails if the set and the recorded
 measurement ever disagree — a pattern joins on a measured pass, never on an argument. The queue's

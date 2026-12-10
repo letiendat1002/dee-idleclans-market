@@ -30,6 +30,17 @@ export const EXTREME = 0.1;
 export const VOLUME_RATIO_MIN = 3;
 
 /**
+ * The patterns whose claim is a price level rather than a move.
+ *
+ * A level fact is judged by how much better it predicts than a random day; a
+ * move by what the reader can expect to follow it.
+ */
+export const LEVEL_PATTERNS: ReadonlySet<PricePattern> = new Set([
+  'history_position',
+  'timeline_event',
+]);
+
+/**
  * The fewest buckets a window must hold before it may carry a claim.
  *
  * A window below this floor says nothing about the item's history, so it is

@@ -28,11 +28,11 @@ import {
   type Guild,
 } from 'discord.js';
 import { rateLimiter } from '../utils/RateLimiter.js';
-import { DeeError, formatUnexpectedError } from '../utils/errors.js';
+import { errorMessage, DeeError, formatUnexpectedError } from '../utils/errors.js';
 import { createLogger } from '../utils/logger.js';
-import { safeReply } from '../ui/reply.js';
+import { answerRefusal } from '../ui/guard.js';
 import { canPost } from '../ui/channel.js';
-import { COLORS, ICONS, brandAuthor, formatUtcDateTime } from '../ui/theme.js';
+import { selfAvatar, COLORS, ICONS, brandAuthor, formatUtcDateTime } from '../ui/theme.js';
 import { VaultLog, MAX_VAULT_CHANNELS_PER_GUILD } from '../services/VaultLog.js';
 import { getClanLogs } from '../services/IdleClansApi.js';
 import { vaultBody, vaultFooter, vaultRollupLines, vaultWindow } from '../jobs/VaultNotifier.js';
@@ -154,7 +154,7 @@ async function handleAdd(interaction: ChatInputCommandInteraction, guild: Guild)
     // pick the clan up later. A wrong name is the only thing worth refusing.
     logger.warn('clan check failed, subscribing anyway', {
       clanName: clan,
-      error: err instanceof Error ? err.message : String(err),
+      error: errorMessage(err),
     });
   }
 
@@ -167,7 +167,7 @@ async function handleAdd(interaction: ChatInputCommandInteraction, guild: Guild)
 
   await VaultLog.subscribe(guild.id, option.id, clan, interaction.user.id);
 
-  const avatarUrl = interaction.client.user?.displayAvatarURL({ size: 128 }) ?? null;
+  const avatarUrl = selfAvatar(interaction);
   const embed = new EmbedBuilder()
     .setColor(COLORS.success)
     .setAuthor(brandAuthor(avatarUrl))
@@ -208,7 +208,7 @@ async function handleRemove(interaction: ChatInputCommandInteraction, guild: Gui
   }
 
   const name = guild.channels.cache.get(channelId)?.name ?? channelId;
-  const avatarUrl = interaction.client.user?.displayAvatarURL({ size: 128 }) ?? null;
+  const avatarUrl = selfAvatar(interaction);
   const embed = new EmbedBuilder()
     .setColor(COLORS.success)
     .setAuthor(brandAuthor(avatarUrl))
@@ -235,7 +235,7 @@ async function handleList(interaction: ChatInputCommandInteraction, guild: Guild
     return `#${name} · ${row.clanName} — ${stamp}`;
   });
 
-  const avatarUrl = interaction.client.user?.displayAvatarURL({ size: 128 }) ?? null;
+  const avatarUrl = selfAvatar(interaction);
   const embed = new EmbedBuilder()
     .setColor(subscriptions.length === 0 ? COLORS.muted : COLORS.brand)
     .setAuthor(brandAuthor(avatarUrl))
@@ -273,7 +273,7 @@ async function handleRecent(interaction: ChatInputCommandInteraction): Promise<v
   const events = await VaultLog.recentFor(clan, limit);
   const rollup = await VaultLog.rollup(clan);
   const rollupLines = vaultRollupLines(rollup);
-  const avatarUrl = interaction.client.user?.displayAvatarURL({ size: 128 }) ?? null;
+  const avatarUrl = selfAvatar(interaction);
   const embed = new EmbedBuilder()
     .setColor(events.length === 0 ? COLORS.muted : COLORS.brand)
     .setAuthor(brandAuthor(avatarUrl))
@@ -307,10 +307,7 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
   try {
     await rateLimiter.check(userId, 'vault');
   } catch (err) {
-    if (err instanceof DeeError) {
-      await safeReply(interaction, { content: err.message, flags: 64 });
-      return;
-    }
+    if (await answerRefusal(interaction, err)) return;
     throw err;
   }
 

@@ -543,3 +543,29 @@ alone, and `/insight` has its own vocabulary.
 Two driver notes. A command with no options needs **two** Enters: the first completes the name into
 the composer, the second sends it. And an inline ephemeral reply stays in the transcript, so read
 the newest article rather than the first match.
+
+## 8. Smoke pass after the repository/runner refactor — **not run yet**
+
+The refactor (`9995ead`) moved every statement into `src/repositories/*.repository.ts`, moved the
+pure logic into `src/domain/`, and put all four jobs behind `src/jobs/runner.ts`. No statement,
+parameter order or row shape changed, so the pass below is about proving the wiring survived —
+not about new copy. Run it on the dev stack (`npm run dev:stack -- --build`); nothing here was
+observed yet, so do not mark a row passed without the output.
+
+| # | Surface | How | What must hold |
+|---|---|---|---|
+| 1 | `/price` | Teak log | same card as §7.2; `Watch below` / `Watch above` / `Post to channel` all present |
+| 2 | `/price` off-market | item with `ask=0` | `No sell order right now.`, `Buy order …`, no buttons |
+| 3 | `/graph item` | 24h, then the range select through 7d / 30d / 1y | re-renders in place each time, one attachment; numbers match §7.8 for the same window |
+| 4 | `/watch` → `/watchlist` → `/unwatch` | any item | row appears and disappears; the confirmation copy of §7.10 |
+| 5 | `/digest list`, `/digest interval` | channel subscribed | interval read and written; changing it does not drop the channel (exercises `deleteCooldownsByGuild`) |
+| 6 | `/insight list`, `/insight interval`, `/insight preview` | subscribed channel | preview answers as in §7.10 (or the `not built yet` line when `item_features` is empty) |
+| 7 | `/vault add`, `/vault list` | a real clan | subscription stored and listed; one vault post after the poll |
+| 8 | `@mention` | `@DIH pine log` | showcase embed, no ping |
+| 9 | digest job | wait one cadence | `[DIGEST] market digest posted …` and **no** `job skipped` warning from §3 |
+| 10 | alert job | arm a `below` alert just under the current ask, then wait one 2-minute tick | the DM arrives; `/watchlist` shows the row disarmed; no `job skipped` warning |
+| 11 | catalogue sync | check `bot.log` on a restart with a new build | `[CATALOGUE]` sync line once, `items` count unchanged, `catalogue_meta` version updated (the `BEGIN…COMMIT` in `writeCatalogue`) |
+| 12 | lock contention | start a second `node dist/index.js` against the same database for one minute, then stop it | the second process logs `job skipped, another process holds the lock` and no job runs twice |
+
+A failure in 1–8 is a wiring bug in this refactor; a failure in 9–12 is a runner/lock bug. Both are
+release-blocking, unlike the driver artefacts noted in §7.

@@ -10,11 +10,11 @@
  * "previous ask" state, and the comparisons are strict, because the `/watch`
  * modal pre-fills the threshold with the current ask.
  *
- * The state flips are written here, not in WatchlistService: only the
- * dispatcher knows whether a price really crossed.
+ * The state flips are decided here, not in WatchlistService: only the
+ * dispatcher knows whether a price really crossed. The statements themselves
+ * live in the watchlist repository, so this file never talks to the database.
  */
 import { ChannelType, EmbedBuilder, Routes, type MessageCreateOptions } from 'discord.js';
-import { query } from '../db/pool.js';
 import { createLogger } from '../utils/logger.js';
 import { recordCount, recordDuration } from '../utils/metrics.js';
 import {
@@ -27,12 +27,15 @@ import {
   tradeAverageText,
 } from '../ui/theme.js';
 import { getPriceAveragesCachedOnly, type PriceAverages } from '../services/IdleClansApi.js';
-import type { AskAggregate } from '../services/AlertEngine.js';
+import type { AskAggregate } from '../domain/AlertEngine.js';
 import { AlertDeliveryStore } from '../services/AlertDeliveryStore.js';
 import { DmChannelStore } from '../services/DmChannelStore.js';
 import { ItemCatalogue } from '../services/ItemCatalogue.js';
 import { SnapshotStore } from '../services/SnapshotStore.js';
 import { WatchlistService, type WatchlistRow } from '../services/WatchlistService.js';
+import { errorMessage } from '../utils/errors.js';
+import { isSnapshotStale } from './snapshotFreshness.js';
+import { runJob } from './runner.js';
 
 const logger = createLogger('ALERT');
 
@@ -50,9 +53,6 @@ const MAX_DMS_PER_RUN = 25;
 
 /** Stop a slow tick before it overlaps the next one; the rest stay armed. */
 const MAX_RUN_MS = 110_000;
-
-/** A feed older than this is not a price: the alert waits for a fresh snapshot. */
-const MAX_STALE_MS = 10 * 60_000;
 
 /** What one tick did. */
 export interface DispatchResult {
@@ -185,7 +185,6 @@ function buildEmbed(
 
 export class AlertDispatcher {
   private static timer: NodeJS.Timeout | null = null;
-  private static ticking = false;
 
   /**
    * Run one dispatch tick.
@@ -217,7 +216,7 @@ export class AlertDispatcher {
       logger.warn('alert dispatch skipped: the market snapshot is empty');
       return result;
     }
-    if (now.getTime() - latest.getTime() > MAX_STALE_MS) {
+    if (isSnapshotStale(now, latest)) {
       logger.warn('alert dispatch skipped: the market snapshot is stale', {
         capturedAt: latest.toISOString(),
       });
@@ -299,12 +298,12 @@ export class AlertDispatcher {
         if (await AlertDeliveryStore.wasSent(row.id)) {
           recordCount('discord.dm_receipt_recovered');
           try {
-            await AlertDispatcher.markFired(row.id, now, true);
+            await WatchlistService.markFired(row.id, now, true);
             result.fired += 1;
           } catch (err) {
             logger.error('alert delivery receipt could not be committed', {
               rowId: row.id,
-              error: err instanceof Error ? err.message : String(err),
+              error: errorMessage(err),
             });
           }
           continue;
@@ -333,16 +332,16 @@ export class AlertDispatcher {
             recordCount('discord.dm_transient');
             logger.warn('alert DM transient failure; the row stays armed', {
               rowId: row.id,
-              error: err instanceof Error ? err.message : String(err),
+              error: errorMessage(err),
             });
             break;
           }
           recordCount('discord.dm_blocked');
-          await AlertDispatcher.markFired(row.id, now, false);
+          await WatchlistService.markFired(row.id, now, false);
           result.dmBlocked += 1;
           logger.warn('alert DM blocked', {
             rowId: row.id,
-            error: err instanceof Error ? err.message : String(err),
+            error: errorMessage(err),
           });
           continue;
         } finally {
@@ -350,12 +349,12 @@ export class AlertDispatcher {
         }
 
         try {
-          await AlertDispatcher.markFired(row.id, now, true);
+          await WatchlistService.markFired(row.id, now, true);
           result.fired += 1;
         } catch (err) {
           logger.error('alert delivered but the row update failed', {
             rowId: row.id,
-            error: err instanceof Error ? err.message : String(err),
+            error: errorMessage(err),
           });
           result.fired += 1;
         }
@@ -389,21 +388,15 @@ export class AlertDispatcher {
 
   /** Run one tick, unless the previous one is still running. */
   private static async tick(client: AlertClient): Promise<void> {
-    if (AlertDispatcher.ticking) {
-      logger.warn('alert dispatch tick skipped, the previous tick is still running');
-      return;
-    }
-
-    AlertDispatcher.ticking = true;
-    try {
-      await AlertDispatcher.run(client);
-    } catch (err) {
-      logger.error('alert dispatch tick failed', {
-        error: err instanceof Error ? err.message : String(err),
-      });
-    } finally {
-      AlertDispatcher.ticking = false;
-    }
+    await runJob('alert', async () => {
+      try {
+        await AlertDispatcher.run(client);
+      } catch (err) {
+        logger.error('alert dispatch tick failed', {
+          error: errorMessage(err),
+        });
+      }
+    });
   }
 
   private static async sendDm(
@@ -452,14 +445,6 @@ export class AlertDispatcher {
     for (const [id, row] of rows) names.set(id, row.name);
 
     return names;
-  }
-
-  /** Record a fire: disarm, stamp the time, and whether the DM arrived. */
-  private static async markFired(id: number, at: Date, delivered: boolean): Promise<void> {
-    await query(
-      'UPDATE watchlists SET armed = FALSE, last_fired_at = $2, delivered = $3 WHERE id = $1',
-      [id, at, delivered],
-    );
   }
 
   /** Clear the interval timer, if one is running. */

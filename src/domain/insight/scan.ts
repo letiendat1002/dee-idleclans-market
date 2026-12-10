@@ -7,11 +7,11 @@
  * reads are the ones the feature build stored or the ones a caller built in
  * memory -- the claims are the same either way.
  */
-import type { Period } from '../TradeBuckets.js';
+import type { Period } from '../market.js';
 import type { FeatureRow } from './features.js';
 import { detect, type Finding, type PricePattern } from './patterns.js';
 import { score } from './select.js';
-import type { InsightSubject } from './render.js';
+import type { InsightSubject } from './types.js';
 
 /**
  * The window a card may claim about.
@@ -48,11 +48,6 @@ export interface ScannedItem {
 /** A claim, with the numbers the renderer prints about the item it is about. */
 export interface ScannedFinding extends Finding {
   subject: InsightSubject;
-}
-
-/** The UTC calendar day of a date, as `YYYY-MM-DD`. */
-export function utcDay(date: Date): string {
-  return date.toISOString().slice(0, 10);
 }
 
 /**

@@ -14,7 +14,7 @@
  * The module is pure: no clock, no database, no network. The window travels
  * with the sample because a decile has no meaning without it.
  */
-import type { Claim, PricePattern } from './patterns.js';
+import { LEVEL_PATTERNS, type Claim, type PricePattern } from './patterns.js';
 
 /** The claims that are read as a position in the window's price range. */
 const RANGE_KINDS: ReadonlySet<Claim['kind']> = new Set([
@@ -194,17 +194,6 @@ export const FLOORS = {
   retention: 0.5,
   minFindings: 20,
 } as const;
-
-/**
- * The patterns whose claim is a price level rather than a move.
- *
- * A level fact is judged by how much better it predicts than a random day; a
- * move by what the reader can expect to follow it.
- */
-export const LEVEL_PATTERNS: ReadonlySet<PricePattern> = new Set([
-  'history_position',
-  'timeline_event',
-]);
 
 /** What the floors say about one pattern's readings. */
 export type Verdict = 'pass' | 'fail' | 'unmeasured';

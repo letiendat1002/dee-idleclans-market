@@ -89,13 +89,17 @@ Everything else runs inside the single `clientReady` handler
    the next autocomplete rebuilds it from Postgres), `AlertDispatcher.start(120 s)`,
    `MarketDigest.start(60 s tick)`, `VaultNotifier.start(5 min)`,
    `MarketInsights.start(5 min tick)` (rolls the book up in the same tick).
+   The block first hands the runner its lock provider
+   (`setJobLockProvider(new PostgresJobLockProvider(pool))`), so the jobs take
+   their advisory lock from the first tick on.
 6. `beat()` now, then every minute — the bot's own heartbeat.
 
 Market collection is not among them. `src/collector.ts` runs the same image from a
 different entry point: `migrate()` (strict — a failed migration exits instead of
 polling into a schema it does not know), then a session advisory lock
-(`COLLECTOR_LOCK_KEY`), then `MarketService.start(120 s)`, still the only writer of
-`price_snapshots` and the only runner of the daily rollup and the 30-day prune.
+(`COLLECTOR_LOCK_KEY`), then `MarketService.start(120 s)`, still the only use case
+that writes `price_snapshots` (through `snapshot.repository.ts`) and the only
+runner of the daily rollup and the 30-day prune.
 No Discord token is read on that path, so a gateway outage, a login failure or a
 bot rebuild no longer stops collection.
 
@@ -172,9 +176,12 @@ Pacing: `AlertDispatcher` sends at most one message per second and re-checks a
 spam a channel. `MarketDigest` suppresses notifications and holds a 6-hour
 in-memory cooldown per guild+item+direction on top of the database cadence.
 
-All timers are `setInterval` inside one Node process. There is no distributed
-lock: running two bot containers against one database would double-post. The
-compose file therefore keeps a single replica.
+All timers are `setInterval` inside one Node process. The four Discord jobs run
+through `src/jobs/runner.ts`, which takes one Postgres advisory lock per job
+(`ALERT_LOCK_KEY`, `DIGEST_LOCK_KEY`, `INSIGHT_LOCK_KEY`, `VAULT_LOCK_KEY`) for
+the length of one run, so two bot containers against one database never run the
+same job at the same time. The lock is held per run and not per schedule, so the
+compose file still keeps a single replica: two replicas keep two cadences.
 
 ## 5. Data model
 
@@ -343,8 +350,11 @@ leak, not because the host is short of memory.
 
 ## 10. Where it breaks first
 
-1. **Two bots** → double posts. Keep one. Two collectors cannot diverge: the
-   second exits at the advisory lock.
+1. **Two bots** → the second one skips every job the first one is running: the
+   runner holds a Postgres advisory lock for the length of each run. Two
+   collectors cannot diverge either: the second exits at the advisory lock.
+   Keep one replica anyway — the lock is per run, not per schedule, so two
+   replicas would keep two cadences of every job.
 2. **Redis down for good** → rate limits and the catalogue cache go fail-open;
    Postgres takes the read load. Recoverable, degraded.
 3. **Postgres down** → commands fail with a formatted error; pollers skip

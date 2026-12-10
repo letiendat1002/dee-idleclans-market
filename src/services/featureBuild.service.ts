@@ -1,7 +1,7 @@
 /**
  * The daily features of every tradeable item, stored in `item_features`.
  *
- * The job is the bridge between the trade history and the analysis: it reads
+ * The build is the bridge between the trade history and the analysis: it reads
  * the buckets of one day, turns them into features and stores one row per
  * item, period and day. It asks no clock of its own -- the caller hands in
  * the `now` -- and every row it stores is a pure function of the buckets, so a
@@ -10,21 +10,21 @@
  * A window that holds too few buckets is not stored at all: a claim that says
  * "over this many days" needs the days to be there.
  */
-import { query } from '../db/pool.js';
 import {
-  INGEST_PERIODS,
-  readBuckets,
-  type Period,
-  type TradeBucket,
-} from '../services/TradeBuckets.js';
-import { readIndex } from '../services/MarketIndex.js';
+  insertFeatureRows,
+  tradeableItemIds,
+  type FeatureRowValues,
+} from '../repositories/feature.repository.js';
+import { utcDay } from '../utils/dates.js';
+import { INGEST_PERIODS, readBuckets, type Period, type TradeBucket } from './TradeBuckets.js';
+import { readIndex } from './MarketIndex.js';
 import {
   DAY_MS,
   buildFeatures,
   windowEndingAt,
   type FeatureRow,
-} from '../services/insight/features.js';
-import { MIN_BUCKETS_ANY } from '../services/insight/patterns.js';
+} from '../domain/insight/features.js';
+import { MIN_BUCKETS_ANY } from '../domain/insight/patterns.js';
 import { createLogger } from '../utils/logger.js';
 
 const logger = createLogger('FEATURE-BUILD');
@@ -38,39 +38,10 @@ const ITEM_BATCH = 50;
 /** How many windows of one batch are read at the same time. */
 const READ_CONCURRENCY = 10;
 
-/** The columns of `item_features`, in the order the INSERT lists them. */
-const COLUMNS = [
-  'item_id',
-  'period',
-  'as_of',
-  'buckets',
-  'price',
-  'pct_rank',
-  'range_pos',
-  'robust_z',
-  'ret',
-  'beta',
-  'residual',
-  'fluctuation',
-  'multiple',
-  'units_per_hour',
-  'volume_ratio',
-  'scale',
-  'span_days',
-  'trust',
-  'events',
-  'method_version',
-] as const;
-
 /** One window of work: one item, one period. */
 interface ItemWindow {
   itemId: number;
   period: Period;
-}
-
-/** The UTC calendar day of a date, as `YYYY-MM-DD`. */
-function utcDay(day: Date): string {
-  return day.toISOString().slice(0, 10);
 }
 
 /** The pieces of a list, at most `size` each. */
@@ -91,57 +62,30 @@ function marketReturnFor(period: Period, marketRet: number | null): number | nul
   return period === '30d' ? marketRet : null;
 }
 
-/** The tradeable items of the catalogue, ascending. */
-async function tradeableItemIds(): Promise<number[]> {
-  const res = await query<{ item_id: number }>(
-    'SELECT item_id FROM items WHERE tradeable ORDER BY item_id',
-  );
-  return res.rows.map((row) => Number(row.item_id));
-}
-
-/** The values of one feature row, in the order the INSERT lists them. */
-function featureValues(row: FeatureRow): unknown[] {
-  return [
-    row.itemId,
-    row.period,
-    utcDay(row.asOf),
-    row.buckets,
-    row.price,
-    row.pctRank,
-    row.rangePos,
-    row.robustZ,
-    row.ret,
-    row.beta,
-    row.residual,
-    row.fluctuation,
-    row.multiple,
-    row.unitsPerHour,
-    row.volumeRatio,
-    row.scale,
-    row.spanDays,
-    row.trust,
-    JSON.stringify(row.events),
-    row.methodVersion,
-  ];
-}
-
-/** The upsert that stores a batch of feature rows. */
-function insertSql(rowCount: number): string {
-  const tuples: string[] = [];
-  for (let index = 0; index < rowCount; index += 1) {
-    const offset = index * COLUMNS.length;
-    const placeholders = COLUMNS.map((column, columnIndex) => {
-      const placeholder = `$${offset + columnIndex + 1}`;
-      return column === 'events' ? `${placeholder}::jsonb` : placeholder;
-    });
-    tuples.push(`(${placeholders.join(', ')})`);
-  }
-
-  const updates = COLUMNS.map((column) => `${column} = EXCLUDED.${column}`).join(', ');
-
-  return `INSERT INTO item_features (${COLUMNS.join(', ')})
-     VALUES ${tuples.join(', ')}
-     ON CONFLICT (item_id, period, as_of) DO UPDATE SET ${updates}`;
+/** The values of one feature row, keyed by the column they are stored in. */
+function featureValues(row: FeatureRow): FeatureRowValues {
+  return {
+    item_id: row.itemId,
+    period: row.period,
+    as_of: utcDay(row.asOf),
+    buckets: row.buckets,
+    price: row.price,
+    pct_rank: row.pctRank,
+    range_pos: row.rangePos,
+    robust_z: row.robustZ,
+    ret: row.ret,
+    beta: row.beta,
+    residual: row.residual,
+    fluctuation: row.fluctuation,
+    multiple: row.multiple,
+    units_per_hour: row.unitsPerHour,
+    volume_ratio: row.volumeRatio,
+    scale: row.scale,
+    span_days: row.spanDays,
+    trust: row.trust,
+    events: row.events,
+    method_version: row.methodVersion,
+  };
 }
 
 /**
@@ -225,7 +169,7 @@ export async function buildAll(now: Date): Promise<{ rows: number; skipped: numb
     }
 
     if (built.length > 0) {
-      await query(insertSql(built.length), built.flatMap(featureValues));
+      await insertFeatureRows(built.map(featureValues));
     }
 
     rows += built.length;

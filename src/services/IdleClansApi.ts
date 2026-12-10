@@ -1,6 +1,7 @@
 import { createLogger } from '../utils/logger.js';
 import { cacheService } from '../cache/CacheService.js';
 import { pathLabel, recordCount, recordDuration } from '../utils/metrics.js';
+import { errorMessage } from '../utils/errors.js';
 
 const BASE = process.env.IDLECLANS_API_BASE ?? 'https://query.idleclans.com/api';
 const CLIENT_ID = process.env.IDLECLANS_CLIENT_ID;
@@ -111,10 +112,6 @@ export async function getPricesLatest(): Promise<Record<string, PriceEntry>> {
     map[String(entry.itemId)] = entry;
   }
   return map;
-}
-
-export async function getMarketSettings(): Promise<unknown> {
-  return get<unknown>('/Configuration/market-settings');
 }
 
 /** One entry of the public clan log of a clan. */
@@ -317,7 +314,7 @@ export async function getTradeHistoryCached(
     logger.warn('trade history unavailable', {
       itemId,
       period,
-      error: err instanceof Error ? err.message : String(err),
+      error: errorMessage(err),
     });
     return null;
   }
@@ -377,7 +374,7 @@ export async function getPriceAveragesCached(itemId: number): Promise<PriceAvera
   } catch (err) {
     logger.warn('trade averages unavailable: the card shows the snapshot alone', {
       itemId,
-      error: err instanceof Error ? err.message : String(err),
+      error: errorMessage(err),
     });
     return null;
   }

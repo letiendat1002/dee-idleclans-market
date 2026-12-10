@@ -10,6 +10,7 @@ import { ICONS } from '../ui/theme.js';
 import {
   DeeError,
   ErrCodes,
+  errorMessage,
   fatalError,
   formatUnexpectedError,
   generateErrorId,
@@ -25,6 +26,14 @@ describe('generateErrorId', () => {
     for (let index = 0; index < 50; index++) {
       expect(generateErrorId()).toMatch(/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/);
     }
+  });
+});
+
+describe('errorMessage', () => {
+  it('uses the message of an Error and stringifies anything else', () => {
+    expect(errorMessage(new Error('db down'))).toBe('db down');
+    expect(errorMessage('a string')).toBe('a string');
+    expect(errorMessage(42)).toBe('42');
   });
 });
 
