@@ -5,27 +5,36 @@ const {
   safeReply,
   check,
   getById,
+  resolve,
   latestQuote,
   latestSnapshotAt,
   latestQuoteAt,
   recentlySeenItemIds,
   getPriceAverages,
-} = vi.hoisted(() => ({
-  logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
-  safeReply: vi.fn(),
-  check: vi.fn(),
-  getById: vi.fn(),
-  latestQuote: vi.fn(),
-  latestSnapshotAt: vi.fn(),
-  latestQuoteAt: vi.fn(),
-  recentlySeenItemIds: vi.fn(),
-  getPriceAverages: vi.fn(),
-}));
+} = vi.hoisted(() => {
+  const getById = vi.fn();
+  const resolve = vi.fn((raw: string | number) => {
+    const itemId = Number(raw);
+    return Number.isInteger(itemId) ? getById(itemId) : null;
+  });
+  return {
+    logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+    safeReply: vi.fn(),
+    check: vi.fn(),
+    getById,
+    resolve,
+    latestQuote: vi.fn(),
+    latestSnapshotAt: vi.fn(),
+    latestQuoteAt: vi.fn(),
+    recentlySeenItemIds: vi.fn(),
+    getPriceAverages: vi.fn(),
+  };
+});
 
 vi.mock('../utils/logger.js', () => ({ createLogger: () => logger }));
 vi.mock('../ui/reply.js', () => ({ safeReply }));
 vi.mock('../utils/RateLimiter.js', () => ({ rateLimiter: { check } }));
-vi.mock('../services/ItemCatalogue.js', () => ({ ItemCatalogue: { getById } }));
+vi.mock('../services/ItemCatalogue.js', () => ({ ItemCatalogue: { getById, resolve } }));
 vi.mock('../services/SnapshotStore.js', () => ({
   SnapshotStore: { latestQuote, latestSnapshotAt, latestQuoteAt, recentlySeenItemIds },
 }));

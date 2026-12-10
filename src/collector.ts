@@ -7,6 +7,7 @@ import { COLLECTOR_LOCK_KEY, tryAdvisoryLock, advisoryUnlock } from './db/adviso
 import { MarketService } from './services/MarketService.js';
 import { createLogger } from './utils/logger.js';
 import { startReporter } from './utils/metrics.js';
+import { errorMessage } from './utils/errors.js';
 
 const logger = createLogger('COLLECTOR');
 
@@ -59,7 +60,7 @@ async function main(): Promise<void> {
 
 main().catch((err: unknown) => {
   logger.error('collector failed to start', {
-    error: err instanceof Error ? err.message : String(err),
+    error: errorMessage(err),
   });
   process.exit(1);
 });

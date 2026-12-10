@@ -1,17 +1,25 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { logger, safeReply, check, getById, getHistory } = vi.hoisted(() => ({
-  logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
-  safeReply: vi.fn(),
-  check: vi.fn(),
-  getById: vi.fn(),
-  getHistory: vi.fn(),
-}));
+const { logger, safeReply, check, getById, resolve, getHistory } = vi.hoisted(() => {
+  const getById = vi.fn();
+  const resolve = vi.fn((raw: string | number) => {
+    const itemId = Number(raw);
+    return Number.isInteger(itemId) ? getById(itemId) : null;
+  });
+  return {
+    logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+    safeReply: vi.fn(),
+    check: vi.fn(),
+    getById,
+    resolve,
+    getHistory: vi.fn(),
+  };
+});
 
 vi.mock('../utils/logger.js', () => ({ createLogger: () => logger }));
 vi.mock('../ui/reply.js', () => ({ safeReply }));
 vi.mock('../utils/RateLimiter.js', () => ({ rateLimiter: { check } }));
-vi.mock('../services/ItemCatalogue.js', () => ({ ItemCatalogue: { getById } }));
+vi.mock('../services/ItemCatalogue.js', () => ({ ItemCatalogue: { getById, resolve } }));
 vi.mock('../services/IdleClansApi.js', () => ({ getTradeHistoryCached: getHistory }));
 
 import {

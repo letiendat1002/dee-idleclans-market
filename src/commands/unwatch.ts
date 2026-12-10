@@ -12,12 +12,13 @@ import {
   type ChatInputCommandInteraction,
 } from 'discord.js';
 import { ItemCatalogue } from '../services/ItemCatalogue.js';
+import { respondWithItemChoices } from './itemChoices.js';
 import { WatchlistService } from '../services/WatchlistService.js';
 import { rateLimiter } from '../utils/RateLimiter.js';
-import { DeeError, formatUnexpectedError } from '../utils/errors.js';
 import { createLogger } from '../utils/logger.js';
-import { safeReply } from '../ui/reply.js';
-import { COLORS, brandAuthor } from '../ui/theme.js';
+import { formatUnexpectedError } from '../utils/errors.js';
+import { answerRefusal } from '../ui/guard.js';
+import { selfAvatar, COLORS, brandAuthor } from '../ui/theme.js';
 
 const logger = createLogger('UNWATCH');
 
@@ -37,16 +38,12 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
 
     await rateLimiter.check(userId, 'unwatch');
   } catch (err) {
-    if (err instanceof DeeError) {
-      await safeReply(interaction, { content: err.message, flags: 64 });
-      return;
-    }
+    if (await answerRefusal(interaction, err)) return;
     throw err;
   }
 
   try {
-    const itemId = Number(rawItem);
-    const item = Number.isInteger(itemId) ? await ItemCatalogue.getById(itemId) : null;
+    const item = await ItemCatalogue.resolve(rawItem);
 
     if (!item) {
       await interaction.editReply({ content: 'I do not know this item. Pick one from the list.' });
@@ -54,7 +51,7 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
     }
 
     const removed = await WatchlistService.remove(userId, item.itemId);
-    const avatarUrl = interaction.client.user?.displayAvatarURL({ size: 128 }) ?? null;
+    const avatarUrl = selfAvatar(interaction);
 
     if (removed === 0) {
       const none = new EmbedBuilder()
@@ -86,8 +83,5 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
 }
 
 export async function autocomplete(interaction: AutocompleteInteraction): Promise<void> {
-  const focused = interaction.options.getFocused();
-  const rows = await ItemCatalogue.search(focused, { tradeableOnly: true, limit: 25 });
-
-  await interaction.respond(rows.map((row) => ({ name: row.name, value: String(row.itemId) })));
+  await respondWithItemChoices(interaction);
 }

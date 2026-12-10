@@ -9,7 +9,7 @@
  * The game batches its clan log: an entry can appear up to half an hour after
  * it happened, and the log only keeps fourteen days.
  */
-import { EmbedBuilder, type Client, type SendableChannels } from 'discord.js';
+import { EmbedBuilder, MessageFlags, type Client, type SendableChannels } from 'discord.js';
 import { createLogger } from '../utils/logger.js';
 import { getClanLogs } from '../services/IdleClansApi.js';
 import {
@@ -19,8 +19,10 @@ import {
   type VaultRollup,
   type VaultSubscription,
 } from '../services/VaultLog.js';
-import { COLORS, ICONS, brandAuthor } from '../ui/theme.js';
+import { selfAvatar, COLORS, ICONS, brandAuthor } from '../ui/theme.js';
 import { canPost } from '../ui/channel.js';
+import { errorMessage } from '../utils/errors.js';
+import { runJob } from './runner.js';
 
 const logger = createLogger('VAULT');
 
@@ -35,9 +37,6 @@ const MAX_EVENTS_PER_MESSAGE = 30;
 
 /** The number of days the game keeps its clan log. */
 const RETENTION_DAYS = 14;
-
-/** `MessageFlags.SuppressNotifications`: a vault post must never push a notification. */
-const SUPPRESS_NOTIFICATIONS = 4096;
 
 /** What one run of the job achieved. */
 export interface VaultRunResult {
@@ -185,7 +184,6 @@ export function vaultDescription(events: VaultEvent[], rollup: VaultRollup): str
 export class VaultNotifier {
   private static timer: NodeJS.Timeout | null = null;
   private static pruneTimer: NodeJS.Timeout | null = null;
-  private static ticking = false;
 
   /**
    * Start the scheduler: one tick now, then one per interval.
@@ -216,32 +214,26 @@ export class VaultNotifier {
    * Poll every clan once.
    */
   static async tick(client: Client): Promise<void> {
-    if (VaultNotifier.ticking) {
-      logger.warn('clan vault tick skipped, the previous tick is still running');
-      return;
-    }
+    await runJob('vault', async () => {
+      try {
+        const clans = await VaultLog.listClans();
 
-    VaultNotifier.ticking = true;
-    try {
-      const clans = await VaultLog.listClans();
-
-      for (const clanName of clans) {
-        try {
-          await VaultNotifier.runClan(client, clanName);
-        } catch (err) {
-          logger.error('clan vault poll failed for a clan', {
-            clanName,
-            error: err instanceof Error ? err.message : String(err),
-          });
+        for (const clanName of clans) {
+          try {
+            await VaultNotifier.runClan(client, clanName);
+          } catch (err) {
+            logger.error('clan vault poll failed for a clan', {
+              clanName,
+              error: errorMessage(err),
+            });
+          }
         }
+      } catch (err) {
+        logger.error('clan vault tick failed', {
+          error: errorMessage(err),
+        });
       }
-    } catch (err) {
-      logger.error('clan vault tick failed', {
-        error: err instanceof Error ? err.message : String(err),
-      });
-    } finally {
-      VaultNotifier.ticking = false;
-    }
+    });
   }
 
   /**
@@ -260,7 +252,7 @@ export class VaultNotifier {
     );
     await VaultLog.recordNewEvents(clanName, entries, since);
 
-    const avatarUrl = client.user?.displayAvatarURL({ size: 128 }) ?? null;
+    const avatarUrl = selfAvatar({ client });
     const rollup = await VaultLog.rollup(clanName);
 
     let channels = 0;
@@ -279,7 +271,7 @@ export class VaultNotifier {
       try {
         await channel.send({
           embeds: [VaultNotifier.buildEmbed(clanName, batch, avatarUrl, rollup)],
-          flags: SUPPRESS_NOTIFICATIONS,
+          flags: MessageFlags.SuppressNotifications,
         });
         await VaultLog.markDelivered(
           clanName,
@@ -294,7 +286,7 @@ export class VaultNotifier {
           clanName,
           guildId: target.guildId,
           channelId: target.channelId,
-          error: err instanceof Error ? err.message : String(err),
+          error: errorMessage(err),
         });
       }
     }
@@ -359,7 +351,7 @@ export class VaultNotifier {
       await VaultLog.pruneOlderThanDays(RETENTION_DAYS);
     } catch (err) {
       logger.error('clan vault prune failed', {
-        error: err instanceof Error ? err.message : String(err),
+        error: errorMessage(err),
       });
     }
   }

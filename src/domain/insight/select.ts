@@ -9,7 +9,7 @@
  * The module is pure: no clock, no database, no network. `now` is an argument
  * and `lastSentByItem` is a map the caller read from the delivery table.
  */
-import { LEVEL_PATTERNS } from './measure.js';
+import { LEVEL_PATTERNS } from './patterns.js';
 import type { Finding, PricePattern } from './patterns.js';
 
 /** One hour in milliseconds -- the unit a cooldown is written in. */

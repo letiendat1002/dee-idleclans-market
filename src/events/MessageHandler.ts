@@ -16,6 +16,7 @@ import {
 } from 'discord.js';
 import { createLogger } from '../utils/logger.js';
 import { COLORS, ICONS, brandAuthor } from '../ui/theme.js';
+import { errorMessage } from '../utils/errors.js';
 
 const logger = createLogger('MENTION');
 
@@ -133,7 +134,7 @@ export class MessageHandler {
       // A reply that failed did not consume the user's cooldown.
       this.lastReplyAt.delete(message.author.id);
       logger.warn('showcase reply failed', {
-        error: err instanceof Error ? err.message : String(err),
+        error: errorMessage(err),
       });
     }
   }

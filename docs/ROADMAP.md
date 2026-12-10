@@ -324,7 +324,7 @@ Every track T1–T11 is closed. **T11b (Market Insights v2) shipped**: `v1.8.0` 
 patterns, `trade_buckets`/`item_features`, migrations 017–020, `/insight preview`), `v1.8.1` (card
 shape: `{item} — {date of the data}`, one card per due tick) and `v1.8.2` (performance + audit fixes).
 Posting is on at HORDE on the owner's decision — the gate was re-based rather than raised
-(`FLOORS` in `src/services/insight/measure.ts`, D31), `dry_sell_side` is retired (D30 records why the
+(`FLOORS` in `src/domain/insight/measure.ts`, D31), `dry_sell_side` is retired (D30 records why the
 pattern could only be true for items nobody trades), and `isolated_move` stays unbuildable until the
 market index exists (D32).
 

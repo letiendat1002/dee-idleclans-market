@@ -15,12 +15,6 @@ const MAD_TO_SIGMA = 1.4826;
 /** The share of the middle value a flat series falls back to as its scale. */
 const FLAT_SCALE = 0.01;
 
-/** The units per hour below which an item is not a market at all. */
-const TRUST_FLOOR = 2;
-
-/** The units per hour between "not trusted" and "fully trusted". */
-const TRUST_SPAN = 18;
-
 /** The weight of the neutral beta of 1 against a beta read from few buckets. */
 const DEFAULT_SHRINK_K = 8;
 
@@ -115,16 +109,4 @@ export function scaleOf(x: number[]): number {
  */
 export function shrinkBeta(raw: number, n: number, k: number = DEFAULT_SHRINK_K): number {
   return (n * raw + k) / (n + k);
-}
-
-/**
- * How much an item's volume makes its return worth reading.
- *
- * Two units an hour is the floor: below it an item is not a market at all.
- * Twenty units an hour is the ceiling: from there the volume is no longer
- * what holds the item back. The answer is between 0 and 1.
- */
-export function trust(unitsPerHour: number): number {
-  const raw = (unitsPerHour - TRUST_FLOOR) / TRUST_SPAN;
-  return Math.min(Math.max(raw, 0), 1);
 }

@@ -11,9 +11,10 @@ import {
 import dotenv from 'dotenv';
 dotenv.config();
 
-import { closePool } from './db/pool.js';
+import { closePool, pool } from './db/pool.js';
+import { PostgresJobLockProvider } from './db/jobLock.js';
 import { redis } from './cache/CacheService.js';
-import { DeeError } from './utils/errors.js';
+import { errorMessage, DeeError } from './utils/errors.js';
 import { createLogger } from './utils/logger.js';
 import { instrumentInteraction, recordDuration, startReporter } from './utils/metrics.js';
 import { rateLimiter } from './utils/RateLimiter.js';
@@ -72,6 +73,7 @@ import { MarketDigest } from './jobs/MarketDigest.js';
 import { MarketInsights } from './jobs/MarketInsights.js';
 import { TradeIngestJob } from './jobs/TradeIngest.js';
 import { VaultNotifier } from './jobs/VaultNotifier.js';
+import { setJobLockProvider } from './jobs/runner.js';
 import { getTradeHistoryCached } from './services/IdleClansApi.js';
 import { ItemCatalogue } from './services/ItemCatalogue.js';
 import { DigestSettings } from './services/DigestSettings.js';
@@ -128,7 +130,7 @@ const client = new Client({
 // and an event with no listener is thrown by node: one expired Watch click took
 // the whole process down. Log it and stay up.
 client.on('error', (err) => {
-  logger.error('Client error', { error: err instanceof Error ? err.message : String(err) });
+  logger.error('Client error', { error: errorMessage(err) });
 });
 
 const stopReporter = startReporter();
@@ -149,21 +151,21 @@ client.on(Events.ChannelDelete, (channel) => {
   void DigestSettings.removeChannelById(channel.id).catch((err: unknown) => {
     logger.error('Failed to drop the digest subscription of a deleted channel', {
       channelId: channel.id,
-      error: err instanceof Error ? err.message : String(err),
+      error: errorMessage(err),
     });
   });
 
   void VaultLog.removeChannelById(channel.id).catch((err: unknown) => {
     logger.error('Failed to drop the clan vault subscription of a deleted channel', {
       channelId: channel.id,
-      error: err instanceof Error ? err.message : String(err),
+      error: errorMessage(err),
     });
   });
 
   void InsightSettings.removeChannelById(channel.id).catch((err: unknown) => {
     logger.error('Failed to drop the insight subscription of a deleted channel', {
       channelId: channel.id,
-      error: err instanceof Error ? err.message : String(err),
+      error: errorMessage(err),
     });
   });
 });
@@ -248,6 +250,7 @@ client.once('clientReady', async () => {
   setInterval(() => beat(), 60_000);
 
   try {
+    setJobLockProvider(new PostgresJobLockProvider(pool));
     await ItemCatalogue.start(30 * 60_000);
     await AlertDispatcher.start(client, 120_000);
     await MarketDigest.start(client, 60_000);
@@ -386,7 +389,7 @@ process.on('unhandledRejection', (reason: unknown) => {
 // policy tries again instead of leaving the bot online-less but "healthy".
 loginWithRetry(() => client.login(TOKEN)).catch((err: unknown) => {
   logger.error('discord login failed', {
-    error: err instanceof Error ? err.message : String(err),
+    error: errorMessage(err),
   });
   process.exit(1);
 });

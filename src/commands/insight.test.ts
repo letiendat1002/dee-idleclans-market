@@ -17,23 +17,32 @@ const {
   markDeliveredMock,
   searchMock,
   getByIdMock,
-} = vi.hoisted(() => ({
-  checkMock: vi.fn(),
-  addChannelMock: vi.fn(),
-  removeChannelMock: vi.fn(),
-  listChannelsMock: vi.fn(),
-  setIntervalMinutesMock: vi.fn(),
-  markSentMock: vi.fn(),
-  canPostMock: vi.fn(),
-  pendingCountMock: vi.fn(),
-  scanMock: vi.fn(),
-  hasFeatureDayMock: vi.fn(),
-  deliveryStateMock: vi.fn(),
-  produceMock: vi.fn(),
-  markDeliveredMock: vi.fn(),
-  searchMock: vi.fn(),
-  getByIdMock: vi.fn(),
-}));
+  resolveMock,
+} = vi.hoisted(() => {
+  const getByIdMock = vi.fn();
+  const resolveMock = vi.fn((raw: string | number) => {
+    const itemId = Number(raw);
+    return Number.isInteger(itemId) ? getByIdMock(itemId) : null;
+  });
+  return {
+    checkMock: vi.fn(),
+    addChannelMock: vi.fn(),
+    removeChannelMock: vi.fn(),
+    listChannelsMock: vi.fn(),
+    setIntervalMinutesMock: vi.fn(),
+    markSentMock: vi.fn(),
+    canPostMock: vi.fn(),
+    pendingCountMock: vi.fn(),
+    scanMock: vi.fn(),
+    hasFeatureDayMock: vi.fn(),
+    deliveryStateMock: vi.fn(),
+    produceMock: vi.fn(),
+    markDeliveredMock: vi.fn(),
+    searchMock: vi.fn(),
+    getByIdMock,
+    resolveMock,
+  };
+});
 
 vi.mock('../utils/RateLimiter.js', () => ({ rateLimiter: { check: checkMock } }));
 vi.mock('../ui/channel.js', () => ({ canPost: canPostMock }));
@@ -59,7 +68,7 @@ vi.mock('../services/InsightSettings.js', () => ({
   },
 }));
 vi.mock('../services/ItemCatalogue.js', () => ({
-  ItemCatalogue: { search: searchMock, getById: getByIdMock },
+  ItemCatalogue: { search: searchMock, getById: getByIdMock, resolve: resolveMock },
 }));
 
 import { handle, autocomplete } from './insight.js';

@@ -86,11 +86,6 @@ All confirmed in `items` at the check above.
 
 | Fixture | Where | Provenance |
 |---|---|---|
-| `POTION_QUOTES` 11,197 / 420 / 115 / 118 | `CraftAdvisor.test.ts` | live-verified on 2026-11-13 (the market has since moved) |
-| `BAR_QUOTES` 3,389 / 690 / 148 | `CraftAdvisor.test.ts` | live-verified on 2026-11-13 |
-| `AMULET_QUOTES` 400 / 32 / 27 | `CraftAdvisor.test.ts` | live-verified on 2026-11-13 |
-| `DOC_QUOTES` 11,454 / 496 / 141 / 116 | `CraftAdvisor.test.ts` | the worked example in `GAME-MECHANICS.md` §6 (2026-11-14) |
-| ids 9996 / 9997 / 9998 | `CraftAdvisor.test.ts` | **synthetic** — structural fixtures, not market data |
 | digest/alert/mention fixtures | those test files | **synthetic** — deterministic shapes |
 
 A test never asserts a live price; it asserts arithmetic over a fixture. The live values above are

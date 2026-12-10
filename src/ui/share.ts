@@ -126,10 +126,3 @@ export async function postToChannel(
     await safeReply(interaction, { content: formatUnexpectedError(command, err), flags: 64 });
   }
 }
-
-/** The bot's own avatar, which every card's author line carries. */
-export function selfAvatar(interaction: {
-  client: { user: { displayAvatarURL(options?: { size?: number }): string } | null };
-}): string | null {
-  return interaction.client.user?.displayAvatarURL({ size: 128 }) ?? null;
-}

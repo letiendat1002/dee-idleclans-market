@@ -3,6 +3,7 @@ import path from 'path';
 import { pool } from './pool.js';
 import { advisoryLock, advisoryUnlock, MIGRATION_LOCK_KEY } from './advisory.js';
 import { createLogger } from '../utils/logger.js';
+import { errorMessage } from '../utils/errors.js';
 
 const logger = createLogger('MIGRATE');
 
@@ -40,7 +41,7 @@ async function runMigrations(): Promise<void> {
       await pool.query('INSERT INTO schema_migrations (version) VALUES ($1)', [version]);
       logger.info(`Applied ${file} ✓`);
     } catch (err) {
-      logger.error(`FAILED ${file}`, { error: err instanceof Error ? err.message : String(err) });
+      logger.error(`FAILED ${file}`, { error: errorMessage(err) });
       throw err;
     }
   }
@@ -68,13 +69,13 @@ export async function migrate(): Promise<void> {
 if (require.main === module) {
   migrate()
     .catch((err: unknown) => {
-      logger.error('Migration failed', { error: err instanceof Error ? err.message : String(err) });
+      logger.error('Migration failed', { error: errorMessage(err) });
       process.exitCode = 1;
     })
     .finally(() => pool.end())
     .catch((err: unknown) => {
       logger.error('Failed to close the database pool', {
-        error: err instanceof Error ? err.message : String(err),
+        error: errorMessage(err),
       });
       process.exitCode = 1;
     });

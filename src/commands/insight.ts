@@ -27,6 +27,7 @@ import { DeeError, formatUnexpectedError } from '../utils/errors.js';
 import { createLogger } from '../utils/logger.js';
 import { canPost } from '../ui/channel.js';
 import {
+  selfAvatar,
   COLORS,
   ICONS,
   brandAuthor,
@@ -42,9 +43,10 @@ import {
 } from '../services/InsightSettings.js';
 import { InsightStore } from '../services/InsightStore.js';
 import { ItemCatalogue } from '../services/ItemCatalogue.js';
-import { choose } from '../services/insight/select.js';
-import { renderPublic } from '../services/insight/render.js';
-import { lastCompletedDay, type ScannedFinding } from '../services/insight/scan.js';
+import { respondWithItemChoices } from './itemChoices.js';
+import { choose } from '../domain/insight/select.js';
+import { renderPublic } from '../ui/insightCard.js';
+import { lastCompletedDay, type ScannedFinding } from '../domain/insight/scan.js';
 
 const logger = createLogger('INSIGHT');
 
@@ -163,7 +165,7 @@ async function handleAdd(interaction: ChatInputCommandInteraction, guild: Guild)
 
   const channel = await InsightSettings.addChannel(guild.id, option.id, interaction.user.id);
 
-  const avatarUrl = interaction.client.user?.displayAvatarURL({ size: 128 }) ?? null;
+  const avatarUrl = selfAvatar(interaction);
   const embed = new EmbedBuilder()
     .setColor(COLORS.success)
     .setAuthor(brandAuthor(avatarUrl))
@@ -192,7 +194,7 @@ async function handleRemove(interaction: ChatInputCommandInteraction, guild: Gui
   }
 
   const name = guild.channels.cache.get(channelId)?.name ?? channelId;
-  const avatarUrl = interaction.client.user?.displayAvatarURL({ size: 128 }) ?? null;
+  const avatarUrl = selfAvatar(interaction);
   const embed = new EmbedBuilder()
     .setColor(COLORS.success)
     .setAuthor(brandAuthor(avatarUrl))
@@ -205,7 +207,7 @@ async function handleRemove(interaction: ChatInputCommandInteraction, guild: Gui
 /** Show the insight channel of the guild and its cadence. */
 async function handleList(interaction: ChatInputCommandInteraction, guild: Guild): Promise<void> {
   const channels = await InsightSettings.listChannels(guild.id);
-  const avatarUrl = interaction.client.user?.displayAvatarURL({ size: 128 }) ?? null;
+  const avatarUrl = selfAvatar(interaction);
 
   const lines = await Promise.all(
     channels.map(async (channel) => {
@@ -255,7 +257,7 @@ async function handleInterval(
 
   const stored = await InsightSettings.setIntervalMinutes(guild.id, channel.channelId, hours * 60);
 
-  const avatarUrl = interaction.client.user?.displayAvatarURL({ size: 128 }) ?? null;
+  const avatarUrl = selfAvatar(interaction);
   const embed = new EmbedBuilder()
     .setColor(COLORS.brand)
     .setAuthor(brandAuthor(avatarUrl))
@@ -304,8 +306,7 @@ async function handlePreview(
 
   const raw = interaction.options.getString('item');
   if (raw !== null) {
-    const itemId = Number(raw);
-    const item = Number.isInteger(itemId) ? await ItemCatalogue.getById(itemId) : null;
+    const item = await ItemCatalogue.resolve(raw);
 
     if (!item) {
       await interaction.editReply({
@@ -314,7 +315,7 @@ async function handlePreview(
       return;
     }
 
-    const mine = picked.filter((finding) => finding.itemId === itemId);
+    const mine = picked.filter((finding) => finding.itemId === item.itemId);
     if (mine.length === 0) {
       await interaction.editReply({
         content: `No card for ${item.name} today: no claim was strong enough, or the cap or cooldown held it.`,
@@ -389,9 +390,7 @@ export async function autocomplete(interaction: AutocompleteInteraction): Promis
   }
 
   if (interaction.options.getSubcommand() === 'preview') {
-    const focused = interaction.options.getFocused(false);
-    const rows = await ItemCatalogue.search(focused, { tradeableOnly: true, limit: 25 });
-    await interaction.respond(rows.map((row) => ({ name: row.name, value: String(row.itemId) })));
+    await respondWithItemChoices(interaction);
     return;
   }
 

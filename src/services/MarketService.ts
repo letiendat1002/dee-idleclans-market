@@ -3,6 +3,7 @@ import { SnapshotStore } from './SnapshotStore.js';
 import { createLogger } from '../utils/logger.js';
 import { recordCount, recordDuration } from '../utils/metrics.js';
 import { beat } from '../utils/heartbeat.js';
+import { errorMessage } from '../utils/errors.js';
 
 const logger = createLogger('MARKET');
 
@@ -173,7 +174,7 @@ export class MarketService {
       logger.error(
         'market poll failed: the market API request failed, keeping the previous snapshot',
         {
-          error: err instanceof Error ? err.message : String(err),
+          error: errorMessage(err),
         },
       );
       return MarketService.previousSnapshot(capturedAt);
@@ -186,7 +187,7 @@ export class MarketService {
       logger.error(
         'market poll failed: the market payload failed validation, keeping the previous snapshot',
         {
-          error: err instanceof Error ? err.message : String(err),
+          error: errorMessage(err),
         },
       );
       return MarketService.previousSnapshot(capturedAt);
@@ -269,7 +270,7 @@ export class MarketService {
       await MarketService.pollOnce();
     } catch (err) {
       logger.error('market poll failed', {
-        error: err instanceof Error ? err.message : String(err),
+        error: errorMessage(err),
       });
     } finally {
       MarketService.polling = false;
@@ -301,7 +302,7 @@ export class MarketService {
       await SnapshotStore.rollupCompleteDays(RETENTION_DAYS);
     } catch (err) {
       logger.warn('price rollup failed', {
-        error: err instanceof Error ? err.message : String(err),
+        error: errorMessage(err),
       });
     }
 
@@ -309,7 +310,7 @@ export class MarketService {
       await SnapshotStore.pruneOlderThan(new Date(Date.now() - RETENTION_DAYS * DAY_MS));
     } catch (err) {
       logger.warn('snapshot prune failed', {
-        error: err instanceof Error ? err.message : String(err),
+        error: errorMessage(err),
       });
     }
   }

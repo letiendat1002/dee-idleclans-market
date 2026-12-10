@@ -47,7 +47,7 @@ vi.mock('../services/InsightSettings.js', () => ({
     removeChannel: removeChannelMock,
   },
 }));
-vi.mock('./FeatureBuild.js', () => ({ buildAll: buildAllMock }));
+vi.mock('../services/featureBuild.service.js', () => ({ buildAll: buildAllMock }));
 vi.mock('../ui/channel.js', () => ({ canPost: canPostMock }));
 
 import { MarketInsights } from './MarketInsights.js';

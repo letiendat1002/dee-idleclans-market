@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { pool, query } from '../db/pool.js';
 import { SnapshotStore } from './SnapshotStore.js';
-import { detectSignals, type AskAggregate } from './AlertEngine.js';
+import { detectSignals, type AskAggregate } from '../domain/AlertEngine.js';
 
 /**
  * The item ids the test owns. They are far outside the catalogue and the

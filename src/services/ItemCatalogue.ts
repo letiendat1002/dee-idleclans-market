@@ -1,4 +1,3 @@
-import { pool, query } from '../db/pool.js';
 import { createLogger } from '../utils/logger.js';
 import { cacheService, CacheKeys, TTL } from '../cache/CacheService.js';
 import {
@@ -7,6 +6,19 @@ import {
   getItemsMetadata,
   type ItemMetadata,
 } from './IdleClansApi.js';
+import { errorMessage } from '../utils/errors.js';
+import {
+  countItems,
+  findItemById,
+  findItemsByIds,
+  findPricedItemsMissingFromCatalogue,
+  readMetaValue,
+  searchItems,
+  selectAllItems,
+  writeCatalogue,
+  type CatalogueItemWrite,
+  type ItemDbRow,
+} from '../repositories/catalogue.repository.js';
 
 const logger = createLogger('CATALOGUE');
 
@@ -140,19 +152,6 @@ export function deriveCategory(skillId: number | null): string {
   return 'Other';
 }
 
-/** A row of the `items` table as Postgres returns it; bigint columns may come back as strings. */
-interface ItemDbRow {
-  item_id: number;
-  name: string;
-  loc_key: string | null;
-  tradeable: boolean;
-  base_value: number | string | null;
-  skill_id: number | null;
-  category: string | null;
-  has_recipe: boolean;
-  recipes: unknown;
-}
-
 /**
  * Turn a raw game-data slug into a display name (`furys_glaive` → `Furys Glaive`).
  *
@@ -228,7 +227,7 @@ export class ItemCatalogue {
       if (!result.changed) await ItemCatalogue.syncIfPricedItemIsMissing();
     } catch (err) {
       logger.error('catalogue sync failed', {
-        error: err instanceof Error ? err.message : String(err),
+        error: errorMessage(err),
       });
     } finally {
       ItemCatalogue.syncing = false;
@@ -250,14 +249,7 @@ export class ItemCatalogue {
    * Widen to `captured_at > NOW() - INTERVAL '1 day'` if that ever happens.
    */
   private static async syncIfPricedItemIsMissing(): Promise<void> {
-    const res = await query<{ item_id?: number | string }>(
-      `SELECT DISTINCT s.item_id
-         FROM price_snapshots s
-        WHERE s.captured_at = (SELECT MAX(captured_at) FROM price_snapshots)
-          AND NOT EXISTS (SELECT 1 FROM items i WHERE i.item_id = s.item_id)`,
-      [],
-    );
-    const missing = res.rows.map((r) => Number(r.item_id));
+    const missing = await findPricedItemsMissingFromCatalogue();
     if (missing.length === 0) return;
 
     logger.warn('priced items are not in the catalogue, forcing a sync', {
@@ -282,15 +274,10 @@ export class ItemCatalogue {
   static async sync(force = false): Promise<{ changed: boolean; version: string; items: number }> {
     const { latestBuildVersion } = await getBuildVersions();
 
-    const stored = await query<{ value?: string | null }>(
-      'SELECT value FROM catalogue_meta WHERE key = $1',
-      [VERSION_KEY],
-    );
-    const storedVersion = stored.rows[0]?.value ?? null;
+    const storedVersion = await readMetaValue(VERSION_KEY);
 
     if (!force && storedVersion === latestBuildVersion) {
-      const countRes = await query<{ c?: number }>('SELECT COUNT(*)::int AS c FROM items', []);
-      const count = countRes.rows[0]?.c ?? 0;
+      const count = await countItems();
       ItemCatalogue.lastSyncedAt = new Date();
       return { changed: false, version: latestBuildVersion, items: count };
     }
@@ -313,10 +300,7 @@ export class ItemCatalogue {
     const metaById = new Map<number, ItemMetadata>();
     for (const m of metadata) metaById.set(Number(m.id), m);
 
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-
+    await writeCatalogue(async (writer) => {
       for (const gi of gameItems) {
         const meta = metaById.get(Number(gi.ItemId));
         if (!meta) throw new Error(`missing metadata for item ${gi.ItemId}`);
@@ -344,46 +328,24 @@ export class ItemCatalogue {
         const itemRecipes = recipes.get(Number(gi.ItemId)) ?? [];
         const hasRecipe = itemRecipes.length > 0;
 
-        await client.query(
-          `INSERT INTO items (item_id, name, loc_key, tradeable, base_value, skill_id, category, has_recipe, recipes, updated_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,NOW())
-           ON CONFLICT (item_id) DO UPDATE SET
-             name = EXCLUDED.name,
-             loc_key = EXCLUDED.loc_key,
-             tradeable = EXCLUDED.tradeable,
-             base_value = EXCLUDED.base_value,
-             skill_id = EXCLUDED.skill_id,
-             category = EXCLUDED.category,
-             has_recipe = EXCLUDED.has_recipe,
-             recipes = EXCLUDED.recipes,
-             updated_at = NOW()`,
-          [
-            Number(gi.ItemId),
-            displayName,
-            gi.Name ?? null,
-            meta.tradeable === true,
+        const row: CatalogueItemWrite = {
+          itemId: Number(gi.ItemId),
+          name: displayName,
+          locKey: gi.Name ?? null,
+          tradeable: meta.tradeable === true,
+          baseValue:
             gi.BaseValue === null || gi.BaseValue === undefined ? null : Number(gi.BaseValue),
-            skillId,
-            deriveCategory(skillId),
-            hasRecipe,
-            JSON.stringify(itemRecipes),
-          ],
-        );
+          skillId,
+          category: deriveCategory(skillId),
+          hasRecipe,
+          recipes: JSON.stringify(itemRecipes),
+        };
+
+        await writer.insertItem(row);
       }
 
-      await client.query(
-        `INSERT INTO catalogue_meta (key, value) VALUES ($1, $2)
-         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
-        [VERSION_KEY, latestBuildVersion],
-      );
-
-      await client.query('COMMIT');
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
+      await writer.putVersion(VERSION_KEY, latestBuildVersion);
+    });
 
     await cacheService.del(CacheKeys.catalogueIndex);
 
@@ -421,32 +383,17 @@ export class ItemCatalogue {
       }
     }
 
-    const escaped = q.replace(/[\\%_]/g, '\\$&');
-    const prefix = `${escaped}%`;
-    const like = `%${escaped}%`;
-
-    const params: unknown[] = [like, prefix];
-    const where: string[] = ['lower(name) LIKE $1'];
-    if (opts?.recipeOnly) where.push('has_recipe = TRUE');
-    if (opts?.tradeableOnly) where.push('tradeable = TRUE');
-
-    let sql = `SELECT item_id, name, loc_key, tradeable, base_value, skill_id, category, has_recipe, recipes
-               FROM items
-               WHERE ${where.join(' AND ')}
-               ORDER BY (lower(name) LIKE $2) DESC, lower(name)
-               LIMIT $${params.length + 1}`;
-    params.push(limit);
-
-    const res = await query<ItemDbRow>(sql, params);
-    const rows = res.rows.map(rowToItem);
+    const rows = (
+      await searchItems(term, {
+        recipeOnly: opts?.recipeOnly,
+        tradeableOnly: opts?.tradeableOnly,
+        limit,
+      })
+    ).map(rowToItem);
 
     // warm the cache with the full index for future autocomplete calls
     try {
-      const allRes = await query<ItemDbRow>(
-        'SELECT item_id, name, loc_key, tradeable, base_value, skill_id, category, has_recipe, recipes FROM items',
-        [],
-      );
-      const allRows = allRes.rows.map(rowToItem);
+      const allRows = (await selectAllItems()).map(rowToItem);
       await cacheService.set(CacheKeys.catalogueIndex, allRows, TTL.catalogueIndex);
     } catch {
       // cache warming is best-effort
@@ -455,12 +402,13 @@ export class ItemCatalogue {
     return rows;
   }
 
+  static async resolve(raw: string | number): Promise<ItemRow | null> {
+    const itemId = Number(raw);
+    return Number.isInteger(itemId) ? await this.getById(itemId) : null;
+  }
+
   static async getById(itemId: number): Promise<ItemRow | null> {
-    const res = await query<ItemDbRow>(
-      'SELECT item_id, name, loc_key, tradeable, base_value, skill_id, category, has_recipe, recipes FROM items WHERE item_id = $1',
-      [itemId],
-    );
-    const row = res.rows[0];
+    const row = await findItemById(itemId);
     return row ? rowToItem(row) : null;
   }
 
@@ -475,12 +423,9 @@ export class ItemCatalogue {
     const rows = new Map<number, ItemRow>();
     if (itemIds.length === 0) return rows;
 
-    const res = await query<ItemDbRow>(
-      'SELECT item_id, name, loc_key, tradeable, base_value, skill_id, category, has_recipe, recipes FROM items WHERE item_id = ANY($1)',
-      [itemIds],
-    );
+    const dbRows = await findItemsByIds(itemIds);
 
-    for (const row of res.rows.map(rowToItem)) {
+    for (const row of dbRows.map(rowToItem)) {
       rows.set(row.itemId, row);
     }
 

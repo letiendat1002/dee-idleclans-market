@@ -5,8 +5,8 @@ const { queryMock } = vi.hoisted(() => ({ queryMock: vi.fn() }));
 vi.mock('../db/pool.js', () => ({ query: queryMock, pool: { connect: vi.fn() } }));
 
 import { InsightStore } from './InsightStore.js';
-import { renderPublic } from './insight/render.js';
-import { cooldownMs } from './insight/select.js';
+import { renderPublic } from '../ui/insightCard.js';
+import { cooldownMs } from '../domain/insight/select.js';
 
 const NOW = new Date('2026-11-27T07:42:00Z');
 

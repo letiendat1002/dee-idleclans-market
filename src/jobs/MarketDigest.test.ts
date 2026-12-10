@@ -17,8 +17,8 @@ vi.mock('../utils/logger.js', () => ({
   createLogger: () => logger,
 }));
 
-vi.mock('../services/AlertEngine.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../services/AlertEngine.js')>();
+vi.mock('../domain/AlertEngine.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../domain/AlertEngine.js')>();
   return { ...actual, detectSignals: detectSignalsMock };
 });
 
@@ -31,7 +31,7 @@ vi.mock('../services/IdleClansApi.js', () => ({
   getPriceAveragesCached: vi.fn(async () => null),
 }));
 
-import { SIGNAL_CONFIG, type PriceSignal, type SignalInput } from '../services/AlertEngine.js';
+import { SIGNAL_CONFIG, type PriceSignal, type SignalInput } from '../domain/AlertEngine.js';
 import { getPriceAveragesCached as getPriceAverages } from '../services/IdleClansApi.js';
 import { SnapshotStore } from '../services/SnapshotStore.js';
 import type { DigestSubscription } from '../services/DigestSettings.js';
