@@ -1,0 +1,73 @@
+PROOF — .harness/check/static_new_errors.sh
+===========================================
+
+What it is: the advisory static gate of the harness, installed into this repo.
+It runs the repo's own typecheck, lint and test commands in the worktree and in
+a base tree, keys every finding by tool + file + message, and prints only the
+keys the worktree has and the base tree does not. A finding that only moved
+lines keeps its key: positions are not part of it.
+
+Exit codes: 0 = no new finding (silent), 1 = new findings printed, 2 = harness
+error (missing tool, bad ref, no node_modules).
+
+Every probe below was run on this repo, with this script, against a real worktree.
+
+  script under test: .harness/check/static_new_errors.sh
+    sha256 d7f49241eb9900c07f080490677dbb3f736d35c458ccd0172671f2a0589e9f93
+  probe worktree:    a detached worktree of 0a485a8, node_modules symlinked
+  clean runs:        develop at c4953db (the commit this file lands on)
+
+A. clean worktree, base = HEAD
+   $ bash .harness/check/static_new_errors.sh . HEAD
+   rc=0, no output
+
+B. seeded type error
+   src/__probe.ts: export function probe(x: string): number { return x; }
+   $ bash .harness/check/static_new_errors.sh . HEAD
+   rc=1
+   tsc|src/__probe.ts|error TS2322: Type 'string' is not assignable to type 'number'.
+
+C. seeded lint warning (same file: const unused = 1)
+   rc=1
+   lint|src/__probe.ts|warning eslint(no-unused-vars): Variable 'unused' is declared but never used. Unused variables should start with a '_'. help: Consider removing this declaration.
+
+D. seeded failing test
+   src/__probe.test.ts: it('probe fails', () => { expect(1).toBe(2); });
+   rc=1
+   test|src/__probe.test.ts|probe fails
+   (B and C still reported in the same run)
+
+E. base ref that does not exist
+   $ bash .harness/check/static_new_errors.sh . nope
+   rc=2, stderr: static_new_errors.sh: cannot resolve base ref: nope
+
+F. the finding is already in the base — must not be reported again
+   the seeded src/__probe.ts committed, worktree clean, base = that commit
+   rc=0, no output
+
+G. one new finding on top of a base that carries another
+   base: the commit from F (TS2322 + unused-vars warning)
+   worktree: adds `export const broken: number = 'x';`
+   rc=1, only the new keys:
+   lint|src/__probe.ts|warning eslint(no-unused-vars): Variable 'broken' is declared but never used. Unused variables should start with a '_'. help: Consider removing this declaration.
+   tsc|src/__probe.ts|error TS1184: Modifiers cannot appear here.
+
+H. missing tool
+   $ env PATH=/nonexistent /bin/bash .harness/check/static_new_errors.sh . HEAD
+   rc=2, stderr: static_new_errors.sh: missing required tool: git
+
+I. HARNESS_TOOLS
+   $ HARNESS_TOOLS="tsc lint" bash .harness/check/static_new_errors.sh . HEAD
+   rc=0
+   $ HARNESS_TOOLS="tsc bogus" bash .harness/check/static_new_errors.sh . HEAD
+   rc=2, stderr: static_new_errors.sh: unknown tool in HARNESS_TOOLS: bogus
+
+Limits, stated so nobody is surprised:
+- JSON-reporter output is not parsed; the test key is the `FAIL <file> > <name>`
+  line, so a test that fails for a new reason is not reported again.
+- Positions are dropped from keys: two findings with the same message in the
+  same file collapse into one.
+- The base tree reuses the worktree's node_modules (a symlink). If the base
+  ref's lockfile differs, its findings are measured against the wrong install.
+- CI runs HARNESS_TOOLS="tsc lint": the full test suite needs Postgres and
+  Redis, which .github/workflows/tests.yml already runs on every PR.

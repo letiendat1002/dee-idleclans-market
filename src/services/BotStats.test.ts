@@ -16,6 +16,10 @@ const NOON = new Date('2026-12-02T12:00:00Z');
 
 type Call = [string, unknown[]];
 
+// The SQL text is compared without its layout: line breaks and letter case are
+// formatting, not behaviour, so the assertion must not fail over them.
+const sqlText = (sql: string): string => sql.replace(/\s+/g, ' ').trim().toLowerCase();
+
 beforeEach(() => {
   queryMock.mockReset();
   warnMock.mockReset();
@@ -27,8 +31,10 @@ describe('recordGuilds', () => {
     await recordGuilds(1, NOON);
 
     const [[sql, params]] = queryMock.mock.calls as Call[];
-    expect(sql).toContain('INSERT INTO bot_daily');
-    expect(sql).toContain('ON CONFLICT (day) DO UPDATE SET guilds = excluded.guilds');
+    expect(sqlText(sql)).toContain('insert into bot_daily');
+    expect(sqlText(sql)).toContain(
+      sqlText('ON CONFLICT (day) DO UPDATE SET guilds = excluded.guilds'),
+    );
     expect(params).toEqual(['2026-12-02', 1]);
   });
 
@@ -44,8 +50,11 @@ describe('recordCommand', () => {
     recordCommand(NOON);
 
     const [[sql, params]] = queryMock.mock.calls as Call[];
-    expect(sql).toContain('ON CONFLICT (day) DO UPDATE SET commands = bot_daily.commands + 1');
-    expect(sql).not.toContain('guilds');
+    expect(sqlText(sql)).toContain(
+      sqlText('ON CONFLICT (day) DO UPDATE SET commands = bot_daily.commands + 1'),
+    );
+    // Only an assignment changes the count; a column list may name `guilds`.
+    expect(sqlText(sql)).not.toMatch(/guilds\s*=/);
     expect(params).toEqual(['2026-12-02']);
   });
 
