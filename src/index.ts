@@ -3,6 +3,7 @@ import {
   Events,
   GatewayIntentBits,
   ActivityType,
+  Status,
   type AutocompleteInteraction,
   type ChatInputCommandInteraction,
   type SlashCommandOptionsOnlyBuilder,
@@ -133,6 +134,21 @@ client.on('error', (err) => {
   logger.error('Client error', { error: errorMessage(err) });
 });
 
+// The socket can stay open, heartbeat acknowledged, while inbound dispatch stops:
+// nothing else records that, and a disconnect is where the close code appears.
+client.on(Events.ShardDisconnect, (event, shardId) => {
+  logger.warn('gateway closed', { shardId, code: event.code, reason: event.reason });
+});
+client.on(Events.ShardReconnecting, (shardId) => {
+  logger.warn('gateway reconnecting', { shardId });
+});
+client.on(Events.ShardResume, (shardId, replayed) => {
+  logger.info('gateway resumed', { shardId, replayed });
+});
+client.on(Events.ShardError, (error, shardId) => {
+  logger.error('gateway error', { shardId, error: errorMessage(error) });
+});
+
 const stopReporter = startReporter();
 
 const messageHandler = new MessageHandler(client);
@@ -245,9 +261,20 @@ client.once('clientReady', async () => {
   }
 
   // The collector owns market polling now. This heartbeat only proves the bot's
-  // own event loop is turning, so its healthcheck keeps a signal to watch.
-  beat();
-  setInterval(() => beat(), 60_000);
+  // own event loop is turning, so its healthcheck keeps a signal to watch; the
+  // gateway state rides along because on 2026-12-10 nothing recorded whether the
+  // shard stayed READY while inbound dispatch had stopped.
+  const reportGateway = (): void => {
+    beat();
+    logger.info('gateway', {
+      status: Status[client.ws.status],
+      ping: Number.isFinite(client.ws.ping) ? Math.round(client.ws.ping) : null,
+      ready: client.isReady(),
+      uptimeSec: Math.round((client.uptime ?? 0) / 1000),
+    });
+  };
+  reportGateway();
+  setInterval(reportGateway, 60_000);
 
   try {
     setJobLockProvider(new PostgresJobLockProvider(pool));
