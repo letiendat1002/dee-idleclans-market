@@ -14,6 +14,8 @@ referenced here; it keeps its own history.
 
 ## [Unreleased]
 
+## [1.9.5] - 2026-12-11
+
 ### Changed
 - Code layout only: every SQL statement now lives in `src/repositories/*.repository.ts`, the pure
   logic in `src/domain/`, and all four scheduled jobs run through `src/jobs/runner.ts` behind a
