@@ -1,6 +1,6 @@
 {
   "name": "dee-idleclans-market",
-  "version": "1.9.4",
+  "version": "1.9.5",
   "description": "Dee IdleClans Market — Idle Clans market prices, charts and alerts for Discord.",
   "main": "dist/index.js",
   "scripts": {
@@ -40,15 +40,15 @@
   "dependencies": {
     "discord.js": "^14.28.1",
     "dotenv": "^18.0.10",
-    "ioredis": "^6.1.0",
+    "ioredis": "^6.1.1",
     "pg": "^8.23.1"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
     "@types/pg": "^8.23.1",
     "@vitest/coverage-v8": "^5.1.1",
-    "oxlint": "^1.95.0",
-    "prettier": "^3.10.1",
+    "oxlint": "^1.96.0",
+    "prettier": "^3.10.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"

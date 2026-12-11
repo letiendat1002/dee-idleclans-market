@@ -17,20 +17,28 @@ import {
   type ChatInputCommandInteraction,
 } from 'discord.js';
 import { ItemCatalogue, type ItemRow } from '../services/ItemCatalogue.js';
+import { respondWithItemChoices } from './itemChoices.js';
 import { SnapshotStore } from '../services/SnapshotStore.js';
 import { getPriceAveragesCached } from '../services/IdleClansApi.js';
 import { rateLimiter } from '../utils/RateLimiter.js';
-import { ErrCodes, DeeError, formatUnexpectedError, userError } from '../utils/errors.js';
-import { createLogger } from '../utils/logger.js';
-import { safeReply } from '../ui/reply.js';
-import { COLORS, brandAuthor, formatMoney, priceFooter, tradeAverageText } from '../ui/theme.js';
 import {
-  postToChannel,
+  errorMessage,
+  ErrCodes,
+  DeeError,
+  formatUnexpectedError,
+  userError,
+} from '../utils/errors.js';
+import { createLogger } from '../utils/logger.js';
+import { answerRefusal } from '../ui/guard.js';
+import {
+  COLORS,
+  brandAuthor,
+  formatMoney,
+  priceFooter,
   selfAvatar,
-  shareButton,
-  watchButtons,
-  type ChannelCard,
-} from '../ui/share.js';
+  tradeAverageText,
+} from '../ui/theme.js';
+import { postToChannel, shareButton, watchButtons, type ChannelCard } from '../ui/share.js';
 import { buildModal, isDirection } from './watch.js';
 
 const logger = createLogger('PRICE');
@@ -126,16 +134,12 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
   try {
     await rateLimiter.check(userId, 'price');
   } catch (err) {
-    if (err instanceof DeeError) {
-      await safeReply(interaction, { content: err.message, flags: 64 });
-      return;
-    }
+    if (await answerRefusal(interaction, err)) return;
     throw err;
   }
 
   try {
-    const itemId = Number(interaction.options.getString('item', true));
-    const item = Number.isInteger(itemId) ? await ItemCatalogue.getById(itemId) : null;
+    const item = await ItemCatalogue.resolve(interaction.options.getString('item', true));
 
     if (!item) {
       await interaction.editReply({ content: 'Pick an item from the list.' });
@@ -165,7 +169,6 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
 /** The watch button: open the `/watch` modal already pointed at this item. */
 export async function handleWatchButton(interaction: ButtonInteraction): Promise<void> {
   const [, , rawItem, chosen] = interaction.customId.split(':');
-  const itemId = Number(rawItem);
   // Old cards carry no direction and keep the modal's typed row; new cards name it.
   const direction = chosen !== undefined && isDirection(chosen) ? chosen : undefined;
 
@@ -179,7 +182,7 @@ export async function handleWatchButton(interaction: ButtonInteraction): Promise
     throw err;
   }
 
-  const item = Number.isInteger(itemId) ? await ItemCatalogue.getById(itemId) : null;
+  const item = await ItemCatalogue.resolve(rawItem);
   if (!item) {
     await interaction.reply({
       content: 'That item is gone from the catalogue.',
@@ -202,7 +205,7 @@ export async function handleWatchButton(interaction: ButtonInteraction): Promise
     // the miss is logged and dropped instead of propagating.
     logger.warn('watch modal could not open', {
       itemId: item.itemId,
-      error: err instanceof Error ? err.message : String(err),
+      error: errorMessage(err),
     });
   }
 }
@@ -216,7 +219,7 @@ export async function handleShareButton(interaction: ButtonInteraction): Promise
     { command: '/price', bucket: 'price' },
     `price:${itemId}`,
     async () => {
-      const item = Number.isInteger(itemId) ? await ItemCatalogue.getById(itemId) : null;
+      const item = await ItemCatalogue.resolve(itemId);
       if (!item) throw userError('That item is gone from the catalogue.', ErrCodes.INVALID_INPUT);
 
       const { card, onMarket } = await renderPriceCard(item, selfAvatar(interaction));
@@ -230,8 +233,5 @@ export async function handleShareButton(interaction: ButtonInteraction): Promise
 }
 
 export async function autocomplete(interaction: AutocompleteInteraction): Promise<void> {
-  const focused = interaction.options.getFocused();
-  const rows = await ItemCatalogue.search(focused, { tradeableOnly: true, limit: 25 });
-
-  await interaction.respond(rows.map((row) => ({ name: row.name, value: String(row.itemId) })));
+  await respondWithItemChoices(interaction);
 }

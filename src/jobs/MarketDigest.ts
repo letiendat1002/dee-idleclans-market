@@ -1,5 +1,4 @@
-import { EmbedBuilder, type Client, type SendableChannels } from 'discord.js';
-import { query } from '../db/pool.js';
+import { EmbedBuilder, MessageFlags, type Client, type SendableChannels } from 'discord.js';
 import { createLogger } from '../utils/logger.js';
 import {
   detectSignals,
@@ -7,11 +6,13 @@ import {
   SIGNAL_CONFIG,
   type PriceSignal,
   type SignalInput,
-} from '../services/AlertEngine.js';
+} from '../domain/AlertEngine.js';
 import { ItemCatalogue } from '../services/ItemCatalogue.js';
 import { SnapshotStore } from '../services/SnapshotStore.js';
 import { DigestSettings, type DigestSubscription } from '../services/DigestSettings.js';
+import { coolingSignals, rememberCooldown } from '../services/digestCooldown.service.js';
 import {
+  selfAvatar,
   COLORS,
   ICONS,
   brandAuthor,
@@ -22,6 +23,9 @@ import {
 } from '../ui/theme.js';
 import { canPost } from '../ui/channel.js';
 import { getPriceAveragesCached, type PriceAverages } from '../services/IdleClansApi.js';
+import { errorMessage } from '../utils/errors.js';
+import { isSnapshotStale } from './snapshotFreshness.js';
+import { runJob } from './runner.js';
 
 const logger = createLogger('DIGEST');
 
@@ -33,15 +37,6 @@ const RECONCILE_INTERVAL_MS = 60 * 60_000;
 
 /** The number of items one digest carries. */
 const MAX_ITEMS = 5;
-
-/**
- * How old the snapshot may be before a digest refuses to post.
- *
- * The same cap the alert dispatcher uses: five missed polls mean the feed is
- * broken, and a digest built from it would present a past market as the current
- * one — with a footer that promises a refresh every two minutes.
- */
-const MAX_STALE_MS = 10 * 60_000;
 
 /**
  * The market-wide inputs of one digest tick.
@@ -56,12 +51,6 @@ interface DigestMarket {
   eligible: number;
   signals: PriceSignal[];
 }
-
-/** A per-item cooldown: the same item may not be posted twice for a guild within this time. */
-const COOLDOWN_MS = 6 * 60 * 60 * 1000;
-
-/** `MessageFlags.SuppressNotifications`: a digest must never push a notification. */
-const SUPPRESS_NOTIFICATIONS = 4096;
 
 /** What one digest run achieved. */
 export interface DigestResult {
@@ -173,7 +162,6 @@ export function digestDescription(
 export class MarketDigest {
   private static timer: NodeJS.Timeout | null = null;
   private static reconcileTimer: NodeJS.Timeout | null = null;
-  private static ticking = false;
 
   /**
    * Post the digest of one guild to the channels that are due.
@@ -201,7 +189,7 @@ export class MarketDigest {
     // One tick reads the market once and hands the same inputs to every guild.
     const shared = market ?? (await MarketDigest.readMarket(now));
     const snapshotAt = shared.snapshotAt;
-    if (snapshotAt === null || now.getTime() - snapshotAt.getTime() > MAX_STALE_MS) {
+    if (isSnapshotStale(now, snapshotAt)) {
       logger.warn('market digest skipped: the snapshot is stale', {
         guildId,
         capturedAt: snapshotAt?.toISOString() ?? null,
@@ -212,7 +200,7 @@ export class MarketDigest {
     const digest = await MarketDigest.computeDigest(guildId, now, shared);
     if (digest === null) return { channels: 0, signals: 0 };
 
-    const avatarUrl = client.user?.displayAvatarURL({ size: 128 }) ?? null;
+    const avatarUrl = selfAvatar({ client });
 
     let channels = 0;
     for (const target of targets) {
@@ -222,20 +210,20 @@ export class MarketDigest {
       const embed = MarketDigest.buildEmbed(digest, since, now, snapshotAt, avatarUrl);
 
       try {
-        await target.channel.send({ embeds: [embed], flags: SUPPRESS_NOTIFICATIONS });
+        await target.channel.send({ embeds: [embed], flags: MessageFlags.SuppressNotifications });
         await DigestSettings.markSent(target.subscription.guildId, target.subscription.channelId);
         channels += 1;
       } catch (err) {
         logger.error('market digest failed for a channel', {
           guildId,
           channelId: target.subscription.channelId,
-          error: err instanceof Error ? err.message : String(err),
+          error: errorMessage(err),
         });
       }
     }
 
     if (channels > 0) {
-      await MarketDigest.writeCooldowns(guildId, digest.signals, now);
+      await rememberCooldown(guildId, digest.signals, now);
     }
 
     return { channels, signals: digest.signals.length };
@@ -270,44 +258,38 @@ export class MarketDigest {
 
   /** Run one tick, unless the previous one is still running. */
   private static async tick(client: Client): Promise<void> {
-    if (MarketDigest.ticking) {
-      logger.warn('market digest tick skipped, the previous tick is still running');
-      return;
-    }
+    await runJob('digest', async () => {
+      try {
+        const subscriptions = await DigestSettings.listSubscriptions();
+        const now = new Date();
 
-    MarketDigest.ticking = true;
-    try {
-      const subscriptions = await DigestSettings.listSubscriptions();
-      const now = new Date();
+        const byGuild = new Map<string, DigestSubscription[]>();
+        for (const subscription of subscriptions) {
+          if (!MarketDigest.isDue(subscription, now)) continue;
 
-      const byGuild = new Map<string, DigestSubscription[]>();
-      for (const subscription of subscriptions) {
-        if (!MarketDigest.isDue(subscription, now)) continue;
-
-        const guildSubscriptions = byGuild.get(subscription.guildId);
-        if (guildSubscriptions) guildSubscriptions.push(subscription);
-        else byGuild.set(subscription.guildId, [subscription]);
-      }
-
-      const market = byGuild.size > 0 ? await MarketDigest.readMarket(now) : null;
-
-      for (const [guildId, guildSubscriptions] of byGuild) {
-        try {
-          await MarketDigest.run(client, guildId, guildSubscriptions, market ?? undefined);
-        } catch (err) {
-          logger.error('market digest failed for a guild', {
-            guildId,
-            error: err instanceof Error ? err.message : String(err),
-          });
+          const guildSubscriptions = byGuild.get(subscription.guildId);
+          if (guildSubscriptions) guildSubscriptions.push(subscription);
+          else byGuild.set(subscription.guildId, [subscription]);
         }
+
+        const market = byGuild.size > 0 ? await MarketDigest.readMarket(now) : null;
+
+        for (const [guildId, guildSubscriptions] of byGuild) {
+          try {
+            await MarketDigest.run(client, guildId, guildSubscriptions, market ?? undefined);
+          } catch (err) {
+            logger.error('market digest failed for a guild', {
+              guildId,
+              error: errorMessage(err),
+            });
+          }
+        }
+      } catch (err) {
+        logger.error('market digest tick failed', {
+          error: errorMessage(err),
+        });
       }
-    } catch (err) {
-      logger.error('market digest tick failed', {
-        error: err instanceof Error ? err.message : String(err),
-      });
-    } finally {
-      MarketDigest.ticking = false;
-    }
+    });
   }
 
   /**
@@ -335,7 +317,7 @@ export class MarketDigest {
       }
     } catch (err) {
       logger.error('digest reconcile failed', {
-        error: err instanceof Error ? err.message : String(err),
+        error: errorMessage(err),
       });
     }
   }
@@ -393,7 +375,7 @@ export class MarketDigest {
    */
   private static async readMarket(now: Date): Promise<DigestMarket> {
     const snapshotAt = await SnapshotStore.latestSnapshotAt();
-    if (snapshotAt === null || now.getTime() - snapshotAt.getTime() > MAX_STALE_MS) {
+    if (isSnapshotStale(now, snapshotAt)) {
       return { snapshotAt, eligible: 0, signals: [] };
     }
 
@@ -439,8 +421,7 @@ export class MarketDigest {
     market: DigestMarket,
   ): Promise<GuildDigest | null> {
     const { signals, eligible } = market;
-    const fresh =
-      signals.length === 0 ? [] : await MarketDigest.withoutCooldown(guildId, signals, now);
+    const fresh = signals.length === 0 ? [] : await coolingSignals(guildId, signals, now);
     const shown = fresh.sort((a, b) => Math.abs(b.dev) - Math.abs(a.dev)).slice(0, MAX_ITEMS);
 
     if (shown.length === 0) return null;
@@ -455,52 +436,6 @@ export class MarketDigest {
     const averages = await Promise.all(shown.map((signal) => safeAverages(signal.itemId)));
 
     return { names, signals: shown, averages, eligible };
-  }
-
-  /**
-   * Drop the signals the guild has already been told about.
-   *
-   * The cooldown is keyed by guild, item and direction: an item that already
-   * moved the same way for this guild stays out of the digest for six hours,
-   * while another guild and the other direction are unaffected. Every channel
-   * of the guild carries the same items, so the cooldown is read before the
-   * sends and written after them.
-   */
-  private static async withoutCooldown(
-    guildId: string,
-    signals: PriceSignal[],
-    now: Date,
-  ): Promise<PriceSignal[]> {
-    const res = await query<{ item_id: number; direction: string }>(
-      `SELECT item_id, direction FROM alert_cooldowns
-       WHERE guild_id = $1 AND last_signal_at >= $2`,
-      [guildId, new Date(now.getTime() - COOLDOWN_MS)],
-    );
-
-    const cooling = new Set(res.rows.map((row) => `${row.item_id}:${row.direction}`));
-
-    return signals.filter((signal) => !cooling.has(`${signal.itemId}:${signal.direction}`));
-  }
-
-  /** Remember the cooldown of the items the digest posted. */
-  private static async writeCooldowns(
-    guildId: string,
-    signals: PriceSignal[],
-    at: Date,
-  ): Promise<void> {
-    await query(
-      `INSERT INTO alert_cooldowns (guild_id, item_id, direction, last_signal_at)
-       SELECT $1::bigint, t.item_id, t.direction, $4::timestamptz
-       FROM unnest($2::int[], $3::text[]) AS t(item_id, direction)
-       ON CONFLICT (guild_id, item_id, direction)
-       DO UPDATE SET last_signal_at = EXCLUDED.last_signal_at`,
-      [
-        guildId,
-        signals.map((signal) => signal.itemId),
-        signals.map((signal) => signal.direction),
-        at,
-      ],
-    );
   }
 
   /**

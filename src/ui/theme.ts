@@ -128,6 +128,13 @@ export function brandAuthor(avatarUrl: string | null | undefined): {
   return avatarUrl ? { name: BRAND_NAME, iconURL: avatarUrl } : { name: BRAND_NAME };
 }
 
+/** The bot's own avatar, which every card's author line carries. */
+export function selfAvatar(actor: {
+  client: { user: { displayAvatarURL(options?: { size?: number }): string } | null };
+}): string | null {
+  return actor.client.user?.displayAvatarURL({ size: 128 }) ?? null;
+}
+
 /**
  * A gold amount the way the game writes it: grouped thousands and a `g` suffix,
  * e.g. `1,000g`. Rounding is deliberate: a fractional figure is not a tradeable

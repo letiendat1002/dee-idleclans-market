@@ -2,16 +2,24 @@
  * The digest subscriptions of a guild.
  *
  * A row is one (guild, channel) pair that receives the market digest. The
- * service owns the table: it subscribes a channel, unsubscribes it, reads the
- * cadence of a guild and stamps the moment a digest was sent. The scheduler
+ * service owns the use case: it subscribes a channel, unsubscribes it, reads
+ * the cadence of a guild and stamps the moment a digest was sent. The scheduler
  * decides when to send, but the state it decides on lives here.
  *
  * The cadence lives in `guild_settings.digest_interval_min` — it is a property
  * of the guild, not of one channel — while the moment of the last send lives
  * on the row, because two channels of the same guild may be at different
  * points of their cycle.
+ *
+ * Every statement of the two tables lives in the digest settings repository;
+ * this service only shapes the rows.
  */
-import { query } from '../db/pool.js';
+import {
+  DigestSettingsRepository,
+  type DigestChannelDbRow,
+  type DigestSubscriptionDbRow,
+} from '../repositories/digestSettings.repository.js';
+import { toNullableDate } from '../domain/mappers.js';
 import { DeeError, ErrCodes } from '../utils/errors.js';
 
 /**
@@ -45,34 +53,14 @@ export interface DigestSubscription extends DigestChannel {
   intervalMin: number;
 }
 
-/** A row as Postgres returns it: the bigint columns come back as strings. */
-interface DigestChannelDbRow {
-  guild_id: string | number;
-  channel_id: string | number;
-  created_by: string | number;
-  created_at: Date | string | null;
-  last_sent_at: Date | string | null;
-}
-
-/** A subscription row as Postgres returns it, with the joined interval. */
-interface DigestSubscriptionDbRow extends DigestChannelDbRow {
-  interval_min: string | number | null;
-}
-
-/** Turn a stored timestamp into a date, keeping a missing value null. */
-function toDate(value: Date | string | null): Date | null {
-  if (value === null || value === undefined) return null;
-  return value instanceof Date ? value : new Date(value);
-}
-
 /** Turn a stored row into the row the callers use. */
 function toChannel(row: DigestChannelDbRow): DigestChannel {
   return {
     guildId: String(row.guild_id),
     channelId: String(row.channel_id),
     createdBy: String(row.created_by),
-    createdAt: toDate(row.created_at),
-    lastSentAt: toDate(row.last_sent_at),
+    createdAt: toNullableDate(row.created_at),
+    lastSentAt: toNullableDate(row.last_sent_at),
   };
 }
 
@@ -103,14 +91,9 @@ export class DigestSettings {
       );
     }
 
-    await query(
-      `INSERT INTO digest_channels (guild_id, channel_id, created_by)
-       VALUES ($1, $2, $3)
-       ON CONFLICT (guild_id, channel_id) DO NOTHING`,
-      [guildId, channelId, userId],
-    );
+    await DigestSettingsRepository.addChannel(guildId, channelId, userId);
 
-    const rows = await DigestSettings.readChannel(guildId, channelId);
+    const rows = (await DigestSettingsRepository.readChannel(guildId, channelId)).map(toChannel);
     return (
       rows[0] ?? {
         guildId,
@@ -129,21 +112,13 @@ export class DigestSettings {
    * of the caller's business.
    */
   static async removeChannel(guildId: string, channelId: string): Promise<number> {
-    const res = await query('DELETE FROM digest_channels WHERE guild_id = $1 AND channel_id = $2', [
-      guildId,
-      channelId,
-    ]);
-    const removed = res.rowCount ?? 0;
+    const removed = await DigestSettingsRepository.removeChannel(guildId, channelId);
     if (removed === 0) return 0;
 
     // The digest cadence and its per-item cooldown belong to the guild's digest:
     // once no channel receives it, both are state nothing can reach.
-    const left = await query('SELECT 1 FROM digest_channels WHERE guild_id = $1 LIMIT 1', [
-      guildId,
-    ]);
-    if ((left.rowCount ?? 0) === 0) {
-      await query('DELETE FROM alert_cooldowns WHERE guild_id = $1', [guildId]);
-      await query('DELETE FROM guild_settings WHERE guild_id = $1', [guildId]);
+    if (!(await DigestSettingsRepository.hasChannel(guildId))) {
+      await DigestSettingsRepository.removeGuildState(guildId);
     }
 
     return removed;
@@ -153,14 +128,9 @@ export class DigestSettings {
    * Return the subscribed channels of a guild.
    */
   static async listChannels(guildId: string): Promise<DigestChannel[]> {
-    const res = await query<DigestChannelDbRow>(
-      `SELECT guild_id, channel_id, created_by, created_at, last_sent_at
-       FROM digest_channels WHERE guild_id = $1
-       ORDER BY created_at, channel_id`,
-      [guildId],
-    );
+    const rows = await DigestSettingsRepository.listChannels(guildId);
 
-    return res.rows.map(toChannel);
+    return rows.map(toChannel);
   }
 
   /**
@@ -170,15 +140,9 @@ export class DigestSettings {
    * with the row instead of costing a second query per guild.
    */
   static async listSubscriptions(): Promise<DigestSubscription[]> {
-    const res = await query<DigestSubscriptionDbRow>(
-      `SELECT dc.guild_id, dc.channel_id, dc.created_by, dc.created_at, dc.last_sent_at,
-              COALESCE(gs.digest_interval_min, $1) AS interval_min
-       FROM digest_channels dc
-       LEFT JOIN guild_settings gs ON gs.guild_id = dc.guild_id`,
-      [DEFAULT_INTERVAL_MIN],
-    );
+    const rows = await DigestSettingsRepository.listSubscriptions(DEFAULT_INTERVAL_MIN);
 
-    return res.rows.map((row) => ({
+    return rows.map((row: DigestSubscriptionDbRow) => ({
       ...toChannel(row),
       intervalMin: Number(row.interval_min ?? DEFAULT_INTERVAL_MIN),
     }));
@@ -199,12 +163,7 @@ export class DigestSettings {
       );
     }
 
-    await query(
-      `INSERT INTO guild_settings (guild_id, digest_interval_min)
-       VALUES ($1, $2)
-       ON CONFLICT (guild_id) DO UPDATE SET digest_interval_min = EXCLUDED.digest_interval_min`,
-      [guildId, minutes],
-    );
+    await DigestSettingsRepository.setIntervalMinutes(guildId, minutes);
 
     return minutes;
   }
@@ -213,15 +172,9 @@ export class DigestSettings {
    * Return the cadence of a guild, or the default when it never chose one.
    */
   static async readIntervalMinutes(guildId: string): Promise<number> {
-    const res = await query<{ digest_interval_min: string | number | null }>(
-      'SELECT digest_interval_min FROM guild_settings WHERE guild_id = $1',
-      [guildId],
-    );
+    const stored = await DigestSettingsRepository.readIntervalMinutes(guildId);
 
-    const row = res.rows[0];
-    if (!row) return DEFAULT_INTERVAL_MIN;
-
-    return Number(row.digest_interval_min ?? DEFAULT_INTERVAL_MIN);
+    return stored ?? DEFAULT_INTERVAL_MIN;
   }
 
   /**
@@ -231,11 +184,7 @@ export class DigestSettings {
    * a bot that comes back does not post the same digest twice in a row.
    */
   static async markSent(guildId: string, channelId: string): Promise<void> {
-    await query(
-      `UPDATE digest_channels SET last_sent_at = NOW()
-       WHERE guild_id = $1 AND channel_id = $2`,
-      [guildId, channelId],
-    );
+    await DigestSettingsRepository.markSent(guildId, channelId);
   }
 
   /**
@@ -244,21 +193,6 @@ export class DigestSettings {
    * A channel id is unique on Discord, so one delete takes every row with it.
    */
   static async removeChannelById(channelId: string): Promise<number> {
-    const res = await query('DELETE FROM digest_channels WHERE channel_id = $1', [channelId]);
-
-    return res.rowCount ?? 0;
-  }
-
-  /**
-   * Read one row of the table, or an empty list when it is gone.
-   */
-  private static async readChannel(guildId: string, channelId: string): Promise<DigestChannel[]> {
-    const res = await query<DigestChannelDbRow>(
-      `SELECT guild_id, channel_id, created_by, created_at, last_sent_at
-       FROM digest_channels WHERE guild_id = $1 AND channel_id = $2`,
-      [guildId, channelId],
-    );
-
-    return res.rows.map(toChannel);
+    return DigestSettingsRepository.removeChannelById(channelId);
   }
 }

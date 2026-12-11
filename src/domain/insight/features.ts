@@ -10,8 +10,9 @@
  * The module is pure: it reads the buckets it is given, asks no clock and no
  * database, and returns the same row for the same buckets every time.
  */
-import type { Period, TradeBucket } from '../TradeBuckets.js';
-import { mad, median, percentileRank, rangePos, scaleOf, shrinkBeta, trust } from './stats.js';
+import type { Period, TradeBucket } from '../market.js';
+import { mad, median, percentileRank, rangePos, scaleOf, shrinkBeta } from './stats.js';
+import { trust } from '../marketStats.js';
 
 /** One hour in milliseconds -- the unit a volume rate is built on. */
 const HOUR_MS = 3_600_000;

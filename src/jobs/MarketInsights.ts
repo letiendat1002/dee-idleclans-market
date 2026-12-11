@@ -6,30 +6,29 @@
  * make, then post to the channels whose rate cap has elapsed. A day with no
  * claim posts nothing -- silence is a valid answer.
  */
-import type { Client, SendableChannels } from 'discord.js';
+import { MessageFlags, type Client, SendableChannels } from 'discord.js';
 import { createLogger } from '../utils/logger.js';
 import { canPost } from '../ui/channel.js';
 import { InsightSettings, type InsightChannel } from '../services/InsightSettings.js';
 import { InsightStore, type QueuedInsight } from '../services/InsightStore.js';
-import { choose, suppressEchoes } from '../services/insight/select.js';
-import { renderPublic } from '../services/insight/render.js';
-import { lastCompletedDay, utcDay } from '../services/insight/scan.js';
-import { buildAll } from './FeatureBuild.js';
+import { choose, suppressEchoes } from '../domain/insight/select.js';
+import { renderPublic } from '../ui/insightCard.js';
+import { lastCompletedDay } from '../domain/insight/scan.js';
+import { utcDay } from '../utils/dates.js';
+import { buildAll } from '../services/featureBuild.service.js';
+import { runJob } from './runner.js';
+import { errorMessage } from '../utils/errors.js';
 
 const logger = createLogger('INSIGHTS');
 
 /** How often the scheduler looks at the clock: a post is due within five minutes of its time. */
 const DEFAULT_INTERVAL_MS = 5 * 60_000;
 
-/** `MessageFlags.SuppressNotifications`: insights must never push a notification. */
-const SUPPRESS_NOTIFICATIONS = 4096;
-
 /** Minutes in an hour, the unit a rate cap is written in. */
 const MINUTE_MS = 60_000;
 
 export class MarketInsights {
   private static timer: NodeJS.Timeout | null = null;
-  private static ticking = false;
 
   /** Start the scheduler: one pass now, then one per interval. */
   static async start(client: Client, intervalMs = DEFAULT_INTERVAL_MS): Promise<void> {
@@ -55,17 +54,15 @@ export class MarketInsights {
 
   /** One pass: build, produce, expire, post. Never re-entered. */
   static async tick(client: Client, now = new Date()): Promise<void> {
-    if (MarketInsights.ticking) return;
-    MarketInsights.ticking = true;
-    try {
-      await MarketInsights.publish(client, now);
-    } catch (err) {
-      logger.error('market insights pass failed', {
-        error: err instanceof Error ? err.message : String(err),
-      });
-    } finally {
-      MarketInsights.ticking = false;
-    }
+    await runJob('insight', async () => {
+      try {
+        await MarketInsights.publish(client, now);
+      } catch (err) {
+        logger.error('market insights pass failed', {
+          error: errorMessage(err),
+        });
+      }
+    });
   }
 
   /** Post the day's claims to every channel that wants them. */
@@ -112,7 +109,7 @@ export class MarketInsights {
     } catch (err) {
       logger.error('insight features could not be built', {
         day: utcDay(asOf),
-        error: err instanceof Error ? err.message : String(err),
+        error: errorMessage(err),
       });
       return false;
     }
@@ -160,12 +157,12 @@ export class MarketInsights {
     for (const finding of picked) {
       const { embeds } = renderPublic(finding, finding.subject);
       try {
-        await channel.send({ embeds, flags: SUPPRESS_NOTIFICATIONS });
+        await channel.send({ embeds, flags: MessageFlags.SuppressNotifications });
       } catch (err) {
         logger.error('insight post failed for a channel', {
           channelId: subscription.channelId,
           itemId: finding.itemId,
-          error: err instanceof Error ? err.message : String(err),
+          error: errorMessage(err),
         });
         break;
       }

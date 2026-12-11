@@ -14,6 +14,15 @@ referenced here; it keeps its own history.
 
 ## [Unreleased]
 
+## [1.9.5] - 2026-12-11
+
+### Changed
+- Code layout only: every SQL statement now lives in `src/repositories/*.repository.ts`, the pure
+  logic in `src/domain/`, and all four scheduled jobs run through `src/jobs/runner.ts` behind a
+  Postgres advisory lock. Same statements, same numbers, same copy.
+- The compose file states that the bot service runs one replica: the job lock is held per run, so
+  a second replica would keep a second cadence of every job.
+
 ## [1.9.4] - 2026-12-06
 
 ### Fixed

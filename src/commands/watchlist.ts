@@ -18,10 +18,11 @@ import { ItemCatalogue } from '../services/ItemCatalogue.js';
 import { SnapshotStore } from '../services/SnapshotStore.js';
 import { WatchlistService } from '../services/WatchlistService.js';
 import { rateLimiter } from '../utils/RateLimiter.js';
-import { DeeError, formatUnexpectedError } from '../utils/errors.js';
 import { createLogger } from '../utils/logger.js';
+import { formatUnexpectedError } from '../utils/errors.js';
 import { safeReply } from '../ui/reply.js';
-import { COLORS, ICONS, brandAuthor, formatMoney, priceFooter } from '../ui/theme.js';
+import { answerRefusal } from '../ui/guard.js';
+import { selfAvatar, COLORS, ICONS, brandAuthor, formatMoney, priceFooter } from '../ui/theme.js';
 
 const logger = createLogger('WATCHLIST');
 
@@ -64,15 +65,12 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
 
     await rateLimiter.check(userId, 'watchlist');
   } catch (err) {
-    if (err instanceof DeeError) {
-      await safeReply(interaction, { content: err.message, flags: 64 });
-      return;
-    }
+    if (await answerRefusal(interaction, err)) return;
     throw err;
   }
 
   try {
-    const avatarUrl = interaction.client.user?.displayAvatarURL({ size: 128 }) ?? null;
+    const avatarUrl = selfAvatar(interaction);
     await interaction.editReply(await listPayload(userId, avatarUrl));
   } catch (err) {
     logger.error('/watchlist failed', { userId, error: err });
@@ -183,7 +181,7 @@ export async function handleWatchlistMenu(interaction: StringSelectMenuInteracti
       return;
     }
 
-    const avatarUrl = interaction.client.user?.displayAvatarURL({ size: 128 }) ?? null;
+    const avatarUrl = selfAvatar(interaction);
     await interaction.update(await listPayload(userId, avatarUrl));
   } catch (err) {
     logger.error('/watchlist menu failed', { userId, error: err });

@@ -543,3 +543,88 @@ alone, and `/insight` has its own vocabulary.
 Two driver notes. A command with no options needs **two** Enters: the first completes the name into
 the composer, the second sends it. And an inline ephemeral reply stays in the transcript, so read
 the newest article rather than the first match.
+
+## 8. Smoke pass after the repository/runner refactor (2026-12-10)
+
+The refactor (`9995ead`) moved every statement into `src/repositories/*.repository.ts`, moved the
+pure logic into `src/domain/`, and put all four jobs behind `src/jobs/runner.ts`. No statement,
+parameter order or row shape changed, so this pass proves the wiring survived; it adds no new copy.
+It ran on the dev stack (`npm run dev:stack -- --build`, bot **DIH Dev**) against the 13:27 UTC
+snapshot, and every row below was observed live. No source file was changed during the pass.
+
+| # | Surface | How | Observed | Verdict |
+|---|---|---|---|---|
+| 1 | `/price` | `/price item:Teak log` | `Sell price 53g · 152,619 units`, `Buy order 50g · 571,286 units`, `trade avg 1d 51g · 7d 56g · 30d 62g · 232,153 traded (1d)`, `Sell prices · snapshot 13:27 UTC`, buttons `Watch below` / `Watch above` / `Post to channel` | pass |
+| 2 | `/price` off-market | `Elite Brush` (`ask=0`) | `No sell order right now.`, `Buy order 2,000,000g · 1 unit`, and the same three buttons | pass, see note 1 |
+| 3 | `/graph item` | `Teak log` at 24h, then the range select through 7d / 30d / 1y | one message (`1580579926224937132`) re-rendered in place, `(edited)`, one attachment per window: 24h `-1.9%`, 33 windows, 30 minutes; 7d `-13.6%`, 29 windows, 6 hours; 30d `-36.3%`, 31 windows, 1 day; 1y `+142.9%`, 54 windows, 1 week | pass, see note 2 |
+| 4 | `/watch` → `/watchlist` → `/unwatch` | `Pine log below 1g` | the row appears in `/watchlist`; `/unwatch` answers `Alert removed — Pine log` and `No DM will fire for this item.`; the list is empty again | pass |
+| 5 | `/digest list`, `/digest interval` | `#digest` subscribed | `1h` → `2h` (`guild_settings.digest_interval_min` 120) → `15m` → back to `1h`; the `digest_channels` row came through every change | pass |
+| 6 | `/insight list`, `/insight interval`, `/insight preview` | `#todo` subscribed | `1 channel subscribed.` and `#todo — every 4 hours · last post 10 Dec, 04:05 UTC · 148 findings waiting`; `6h` then `4h` written to `interval_min` 240; preview answers `No card today: no claim was strong enough, or the cap or cooldown held it.` | pass, see note 3 |
+| 7 | `/vault add`, `/vault list` | `DeeCorp`, then `GodsArmy` and `KwahrisDynasty`, all on `#todo` | stored and listed (`2 of 5 channels subscribed · 1 clan.`); one post after the poll: `Clan vault — GodsArmy`, `1 new entry`, `Vault 1 · +1 Wand of lifesteal`, `12-10 12:53 Cyeress added 1x Wand of lifesteal to vault 1`; the `vault_deliveries` row and `vault_channels.last_post_at` 12:59:39Z match | pass, see note 4 |
+| 8 | `@mention` | `@DIH Dev pine log` | showcase embed `Idle Clans market intel` with `Add to server` / `Community server` / `Source on GitHub`, no ping | pass |
+| 9 | digest job | one cadence | posted in `#digest`: `Market Watch — 05:54 UTC · 121 liquid items tracked · 5 notable moves since 05:01 UTC`; `digest_channels.last_sent_at` moved 05:01:16 → 05:54:16 (11:59:35Z later); no `job skipped` line | pass, see note 5 |
+| 10 | alert job | `Teak log` `below` alert with the threshold at `54`, against an ask of `53` | DM `Price Alert — Teak log · 53g … Fired once`; `[ALERT] alert dispatch run {"evaluated":1,"fired":1,"dmBlocked":0}`; `/watchlist` shows `Fired — re-arms when the price comes back` and `watchlists` row 3752 sits at `armed=f`; no `job skipped` line | pass, see note 6 |
+| 11 | catalogue sync | forced `ItemCatalogue.sync(true)` on the dev stack | `[CATALOGUE] catalogue sync started, interval 1800s` once; the sync answered `{"changed":true,"version":"1.6900","items":1059}`; `catalogue_meta.build_version` rewritten inside `BEGIN…COMMIT` (`xmin` 9411 → 12323); `items` stayed 1059 | pass, see note 7 |
+| 12 | lock contention | a second `node dist/index.js --lock-replica` against the same database, then a natural race | the second process logged `job skipped, another process holds the lock` for digest, alert, vault and insight at 10:04:04, the primary logged the same for digest at 10:04:49; the natural race added skips at 10:49:49, 10:50:49 and 10:51:49; no job ran twice | pass |
+
+Notes.
+
+1. Row 2: the checklist expected "no buttons" on an off-market item. That is wrong. `onMarket` is
+   true whenever either side is quoted, so a `ask=0` item that still has a bid renders all three
+   buttons. Only an item with **both** sides null gets the muted card `No sell order and no buy
+   order right now.` and an empty component row (`src/commands/price.ts`).
+2. Row 3: the checklist said "numbers match §7.8 for the same window". They cannot — §7.8 charted
+   Coal ore on 2026-11-23, a different item on a different day, and the series is the upstream
+   average traded price per bucket. What holds, and was checked, is the card shape (title, fence
+   line, `last` / `low` / `high` / `volume`, the window count and the pacing footer) and the
+   in-place re-render. The first 7d attempt answered `The game did not answer the history request.
+   Try again in a minute.` (`WARN [API] trade history unavailable {"itemId":8,"period":"7d",
+   "error":"fetch failed"}`) and a retry on the same card carried the numbers, so it was a
+   transient upstream failure, not the minute budget (that one logs `trade history skipped: the
+   minute budget is spent`).
+3. Row 6: the checklist allowed the `not built yet` line "when `item_features` is empty". On this
+   stack the tables are populated, so the preview answered with the cop-out line
+   (`No card today: …`, `src/commands/insight.ts:334`). The `Not built yet` branch (`:287`) was not
+   reachable here; that is data, not wiring.
+4. Row 7: a new subscription receives only tier events newer than its own `created_at`. `runClan`
+   takes `since` from the oldest target, and each target reads `undeliveredFor(clan, channelId,
+   target.createdAt)`, so there is no backfill and a fresh add waits for the next real vault move.
+   The GodsArmy event at 12:53:12Z landed because it came after that subscription's 12:02:57Z
+   `created_at`. `#todo` followed three clans during the pass (three extra upstream clan-log
+   requests per 300 s tick); those subscriptions were removed after it.
+5. Row 9: the checklist named a `[DIGEST] market digest posted …` line. No such line exists;
+   `src/jobs/MarketDigest.ts` logs only `market digest skipped: the snapshot is stale` (`:193`),
+   `market digest failed for a channel` (`:217`), `market digest scheduler started, interval …s`
+   (`:251`) and `digest subscription dropped, the channel is gone`. Proof of a post is the Discord
+   message plus a moved `digest_channels.last_sent_at`.
+6. Row 10: the crossing rule is `ask < threshold` for `below` (`src/jobs/AlertDispatcher.ts:240`),
+   so the threshold has to sit **above** the current ask for the next tick to fire; "just under the
+   current ask" never fires. `54` against an ask of `53` fired on the 08:09:50Z tick.
+7. Row 11: the write path is proven by the transaction and the `xmin` rewrite, but the stored value
+   cannot change while the game still reports `1.6900`; only a build bump exercises a real value
+   change.
+
+Two environment notes. Upstream failed transiently at 11:39:34Z and 11:41:34Z (`alert dispatch
+skipped: the market snapshot is stale {"capturedAt":"2026-12-10T11:14:11.075Z"}`), at 11:39:39Z
+(`[VAULT] clan vault poll failed for a clan {"clanName":"DeeCorp","error":"fetch failed"}`) and once
+for the `/graph` 7d window at 13:44:49Z; each recovered on the next tick without intervention, so
+they are upstream noise, not wiring. The `clan vault line not understood` warnings for `Arcane
+Tower: clearing floor …` recur every ~5 minutes and predate this pass; the parser skips those lines
+by design.
+
+Separately, the bot stopped answering at 06:32Z and answered again only after a restart at
+07:33:49Z. The 15 s PERF reporter ran without one gap across the window and the jobs kept firing
+(`job.alert.ok`, `job.digest.ok`, the `[VAULT]` poll every 300 s), with no `fetch failed` anywhere,
+so the process, the database and REST egress were healthy. No interaction reached the client: the
+`ack.`/`final.`/`cmd.` labels that `instrumentInteraction` records on the first line of
+`interactionCreate` stop at 06:2x and resume after the 07:33:47Z login, and no `Unknown interaction`
+was logged. `@discordjs/ws` only destroys a shard whose heartbeat went unacknowledged
+(`Zombie connection`), and that never happened, so the socket was up while inbound dispatch stopped.
+That rules out the silent drop at `src/index.ts:328` (it needs an interaction to arrive) and a
+refactor regression. The host's route table changed at 06:28:09Z (three changes in 30 s; tailscaled
+re-checked at 06:30:42Z) — a correlate, not a proven cause. Still missing is the close code: the
+shard never closed. `src/index.ts` now logs `gateway closed`/`reconnecting`/`resumed`/`error` and a
+per-minute `gateway {status,ping,ready,uptimeSec}` line so the next occurrence names it.
+
+A failure in 1–8 is a wiring bug in this refactor; a failure in 9–12 is a runner/lock bug. Both are
+release-blocking, unlike the driver artefacts noted in §7.

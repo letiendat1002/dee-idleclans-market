@@ -1,0 +1,52 @@
+name: harness static (advisory)
+
+# Says which type or lint findings a pull request introduces, relative to its
+# base branch: the worktree and the base tree are both checked and only the new
+# keys are printed. It never blocks: the pass/fail gate is tests.yml.
+#
+# The full test suite is not run here — it needs Postgres and Redis, which
+# tests.yml already provides on every pull request. This job runs `tsc lint`.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Advisory until the review date in the harness rollout: a red run is a
+    # prompt for a human, not a merge button.
+    continue-on-error: true
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: npm
+
+      - run: npm ci
+
+      - name: New type and lint findings against the base branch
+        env:
+          HARNESS_TOOLS: tsc lint
+        run: |
+          bash .harness/check/static_new_errors.sh . "origin/${{ github.base_ref }}" \
+            | tee gl-static-new-errors.txt
+
+      - name: Keep the finding list
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: harness-static-new-errors
+          path: gl-static-new-errors.txt
+          if-no-files-found: ignore

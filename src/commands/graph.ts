@@ -30,14 +30,15 @@ import {
   type StringSelectMenuInteraction,
 } from 'discord.js';
 import { ItemCatalogue, type ItemRow } from '../services/ItemCatalogue.js';
+import { respondWithItemChoices } from './itemChoices.js';
 import { getTradeHistoryCached, type HistoryPeriod } from '../services/IdleClansApi.js';
 import { rateLimiter } from '../utils/RateLimiter.js';
 import { ErrCodes, DeeError, formatUnexpectedError, userError } from '../utils/errors.js';
 import { createLogger } from '../utils/logger.js';
-import { safeReply } from '../ui/reply.js';
-import { COLORS, brandAuthor, formatMoney } from '../ui/theme.js';
+import { answerRefusal } from '../ui/guard.js';
+import { COLORS, brandAuthor, formatMoney, selfAvatar } from '../ui/theme.js';
 import { renderHistoryPng, tradedRange, type HistoryPoint } from '../ui/chartHistory.js';
-import { postToChannel, selfAvatar, shareButton, type ChannelCard } from '../ui/share.js';
+import { postToChannel, shareButton, type ChannelCard } from '../ui/share.js';
 
 const logger = createLogger('GRAPH');
 
@@ -256,14 +257,13 @@ export function rangeControls(
 /** The range menu: re-render the same item at the chosen range, in place. */
 export async function handleRangeMenu(interaction: StringSelectMenuInteraction): Promise<void> {
   const userId = interaction.user.id;
-  const itemId = Number(interaction.customId.slice('graph:range:'.length));
   const range = parseRange(interaction.values[0]);
 
   try {
     await interaction.deferUpdate();
     await rateLimiter.check(userId, 'graph');
 
-    const item = Number.isInteger(itemId) ? await ItemCatalogue.getById(itemId) : null;
+    const item = await ItemCatalogue.resolve(interaction.customId.slice('graph:range:'.length));
     if (!item) {
       await interaction.editReply({
         content: 'Pick an item from the list.',
@@ -302,7 +302,7 @@ export async function handleShareButton(interaction: ButtonInteraction): Promise
     { command: '/graph', bucket: 'graph' },
     `graph:${itemId}:${range}`,
     async () => {
-      const item = Number.isInteger(itemId) ? await ItemCatalogue.getById(itemId) : null;
+      const item = await ItemCatalogue.resolve(itemId);
       if (!item) throw userError('That item is gone from the catalogue.', ErrCodes.INVALID_INPUT);
 
       return renderCard(item, range, selfAvatar(interaction));
@@ -318,16 +318,12 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
   try {
     await rateLimiter.check(userId, 'graph');
   } catch (err) {
-    if (err instanceof DeeError) {
-      await safeReply(interaction, { content: err.message, flags: 64 });
-      return;
-    }
+    if (await answerRefusal(interaction, err)) return;
     throw err;
   }
 
   try {
-    const itemId = Number(interaction.options.getString('item', true));
-    const item = Number.isInteger(itemId) ? await ItemCatalogue.getById(itemId) : null;
+    const item = await ItemCatalogue.resolve(interaction.options.getString('item', true));
 
     if (!item) {
       await interaction.editReply({ content: 'Pick an item from the list.' });
@@ -344,8 +340,5 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
 }
 
 export async function autocomplete(interaction: AutocompleteInteraction): Promise<void> {
-  const focused = interaction.options.getFocused();
-  const rows = await ItemCatalogue.search(focused, { tradeableOnly: true, limit: 25 });
-
-  await interaction.respond(rows.map((row) => ({ name: row.name, value: String(row.itemId) })));
+  await respondWithItemChoices(interaction);
 }

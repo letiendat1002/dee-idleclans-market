@@ -8,26 +8,26 @@ const { queryMock, readBucketsMock, readIndexMock, logger } = vi.hoisted(() => (
 }));
 
 vi.mock('../db/pool.js', () => ({ query: queryMock }));
-vi.mock('../services/TradeBuckets.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../services/TradeBuckets.js')>()),
+vi.mock('./TradeBuckets.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./TradeBuckets.js')>()),
   readBuckets: readBucketsMock,
 }));
-vi.mock('../services/MarketIndex.js', () => ({ readIndex: readIndexMock }));
+vi.mock('./MarketIndex.js', () => ({ readIndex: readIndexMock }));
 vi.mock('../utils/logger.js', () => ({ createLogger: () => logger }));
 
-import type { Period, TradeBucket } from '../services/TradeBuckets.js';
-import { buildAll } from './FeatureBuild.js';
+import type { Period, TradeBucket } from './TradeBuckets.js';
+import { buildAll } from './featureBuild.service.js';
 
 /** The moment the tests run at. */
 const NOW = new Date('2026-11-30T09:00:00Z');
 
-/** The item ids the catalogue holds, in the order the job reads them. */
+/** The item ids the catalogue holds, in the order the build reads them. */
 let catalogue: number[] = [];
 
 /** The buckets the fake store holds, keyed by item and period. */
 let store = new Map<string, TradeBucket[]>();
 
-/** The INSERT statements the job sent. */
+/** The INSERT statements the build sent. */
 let inserts: Array<{ sql: string; params: unknown[] }> = [];
 
 /**
@@ -81,7 +81,7 @@ function insertedRows(insert: { sql: string; params: unknown[] }): Record<string
   return rows;
 }
 
-/** The rows of every INSERT the job sent, in the order it sent them. */
+/** The rows of every INSERT the build sent, in the order it sent them. */
 function allRows(): Record<string, unknown>[] {
   return inserts.flatMap(insertedRows);
 }

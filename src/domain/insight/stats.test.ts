@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 
-import { mad, median, percentileRank, rangePos, scaleOf, shrinkBeta, trust } from './stats.js';
+import { mad, median, percentileRank, rangePos, scaleOf, shrinkBeta } from './stats.js';
+import { trust } from '../marketStats.js';
 
 describe('median', () => {
   it('takes the middle value of an odd count', () => {

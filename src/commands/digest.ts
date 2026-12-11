@@ -28,9 +28,10 @@ import {
 import { rateLimiter } from '../utils/RateLimiter.js';
 import { DeeError, formatUnexpectedError } from '../utils/errors.js';
 import { createLogger } from '../utils/logger.js';
-import { safeReply } from '../ui/reply.js';
+import { answerRefusal } from '../ui/guard.js';
 import { canPost } from '../ui/channel.js';
 import {
+  selfAvatar,
   COLORS,
   ICONS,
   brandAuthor,
@@ -135,7 +136,7 @@ async function handleAdd(interaction: ChatInputCommandInteraction, guild: Guild)
   await DigestSettings.addChannel(guild.id, option.id, interaction.user.id);
   const interval = await DigestSettings.readIntervalMinutes(guild.id);
 
-  const avatarUrl = interaction.client.user?.displayAvatarURL({ size: 128 }) ?? null;
+  const avatarUrl = selfAvatar(interaction);
   const embed = new EmbedBuilder()
     .setColor(COLORS.success)
     .setAuthor(brandAuthor(avatarUrl))
@@ -168,7 +169,7 @@ async function handleRemove(interaction: ChatInputCommandInteraction, guild: Gui
   }
 
   const name = guild.channels.cache.get(channelId)?.name ?? channelId;
-  const avatarUrl = interaction.client.user?.displayAvatarURL({ size: 128 }) ?? null;
+  const avatarUrl = selfAvatar(interaction);
   const embed = new EmbedBuilder()
     .setColor(COLORS.brand)
     .setAuthor(brandAuthor(avatarUrl))
@@ -194,7 +195,7 @@ async function handleList(interaction: ChatInputCommandInteraction, guild: Guild
     return `#${name} — ${last}`;
   });
 
-  const avatarUrl = interaction.client.user?.displayAvatarURL({ size: 128 }) ?? null;
+  const avatarUrl = selfAvatar(interaction);
   const embed = new EmbedBuilder()
     .setColor(channels.length === 0 ? COLORS.muted : COLORS.brand)
     .setAuthor(brandAuthor(avatarUrl))
@@ -223,7 +224,7 @@ async function handleInterval(
   const minutes = interaction.options.getInteger('minutes') ?? 0;
   const stored = await DigestSettings.setIntervalMinutes(guild.id, hours * 60 + minutes);
 
-  const avatarUrl = interaction.client.user?.displayAvatarURL({ size: 128 }) ?? null;
+  const avatarUrl = selfAvatar(interaction);
   const embed = new EmbedBuilder()
     .setColor(COLORS.brand)
     .setAuthor(brandAuthor(avatarUrl))
@@ -247,10 +248,7 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
   try {
     await rateLimiter.check(userId, 'digest');
   } catch (err) {
-    if (err instanceof DeeError) {
-      await safeReply(interaction, { content: err.message, flags: 64 });
-      return;
-    }
+    if (await answerRefusal(interaction, err)) return;
     throw err;
   }
 

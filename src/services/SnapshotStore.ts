@@ -1,13 +1,12 @@
-import { query } from '../db/pool.js';
 import { createLogger } from '../utils/logger.js';
-import type { AskAggregate } from './AlertEngine.js';
+import { SnapshotRepository, type SnapshotRow } from '../repositories/snapshot.repository.js';
+import type { AskAggregate } from '../domain/AlertEngine.js';
 import type { MarketQuote } from './MarketService.js';
 
 const logger = createLogger('SNAPSHOT');
 
 const DAY_MS = 86_400_000;
 
-/** A stored snapshot row; the bigint columns come back from Postgres as strings. */
 /** The quote a snapshot row carries, with the bigints read as numbers. */
 function toQuote(row: SnapshotRow): MarketQuote {
   return {
@@ -17,23 +16,6 @@ function toQuote(row: SnapshotRow): MarketQuote {
     askVolume: toNumber(row.ask_volume),
     bidVolume: toNumber(row.bid_volume),
   };
-}
-
-interface SnapshotRow {
-  item_id: number;
-  ask: string | number | null;
-  bid: string | number | null;
-  ask_volume: string | number | null;
-  bid_volume: string | number | null;
-}
-
-/** A grouped row of the ask aggregate query; the bigint columns come back as strings. */
-interface AskAggregateRow {
-  item_id: number;
-  count: number;
-  sum: string | number;
-  lo: string | number;
-  hi: string | number;
 }
 
 /** Convert a stored bigint to a number, keeping a missing value null. */
@@ -47,7 +29,7 @@ function toNumber(value: string | number | null): number | null {
  *
  * A snapshot batch is one row per item, all captured at the same instant, so
  * the rows of a batch are comparable with each other and never mix prices of
- * two different polls.
+ * two different polls. The SQL of the tables lives in the repository.
  */
 export class SnapshotStore {
   /**
@@ -56,20 +38,7 @@ export class SnapshotStore {
   static async append(quotes: MarketQuote[], capturedAt: Date): Promise<void> {
     if (quotes.length === 0) return;
 
-    await query(
-      `INSERT INTO price_snapshots (item_id, captured_at, ask, bid, ask_volume, bid_volume)
-       SELECT item_id, $2::timestamptz, ask, bid, ask_volume, bid_volume
-       FROM unnest($1::int[], $3::bigint[], $4::bigint[], $5::bigint[], $6::bigint[])
-         AS t(item_id, ask, bid, ask_volume, bid_volume)`,
-      [
-        quotes.map((q) => q.itemId),
-        capturedAt,
-        quotes.map((q) => q.ask),
-        quotes.map((q) => q.bid),
-        quotes.map((q) => q.askVolume),
-        quotes.map((q) => q.bidVolume),
-      ],
-    );
+    await SnapshotRepository.append(quotes, capturedAt);
   }
 
   /**
@@ -85,19 +54,9 @@ export class SnapshotStore {
     itemId: number,
     since: Date,
   ): Promise<Array<{ at: number; price: number; bid?: number; volume?: number }>> {
-    const res = await query<{
-      ask: string | number;
-      bid: string | number | null;
-      ask_volume: string | number | null;
-      captured_at: Date;
-    }>(
-      `SELECT ask, bid, ask_volume, captured_at FROM price_snapshots
-       WHERE item_id = $1 AND captured_at >= $2 AND ask IS NOT NULL
-       ORDER BY captured_at ASC`,
-      [itemId, since],
-    );
+    const rows = await SnapshotRepository.askHistory(itemId, since);
 
-    return (res.rows ?? []).map((row) => ({
+    return rows.map((row) => ({
       at: new Date(row.captured_at).getTime(),
       price: Number(row.ask),
       bid: row.bid === null || row.bid === undefined ? undefined : Number(row.bid),
@@ -120,14 +79,9 @@ export class SnapshotStore {
     const histories = new Map<number, number[]>();
     if (itemIds.length === 0) return histories;
 
-    const res = await query<{ item_id: number; ask: string | number }>(
-      `SELECT item_id, ask FROM price_snapshots
-       WHERE item_id = ANY($1) AND captured_at >= $2 AND ask IS NOT NULL
-       ORDER BY item_id, captured_at ASC`,
-      [itemIds, since],
-    );
+    const rows = await SnapshotRepository.askHistories(itemIds, since);
 
-    for (const row of res.rows) {
+    for (const row of rows) {
       const prices = histories.get(row.item_id);
       if (prices) prices.push(Number(row.ask));
       else histories.set(row.item_id, [Number(row.ask)]);
@@ -155,19 +109,9 @@ export class SnapshotStore {
     const aggregates = new Map<number, AskAggregate>();
     if (itemIds.length === 0) return aggregates;
 
-    const res = await query<AskAggregateRow>(
-      `SELECT item_id,
-              COUNT(*)::int AS count,
-              SUM(ask) AS sum,
-              MIN(ask) AS lo,
-              MAX(ask) AS hi
-       FROM price_snapshots
-       WHERE item_id = ANY($1) AND captured_at >= $2 AND ask IS NOT NULL AND ask > 0
-       GROUP BY item_id`,
-      [itemIds, since],
-    );
+    const rows = await SnapshotRepository.askAggregates(itemIds, since);
 
-    for (const row of res.rows) {
+    for (const row of rows) {
       aggregates.set(row.item_id, {
         count: row.count,
         sum: Number(row.sum),
@@ -188,15 +132,9 @@ export class SnapshotStore {
    * being reported with a stale price.
    */
   static async recentlySeenItemIds(): Promise<Set<number>> {
-    const res = await query<{ item_id: number }>(
-      `WITH recent_polls AS (
-         SELECT DISTINCT captured_at FROM price_snapshots ORDER BY captured_at DESC LIMIT 2
-       )
-       SELECT DISTINCT item_id FROM price_snapshots
-       WHERE captured_at >= (SELECT MIN(captured_at) FROM recent_polls)`,
-    );
+    const itemIds = await SnapshotRepository.recentlySeenItemIds();
 
-    return new Set(res.rows.map((row) => row.item_id));
+    return new Set(itemIds);
   }
 
   /**
@@ -213,14 +151,10 @@ export class SnapshotStore {
    * fallback returns what the last successful append stored.
    */
   static async latestQuotes(): Promise<Map<number, MarketQuote>> {
-    const res = await query<SnapshotRow>(
-      `SELECT item_id, ask, bid, ask_volume, bid_volume
-       FROM price_snapshots
-       WHERE captured_at = (SELECT MAX(captured_at) FROM price_snapshots)`,
-    );
+    const rows = await SnapshotRepository.latestQuotes();
 
     const quotes = new Map<number, MarketQuote>();
-    for (const row of res.rows) {
+    for (const row of rows) {
       quotes.set(row.item_id, toQuote(row));
     }
     return quotes;
@@ -239,20 +173,9 @@ export class SnapshotStore {
     const quotes = new Map<number, MarketQuote>();
     if (itemIds.length === 0) return quotes;
 
-    const res = await query<SnapshotRow>(
-      `SELECT quote.item_id, quote.ask, quote.bid, quote.ask_volume, quote.bid_volume
-       FROM unnest($1::int[]) AS wanted(item_id)
-       CROSS JOIN LATERAL (
-         SELECT item_id, ask, bid, ask_volume, bid_volume
-         FROM price_snapshots
-         WHERE item_id = wanted.item_id
-         ORDER BY captured_at DESC
-         LIMIT 1
-       ) AS quote`,
-      [itemIds],
-    );
+    const rows = await SnapshotRepository.latestQuotesFor(itemIds);
 
-    for (const row of res.rows) {
+    for (const row of rows) {
       quotes.set(row.item_id, toQuote(row));
     }
     return quotes;
@@ -266,16 +189,7 @@ export class SnapshotStore {
    * which is the whole cost a command that names one item should pay.
    */
   static async latestQuote(itemId: number): Promise<MarketQuote | null> {
-    const res = await query<SnapshotRow>(
-      `SELECT item_id, ask, bid, ask_volume, bid_volume
-       FROM price_snapshots
-       WHERE item_id = $1
-       ORDER BY captured_at DESC
-       LIMIT 1`,
-      [itemId],
-    );
-
-    const row = res.rows[0];
+    const row = await SnapshotRepository.latestQuote(itemId);
     if (!row) return null;
 
     return toQuote(row);
@@ -289,12 +203,7 @@ export class SnapshotStore {
    * otherwise claim a capture time up to two polls fresher than its price.
    */
   static async latestQuoteAt(itemId: number): Promise<Date | null> {
-    const res = await query<{ captured_at: Date | null }>(
-      `SELECT MAX(captured_at) AS captured_at FROM price_snapshots WHERE item_id = $1`,
-      [itemId],
-    );
-
-    const at = res.rows[0]?.captured_at ?? null;
+    const at = await SnapshotRepository.latestQuoteAt(itemId);
     return at === null ? null : new Date(at);
   }
 
@@ -305,31 +214,7 @@ export class SnapshotStore {
    * answer cannot replace a full snapshot with a partial one.
    */
   static async latestPollSize(): Promise<number> {
-    const res = await query<{ size: number }>(
-      `SELECT count(*)::int AS size FROM price_snapshots
-       WHERE captured_at = (SELECT MAX(captured_at) FROM price_snapshots)`,
-    );
-
-    return res.rows[0]?.size ?? 0;
-  }
-
-  /**
-   * Return when the newest snapshot carrying a usable ask was captured.
-   *
-   * A chart footer must stamp the series it drew, not the newest poll in the
-   * table: an item whose sell order vanished three hours ago would otherwise
-   * present an old price as the current one.
-   */
-  static async latestAskAt(itemId: number): Promise<Date | null> {
-    const res = await query<{ captured_at: Date | null }>(
-      `SELECT MAX(captured_at) AS captured_at
-       FROM price_snapshots
-       WHERE item_id = $1 AND ask IS NOT NULL AND ask > 0`,
-      [itemId],
-    );
-
-    const at = res.rows[0]?.captured_at ?? null;
-    return at === null ? null : new Date(at);
+    return SnapshotRepository.latestPollSize();
   }
 
   /**
@@ -339,11 +224,7 @@ export class SnapshotStore {
    * feed that stopped hours ago.
    */
   static async latestSnapshotAt(): Promise<Date | null> {
-    const res = await query<{ captured_at: Date | null }>(
-      'SELECT MAX(captured_at) AS captured_at FROM price_snapshots',
-    );
-
-    const at = res.rows[0]?.captured_at ?? null;
+    const at = await SnapshotRepository.latestSnapshotAt();
     return at === null ? null : new Date(at);
   }
 
@@ -378,44 +259,10 @@ export class SnapshotStore {
 
       // Day 1 is always re-read: only a poll that raced midnight can add to it.
       if (offset >= 2) {
-        const done = await query(
-          `SELECT 1 FROM price_daily
-           WHERE day = ($1::timestamptz AT TIME ZONE 'UTC')::date
-           LIMIT 1`,
-          [from],
-        );
-        if ((done.rowCount ?? 0) > 0) continue;
+        if (await SnapshotRepository.dayRolledUp(from)) continue;
       }
 
-      const res = await query(
-        `INSERT INTO price_daily (item_id, day, open, close, low, high, samples,
-                                 bid_open, bid_close, bid_low, bid_high, bid_samples)
-         SELECT s.item_id,
-                (s.captured_at AT TIME ZONE 'UTC')::date,
-                (array_agg(s.ask ORDER BY s.captured_at ASC) FILTER (WHERE s.ask > 0))[1],
-                (array_agg(s.ask ORDER BY s.captured_at DESC) FILTER (WHERE s.ask > 0))[1],
-                MIN(s.ask) FILTER (WHERE s.ask > 0),
-                MAX(s.ask) FILTER (WHERE s.ask > 0),
-                COUNT(*) FILTER (WHERE s.ask > 0),
-                (array_agg(s.bid ORDER BY s.captured_at ASC) FILTER (WHERE s.bid > 0))[1],
-                (array_agg(s.bid ORDER BY s.captured_at DESC) FILTER (WHERE s.bid > 0))[1],
-                MIN(s.bid) FILTER (WHERE s.bid > 0),
-                MAX(s.bid) FILTER (WHERE s.bid > 0),
-                COUNT(*) FILTER (WHERE s.bid > 0)
-         FROM price_snapshots s
-         WHERE s.captured_at >= $1
-           AND s.captured_at < $2
-           AND (s.ask > 0 OR s.bid > 0)
-           AND NOT EXISTS (
-                 SELECT 1 FROM price_daily d
-                 WHERE d.item_id = s.item_id
-                   AND d.day = (s.captured_at AT TIME ZONE 'UTC')::date
-               )
-         GROUP BY 1, 2
-         ON CONFLICT (item_id, day) DO NOTHING`,
-        [from, to],
-      );
-      rolled += res.rowCount ?? 0;
+      rolled += await SnapshotRepository.rollupDay(from, to);
     }
 
     if (rolled > 0) logger.info('price days rolled up', { rows: rolled, windowDays: days });
@@ -437,21 +284,7 @@ export class SnapshotStore {
     let deleted = 0;
 
     for (let batch = 0; batch < MAX_BATCHES; batch++) {
-      const res = await query(
-        `DELETE FROM price_snapshots
-         WHERE ctid IN (
-           SELECT s.ctid FROM price_snapshots s
-           WHERE s.captured_at < $1
-             AND EXISTS (
-                   SELECT 1 FROM price_daily d
-                   WHERE d.day = (s.captured_at AT TIME ZONE 'UTC')::date
-                 )
-           LIMIT $2
-         )`,
-        [cutoff, BATCH],
-      );
-
-      const removed = res.rowCount ?? 0;
+      const removed = await SnapshotRepository.pruneBatch(cutoff, BATCH);
       deleted += removed;
       if (removed < BATCH) break;
     }

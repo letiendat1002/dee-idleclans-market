@@ -11,19 +11,25 @@
  * (`docs/CONVENTIONS.md` §2.2), and the numbers the card prints are stored with
  * the claim, so a card can always be checked against the data it came from.
  */
-import { query } from '../db/pool.js';
+import { numOrNull } from '../domain/mappers.js';
+import {
+  InsightRepository,
+  type EventsBody,
+  type FeatureDbRow,
+  type InsightDbRow,
+} from '../repositories/insight.repository.js';
+import { utcDay } from '../utils/dates.js';
 import {
   findingsOf,
   lastCompletedDay,
-  utcDay,
   PERIODS,
   type ScannedFinding,
   type ScannedItem,
-} from './insight/scan.js';
-import type { FeatureRow } from './insight/features.js';
-import { cooldownMs } from './insight/select.js';
-import type { Claim, PricePattern } from './insight/patterns.js';
-import type { InsightSubject } from './insight/render.js';
+} from '../domain/insight/scan.js';
+import type { FeatureRow } from '../domain/insight/features.js';
+import { cooldownMs } from '../domain/insight/select.js';
+import type { Claim, PricePattern } from '../domain/insight/patterns.js';
+import type { InsightSubject } from '../domain/insight/types.js';
 import type { Period } from './TradeBuckets.js';
 
 /**
@@ -34,24 +40,6 @@ import type { Period } from './TradeBuckets.js';
  */
 const SENT_RETENTION_MS = cooldownMs('history_position');
 
-/** A queued claim that never earned a slot in a day is not news any more. */
-const QUEUE_TTL = '24 hours';
-
-/**
- * The claims a channel has not received yet, as a WHERE fragment on `insights i`.
- *
- * `$1` is the channel id. A claim older than the channel itself is skipped, so a
- * server that subscribes at noon never receives the market state of the previous
- * evening. A post that fails is retried: the delivery table records success.
- */
-const UNDELIVERED = `i.fired_at > NOW() - INTERVAL '${QUEUE_TTL}'
-         AND i.fired_at >= (
-           SELECT ic.created_at FROM insight_channels ic WHERE ic.channel_id = $1::bigint
-         )
-         AND NOT EXISTS (
-           SELECT 1 FROM insight_deliveries d
-           WHERE d.insight_id = i.id AND d.channel_id = $1
-         )`;
 /** What a queued row carries: the numbers the renderer prints and the claim it makes. */
 interface InsightBody {
   subject: InsightSubject;
@@ -62,53 +50,6 @@ interface InsightBody {
 /** A queued claim with its row id. */
 export interface QueuedInsight extends ScannedFinding {
   id: string;
-}
-
-/** A row of `item_features` as Postgres returns it: numeric columns come back as strings. */
-interface FeatureDbRow {
-  item_id: string | number;
-  period: string;
-  as_of: Date | string;
-  buckets: string | number;
-  price: string | number | null;
-  pct_rank: string | number | null;
-  range_pos: string | number | null;
-  robust_z: string | number | null;
-  ret: string | number | null;
-  beta: string | number | null;
-  residual: string | number | null;
-  fluctuation: string | number | null;
-  multiple: string | number | null;
-  units_per_hour: string | number | null;
-  volume_ratio: string | number | null;
-  scale: string | number | null;
-  span_days: string | number | null;
-  trust: string | number;
-  events: EventsBody | string;
-  name: string;
-}
-
-/** The `events` column: the extremes of the window and the run of moves. */
-interface EventsBody {
-  low: { value: number; at: string } | null;
-  high: { value: number; at: string } | null;
-  streak: number;
-}
-
-/** A queued row as Postgres returns it. */
-interface QueuedRow {
-  id: string | number;
-  item_id: string | number;
-  pattern: string;
-  score: string | number;
-  body: InsightBody | string;
-  fired_at: Date | string;
-  window_end: Date | string;
-}
-
-/** Numbers arrive as strings from pg for numeric columns. */
-function num(value: string | number | null | undefined): number | null {
-  return value === null || value === undefined ? null : Number(value);
 }
 
 /** The events of a row, whether Postgres handed them over as an object or as text. */
@@ -131,19 +72,19 @@ function toFeature(row: FeatureDbRow): FeatureRow {
     period: row.period as Period,
     asOf: new Date(row.as_of as string | Date),
     buckets: Number(row.buckets),
-    price: num(row.price),
-    pctRank: num(row.pct_rank),
-    rangePos: num(row.range_pos),
-    robustZ: num(row.robust_z),
-    ret: num(row.ret),
-    beta: num(row.beta),
-    residual: num(row.residual),
-    fluctuation: num(row.fluctuation),
-    multiple: num(row.multiple),
-    unitsPerHour: num(row.units_per_hour),
-    volumeRatio: num(row.volume_ratio),
-    scale: num(row.scale) ?? 0,
-    spanDays: num(row.span_days) ?? 0,
+    price: numOrNull(row.price),
+    pctRank: numOrNull(row.pct_rank),
+    rangePos: numOrNull(row.range_pos),
+    robustZ: numOrNull(row.robust_z),
+    ret: numOrNull(row.ret),
+    beta: numOrNull(row.beta),
+    residual: numOrNull(row.residual),
+    fluctuation: numOrNull(row.fluctuation),
+    multiple: numOrNull(row.multiple),
+    unitsPerHour: numOrNull(row.units_per_hour),
+    volumeRatio: numOrNull(row.volume_ratio),
+    scale: numOrNull(row.scale) ?? 0,
+    spanDays: numOrNull(row.span_days) ?? 0,
     trust: Number(row.trust),
     events: {
       low: toExtreme(events.low),
@@ -155,8 +96,9 @@ function toFeature(row: FeatureDbRow): FeatureRow {
 }
 
 /** Turn a queued row into the claim the renderer prints. */
-function toQueued(row: QueuedRow): QueuedInsight {
-  const body = typeof row.body === 'string' ? (JSON.parse(row.body) as InsightBody) : row.body;
+function toQueued(row: InsightDbRow): QueuedInsight {
+  // The body is the JSON of the domain: the repository stores it as it is.
+  const body = (typeof row.body === 'string' ? JSON.parse(row.body) : row.body) as InsightBody;
 
   return {
     id: String(row.id),
@@ -228,19 +170,8 @@ export class InsightStore {
     asOf: Date,
     periods: Period[] = PERIODS,
   ): Promise<ScannedItem[]> {
-    const res = await query<FeatureDbRow>(
-      `SELECT f.item_id, f.period, f.as_of, f.buckets, f.price, f.pct_rank, f.range_pos,
-              f.robust_z, f.ret, f.beta, f.residual, f.fluctuation, f.multiple,
-              f.units_per_hour, f.volume_ratio, f.scale, f.span_days, f.trust, f.events,
-              i.name
-       FROM item_features f
-       JOIN items i ON i.item_id = f.item_id
-       WHERE f.as_of = $1 AND f.method_version = 'v2' AND f.period = ANY($2::text[])
-       ORDER BY f.item_id, f.period`,
-      [utcDay(asOf), periods],
-    );
-
-    return res.rows.map((row) => ({ feature: toFeature(row), name: row.name }));
+    const rows = await InsightRepository.featuresFor(utcDay(asOf), periods);
+    return rows.map((row) => ({ feature: toFeature(row), name: row.name }));
   }
 
   /**
@@ -251,12 +182,7 @@ export class InsightStore {
    * so the queue would find nothing where the day is really missing.
    */
   static async hasFeatureDay(asOf: Date, periods: Period[] = PERIODS): Promise<boolean> {
-    const res = await query<{ day: string }>(
-      `SELECT 1 AS day FROM item_features
-       WHERE as_of = $1 AND method_version = 'v2' AND period = ANY($2::text[]) LIMIT 1`,
-      [utcDay(asOf), periods],
-    );
-    return res.rows.length > 0;
+    return InsightRepository.hasFeatureDay(utcDay(asOf), periods);
   }
 
   /**
@@ -273,40 +199,22 @@ export class InsightStore {
       significance: finding.significance,
     };
 
-    const res = await query(
-      `INSERT INTO insights (item_id, pattern, state, score, body, fired_at, window_end)
-       SELECT $1, $2, $3, $4, $5::jsonb, $6, $7
-       WHERE NOT EXISTS (
-         SELECT 1 FROM insights
-         WHERE item_id = $1 AND pattern = $2 AND status = 'sent'
-           AND sent_at > NOW() - make_interval(secs => $8::double precision / 1000)
-       )
-       ON CONFLICT (pattern, item_id) WHERE status = 'queued' DO NOTHING`,
-      [
-        finding.itemId,
-        finding.pattern,
-        finding.claim.kind,
-        finding.score,
-        JSON.stringify(body),
-        now,
-        finding.foundAt,
-        cooldownMs(finding.pattern),
-      ],
-    );
-    return (res.rowCount ?? 0) > 0;
+    return InsightRepository.insertQueued({
+      itemId: finding.itemId,
+      pattern: finding.pattern,
+      state: finding.claim.kind,
+      score: finding.score,
+      body: JSON.stringify(body),
+      firedAt: now,
+      windowEnd: finding.foundAt,
+      cooldownMs: cooldownMs(finding.pattern),
+    });
   }
 
   /** The claims this channel has not received yet (`UNDELIVERED`). */
   static async undeliveredFor(channelId: string): Promise<QueuedInsight[]> {
-    const res = await query<QueuedRow>(
-      `SELECT i.id, i.item_id, i.pattern, i.score, i.body, i.fired_at, i.window_end
-       FROM insights i
-       WHERE ${UNDELIVERED}
-       ORDER BY i.score DESC, i.fired_at`,
-      [channelId],
-    );
-
-    return res.rows.map(toQueued);
+    const rows = await InsightRepository.undeliveredFor(channelId);
+    return rows.map(toQueued);
   }
 
   /**
@@ -330,14 +238,9 @@ export class InsightStore {
     const from = new Date(Math.min(...days));
     const to = new Date(Math.max(...days) + DAY);
 
-    const res = await query<{ item_id: number; direction: 'up' | 'down'; last_signal_at: Date }>(
-      `SELECT item_id, direction, last_signal_at FROM alert_cooldowns
-       WHERE guild_id = $1::bigint AND direction IN ('up', 'down')
-         AND last_signal_at >= $2 AND last_signal_at < $3`,
-      [guildId, from, to],
-    );
+    const rows = await InsightRepository.digestEchoes(guildId, from, to);
 
-    return res.rows.map((row) => ({
+    return rows.map((row) => ({
       itemId: row.item_id,
       direction: row.direction,
       day: row.last_signal_at,
@@ -354,17 +257,7 @@ export class InsightStore {
   static async markDelivered(channelId: string, ids: string[]): Promise<void> {
     if (ids.length === 0) return;
 
-    await query(
-      `INSERT INTO insight_deliveries (insight_id, channel_id)
-       SELECT unnest($1::bigint[]), $2
-       ON CONFLICT DO NOTHING`,
-      [ids, channelId],
-    );
-    await query(
-      `UPDATE insights SET status = 'sent', sent_at = COALESCE(sent_at, NOW()), channel_id = COALESCE(channel_id, $1)
-       WHERE id = ANY($2::bigint[]) AND status = 'queued'`,
-      [channelId, ids],
-    );
+    await InsightRepository.markDelivered(channelId, ids);
   }
 
   /**
@@ -379,25 +272,12 @@ export class InsightStore {
     channelId: string,
     now: Date,
   ): Promise<{ lastSentByItem: Map<number, Date>; postedToday: number }> {
-    const res = await query<{
-      item_id: string | number;
-      last_delivered: Date | string;
-      delivered_today: string | number;
-    }>(
-      `SELECT i.item_id,
-              max(d.delivered_at) AS last_delivered,
-              count(*) FILTER (WHERE d.delivered_at >= $2) AS delivered_today
-       FROM insight_deliveries d
-       JOIN insights i ON i.id = d.insight_id
-       WHERE d.channel_id = $1
-       GROUP BY i.item_id`,
-      [channelId, startOfUtcDay(now)],
-    );
+    const rows = await InsightRepository.deliveryState(channelId, startOfUtcDay(now));
 
     const lastSentByItem = new Map<number, Date>();
     let postedToday = 0;
 
-    for (const row of res.rows) {
+    for (const row of rows) {
       lastSentByItem.set(Number(row.item_id), new Date(row.last_delivered));
       postedToday += Number(row.delivered_today);
     }
@@ -410,22 +290,11 @@ export class InsightStore {
    * reads them has passed. Their deliveries go with them.
    */
   static async expire(): Promise<number> {
-    const queued = await query(
-      `DELETE FROM insights WHERE status = 'queued' AND fired_at < NOW() - INTERVAL '${QUEUE_TTL}'`,
-    );
-    const sent = await query(
-      `DELETE FROM insights WHERE status = 'sent' AND sent_at < NOW() - make_interval(secs => ${SENT_RETENTION_MS / 1000})`,
-    );
-    return (queued.rowCount ?? 0) + (sent.rowCount ?? 0);
+    return InsightRepository.expire(SENT_RETENTION_MS / 1000);
   }
 
   /** How many of them there are, for the channel's list line (`UNDELIVERED`). */
   static async pendingCount(channelId: string): Promise<number> {
-    const res = await query<{ count: string }>(
-      `SELECT count(*) AS count FROM insights i
-       WHERE ${UNDELIVERED}`,
-      [channelId],
-    );
-    return Number(res.rows[0]?.count ?? 0);
+    return InsightRepository.pendingCount(channelId);
   }
 }

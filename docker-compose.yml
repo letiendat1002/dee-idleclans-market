@@ -3,6 +3,10 @@
 # IMAGE_TAG does the same for the image: deploy.sh tags a release with its commit
 # (`sha-abc1234`), dev uses its own tag, and the fallback is `local`. Two stacks
 # on one tag means whichever builds last decides what a restart of the other runs.
+#
+# One bot container per stack: the job runner holds a Postgres advisory lock per
+# run, not per schedule, so a second replica would keep a second cadence of every
+# job (`docs/ARCHITECTURE.md` section 4). Do not scale the bot service past 1.
 services:
   bot:
     build: .

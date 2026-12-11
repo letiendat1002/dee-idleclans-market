@@ -7,9 +7,10 @@
  * against a flat zero. Everything it reads is a trade average, never an ask
  * (`docs/CONVENTIONS.md` §2.2).
  */
-import { query } from '../db/pool.js';
+import { utcDay } from '../utils/dates.js';
 import { readBuckets, type TradeBucket } from './TradeBuckets.js';
-import { trust } from './insight/stats.js';
+import { trust } from '../domain/marketStats.js';
+import { findIndexValue, upsertIndex } from '../repositories/marketIndex.repository.js';
 
 /** The fewest items an index needs before it means anything. */
 const MIN_CONTRIBUTORS = 10;
@@ -25,11 +26,6 @@ const READ_BATCH = 10;
 
 /** The method that produced the stored number, so two methods never mix in one series. */
 const METHOD_VERSION = 'v2';
-
-/** The UTC calendar day of a date, as `YYYY-MM-DD` -- the key of one index row. */
-function utcDay(day: Date): string {
-  return day.toISOString().slice(0, 10);
-}
 
 /** The rows that may move the index: a return, and enough volume behind it. */
 function trustedRows(
@@ -116,15 +112,12 @@ export async function buildIndex(
   if (value === null) return null;
 
   const itemsCount = contributors.length;
-  await query(
-    `INSERT INTO market_index_daily (day, value, items_count, method_version)
-     VALUES ($1, $2, $3, $4)
-     ON CONFLICT (day) DO UPDATE SET
-       value = excluded.value,
-       items_count = excluded.items_count,
-       method_version = excluded.method_version`,
-    [utcDay(day), value, itemsCount, METHOD_VERSION],
-  );
+  await upsertIndex({
+    day: utcDay(day),
+    value,
+    itemsCount,
+    methodVersion: METHOD_VERSION,
+  });
 
   return { value, itemsCount };
 }
@@ -132,15 +125,9 @@ export async function buildIndex(
 /**
  * The stored index of one day, or null when that day was never built.
  *
- * `value` is a `NUMERIC`, which Postgres hands back as text, so it is converted
- * here rather than at every call site.
+ * `value` is a `NUMERIC`, which Postgres hands back as text; the repository
+ * converts it once, so every call site gets a number.
  */
 export async function readIndex(day: Date): Promise<number | null> {
-  const res = await query<{ value: string | number | null }>(
-    'SELECT value FROM market_index_daily WHERE day = $1',
-    [utcDay(day)],
-  );
-  const row = res.rows[0];
-  if (!row || row.value === null) return null;
-  return Number(row.value);
+  return findIndexValue(utcDay(day));
 }

@@ -23,6 +23,13 @@ export function generateErrorId(): string {
 }
 
 /**
+ * Return a human-readable message from an unknown thrown value.
+ */
+export function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+/**
  * Format an unexpected error for user-facing display.
  * Always call this in catch blocks so errors are logged with an ID
  * and the user gets a reference they can report.

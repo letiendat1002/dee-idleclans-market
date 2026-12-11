@@ -12,30 +12,10 @@
  */
 import { EmbedBuilder } from 'discord.js';
 
-import { COLORS, brandAuthor, formatUtcDayMonth } from '../../ui/theme.js';
-import type { Period } from '../TradeBuckets.js';
-import type { Finding } from './patterns.js';
-
-/**
- * What the renderer may print about the item a finding is about.
- *
- * `rangePos` and `pctRank` are optional because a caller that only has the
- * fields the plan lists can still render every line; without them the
- * range and percentile shares are left out rather than invented.
- */
-export interface InsightSubject {
-  name: string;
-  period: Period;
-  windowDays: number;
-  price: number | null;
-  ret: number | null;
-  multiple: number | null;
-  unitsPerHour: number | null;
-  /** Where the price sits in its own window, 0 at the low and 1 at the high. */
-  rangePos?: number | null;
-  /** Share of the window at or below the price. */
-  pctRank?: number | null;
-}
+import { COLORS, brandAuthor, formatUtcDayMonth } from './theme.js';
+import type { Period } from '../services/TradeBuckets.js';
+import type { Finding } from '../domain/insight/patterns.js';
+import type { InsightSubject } from '../domain/insight/types.js';
 
 /** Gold and counts, grouped the way the game writes them: `1,234.5`. */
 const NUMBER = new Intl.NumberFormat('en-GB');
