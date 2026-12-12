@@ -643,3 +643,15 @@ ROADMAP record #283) with `npm run dev:stack -- --build` and driven in `#digest`
 | 7d re-render | range select → `7 days` | same message edited in place: `last 7 days`, legend `Dashed: median of the 29 window averages`, `-13.3% over 7 days · traded 47g to 73g`, fence `last 52g / median 53g / low 47g / high 73g / volume 2.99m units` — the median recomputes per range |
 | PNG pixels | the 900×260 attachment, decoded | exactly one row of the rule colour `#96A6AF` (row 155), 424 dashed columns spanning 8–889 with gaps; the amber stroke spans rows 11–180, so the rule sits between the lowest and highest drawn price and the amber stays continuous over it |
 | log | `docker compose -p dih-dev logs` over the pass | 0 `ERROR` across both interactions |
+
+## 10. D33 boot notice + bot ping, checked live (2026-12-12)
+
+PR #289. Dev stack rebuilt from `feat/downtime-boot-notice` with temporary env knobs in the local
+(untracked) dev env file, then restored. No database row was touched to fake a gap.
+
+| Check | How | Observed |
+|---|---|---|
+| notice posts | `UPDATES_CHANNEL_ID=#digest`, `BOOT_NOTICE_MIN_GAP_MIN=0`, rebuild | `#digest` gains `Back online · offline 0 min · snapshot cuối 12:00Z`, posted silent; log `boot gap {"gapMinutes":0,"notified":true}` |
+| notice stays quiet | env restored (default threshold 10), bot recreated | log `boot gap {"gapMinutes":1,"notified":false}`; no second notice in the channel |
+| ping (b) | `BOT_HEALTHCHECK_URL` set to a 200 endpoint | `[HEARTBEAT] healthcheck pinged` at boot; absent after the env is removed |
+| log | `docker compose -p dih-dev logs` over the pass | 0 `ERROR` |
