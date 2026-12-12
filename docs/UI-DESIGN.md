@@ -191,14 +191,16 @@ Evidence, the rejected rounds, the measurements and the working files: [LOGO.md]
 - **graph item** — brand colour; author line; title `<item> — average traded price, last 24 hours`
   (the other ranges read `last 7 days` / `last 30 days` / `last 1 year`); the trend is an
   **attached PNG** (`chart.png`, 900×260) drawn in-process. The picture carries **no text at
-  all**: an amber line `#f0b429` 2 px over a 12% wash of itself, slate volume bars
+  all**: an amber line `#f0b429` 2 px over a 12% wash of itself, a dashed slate rule at the median
+  of the window averages, slate volume bars
   `rgba(174,191,200,0.35)` below, no grid and no y axis — the same information design as the
   game's own market page, where every label lives in the HTML around the SVG. Geometry is
   measured from that page, not invented: first and last point 8 px in from the edges, price band
   10–190, volume band 231–260, bars 60% of the point spacing. The reader gets the numbers from
-  the card: one line names both marks (`Line: average traded price · Bars: units traded`) and a
+  the card: one line names every mark
+  (`Line: average traded price · Bars: units traded · Dashed: median of the 49 window averages`) and a
   bold meta line states `**+9.0%** over 1 year · traded 99g to 190g`; one **fenced block** carries
-  `last` / `low` / `high` / `volume`; a subtext states how many windows traded and the span they
+  `last` / `median` / `low` / `high` / `volume`; a subtext states how many windows traded and the span they
   cover (`53 windows with trades · 2025-11-20 → 2026-11-19 UTC`). The fence stays because it is
   the only monospaced surface Discord gives us, and it is safe here and only here: plain text, no
   custom emoji and no bold. Footer = `Traded prices · one point per 1 week · last 2026-11-19 UTC`.

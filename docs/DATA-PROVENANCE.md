@@ -20,6 +20,7 @@ and when it was last checked. If a number is not in this table, the bot must not
 | Sell tax | `GET /Configuration/market-settings` | `sellTaxPercentage` | live | `1` (percent, sell side, offers ≥ 100 gold) |
 | 24h average ask / range | our own `price_snapshots.ask` | derived | **partial** | the window is 24 h *of rows we hold*; after an outage it is shorter (see audit finding 7). `/graph` now prints the covered span instead of calling a 1.7 h move a 24 h move; measured 2026-11-21: 52 polls / 1.65 h in the window, **609 of 609** quoted items under 20.4 h |
 | Trade average 1d/7d/30d | `GET /PlayerMarket/items/prices/latest/comprehensive/{id}` | live, **cached 5 min** | `dee:averages:<id>`, TTL 300 s, behind a 20 calls/min budget that answers "no average" rather than waiting; a failed call is a missing line, never a failed card |
+| Median of the window averages | `GET /PlayerMarket/items/prices/history/{id}?period=1d\|7d\|30d\|1y` | `averagePrice` per bucket | derived | the middle of the averages `/graph` draws, unweighted — **not** a median sale price: the vendor publishes only per-bucket aggregates, so no per-sale row exists to take a median of |
 | Trade average | **never used** | `dailyAveragePrice` / `prices/summary` | rejected by design | not read anywhere in `src/` |
 
 | Figure (unused) | Source | Field | Verified | Note |
