@@ -36,7 +36,7 @@ const MIN_FLUCTUATION_RETURNS = 3;
 const MAD_TO_SIGMA = 1.4826;
 
 /** The method that produced the row, so two methods never mix in one series. */
-const METHOD_VERSION = 'v2';
+const METHOD_VERSION = 'v3';
 
 /**
  * The buckets that closed before `end`, the newest `WINDOW_BUCKETS` of them.
@@ -84,7 +84,7 @@ export interface FeatureRow {
     high: { value: number; at: Date } | null;
     streak: number;
   };
-  methodVersion: 'v2';
+  methodVersion: 'v3';
 }
 
 /**
@@ -249,6 +249,15 @@ export function buildFeatures(input: {
   asOf: Date;
   buckets: TradeBucket[];
   marketRet: number | null;
+  /**
+   * The market return of each bucket day (`YYYY-MM-DD` → return), or absent when
+   * no index history was loaded. Fluctuation is read against each return's own
+   * day: subtracting one constant from every return leaves the MAD unchanged, so
+   * a single-day market term measures nothing (D32). Days the map does not
+   * cover are left out of the fluctuation window rather than filled with the
+   * claim day's return.
+   */
+  marketByDay?: ReadonlyMap<string, number | null>;
   minBuckets: number;
 }): FeatureRow | null {
   const buckets = input.buckets;
@@ -283,10 +292,21 @@ export function buildFeatures(input: {
     beta = shrunk;
     residual = ret - shrunk * marketRet;
 
-    const window = returns.slice(-FLUCTUATION_WINDOW);
-    if (window.length >= MIN_FLUCTUATION_RETURNS) {
-      const residuals = window.map((value) => value - shrunk * marketRet);
-      fluctuation = MAD_TO_SIGMA * mad(residuals);
+    // Each return is measured against its own day's market return. A day the
+    // map does not cover contributes no residual: filling it with the claim
+    // day's return would put the constant back (see the input doc).
+    const byDay = input.marketByDay;
+    if (byDay) {
+      const residuals: number[] = [];
+      const start = Math.max(0, returns.length - FLUCTUATION_WINDOW);
+      for (let index = start; index < returns.length; index += 1) {
+        const market = byDay.get(priced[index + 1].bucketAt.toISOString().slice(0, 10));
+        if (market === null || market === undefined) continue;
+        residuals.push(returns[index] - shrunk * market);
+      }
+      if (residuals.length >= MIN_FLUCTUATION_RETURNS) {
+        fluctuation = MAD_TO_SIGMA * mad(residuals);
+      }
     }
   }
 

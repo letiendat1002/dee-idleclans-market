@@ -111,7 +111,7 @@ export class InsightRepository {
               i.name
        FROM item_features f
        JOIN items i ON i.item_id = f.item_id
-       WHERE f.as_of = $1 AND f.method_version = 'v2' AND f.period = ANY($2::text[])
+       WHERE f.as_of = $1 AND f.method_version = 'v3' AND f.period = ANY($2::text[])
        ORDER BY f.item_id, f.period`,
       [day, periods],
     );
@@ -123,7 +123,7 @@ export class InsightRepository {
   static async hasFeatureDay(day: string, periods: string[]): Promise<boolean> {
     const res = await query<{ day: string }>(
       `SELECT 1 AS day FROM item_features
-       WHERE as_of = $1 AND method_version = 'v2' AND period = ANY($2::text[]) LIMIT 1`,
+       WHERE as_of = $1 AND method_version = 'v3' AND period = ANY($2::text[]) LIMIT 1`,
       [day, periods],
     );
     return res.rows.length > 0;

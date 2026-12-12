@@ -41,7 +41,7 @@ function row(overrides: Partial<FeatureRow> = {}): FeatureRow {
       high: { value: 150, at: AS_OF },
       streak: 0,
     },
-    methodVersion: 'v2',
+    methodVersion: 'v3',
     ...overrides,
   };
 }

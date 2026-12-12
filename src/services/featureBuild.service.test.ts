@@ -1,18 +1,24 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const { queryMock, readBucketsMock, readIndexMock, logger } = vi.hoisted(() => ({
-  queryMock: vi.fn(),
-  readBucketsMock: vi.fn(),
-  readIndexMock: vi.fn(),
-  logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
-}));
+const { queryMock, readBucketsMock, readIndexMock, findIndexRangeMock, logger } = vi.hoisted(
+  () => ({
+    queryMock: vi.fn(),
+    readBucketsMock: vi.fn(),
+    readIndexMock: vi.fn(),
+    findIndexRangeMock: vi.fn(),
+    logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+  }),
+);
 
 vi.mock('../db/pool.js', () => ({ query: queryMock }));
 vi.mock('./TradeBuckets.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./TradeBuckets.js')>()),
   readBuckets: readBucketsMock,
 }));
-vi.mock('./MarketIndex.js', () => ({ readIndex: readIndexMock }));
+vi.mock('./MarketIndex.js', () => ({ readIndex: readIndexMock, buildIndex: vi.fn() }));
+vi.mock('../repositories/marketIndex.repository.js', () => ({
+  findIndexRange: findIndexRangeMock,
+}));
 vi.mock('../utils/logger.js', () => ({ createLogger: () => logger }));
 
 import type { Period, TradeBucket } from './TradeBuckets.js';
@@ -107,6 +113,7 @@ beforeEach(() => {
   });
 
   readIndexMock.mockResolvedValue(null);
+  findIndexRangeMock.mockResolvedValue([]);
 });
 
 describe('buildAll', () => {
@@ -131,7 +138,7 @@ describe('buildAll', () => {
       '33|30d',
       '33|1y',
     ]);
-    expect(rows.every((row) => row.method_version === 'v2')).toBe(true);
+    expect(rows.every((row) => row.method_version === 'v3')).toBe(true);
   });
 
   it('logs one line per batch', async () => {

@@ -17,7 +17,8 @@ import {
 } from '../repositories/feature.repository.js';
 import { utcDay } from '../utils/dates.js';
 import { INGEST_PERIODS, readBuckets, type Period, type TradeBucket } from './TradeBuckets.js';
-import { readIndex } from './MarketIndex.js';
+import { buildIndex, readIndex } from './MarketIndex.js';
+import { findIndexRange } from '../repositories/marketIndex.repository.js';
 import {
   DAY_MS,
   buildFeatures,
@@ -105,6 +106,7 @@ function featureValues(row: FeatureRow): FeatureRowValues {
 async function buildWindow(
   unit: ItemWindow,
   marketRet: number | null,
+  marketByDay: ReadonlyMap<string, number | null>,
   asOf: Date,
 ): Promise<FeatureRow | null> {
   let buckets: TradeBucket[];
@@ -126,8 +128,22 @@ async function buildWindow(
     asOf,
     buckets,
     marketRet: marketReturnFor(unit.period, marketRet),
+    marketByDay,
     minBuckets: MIN_BUCKETS_ANY,
   });
+}
+
+/**
+ * Build and store the market index of one day, for the whole tradeable catalogue.
+ *
+ * The job calls this before the feature build of the same day, so the day's rows
+ * carry beta, residual and multiple instead of nulls (D32). A day with too few
+ * trusted items stores nothing and the build proceeds with a partial map.
+ */
+export async function buildIndexForDay(
+  day: Date,
+): Promise<{ value: number; itemsCount: number } | null> {
+  return buildIndex(day, await tradeableItemIds());
 }
 
 /**
@@ -147,6 +163,15 @@ export async function buildAll(now: Date): Promise<{ rows: number; skipped: numb
 
   const asOf = new Date(`${utcDay(now)}T00:00:00.000Z`);
   const marketRet = await readIndex(asOf);
+  // The fluctuation of a window is read against each return's own day, so the
+  // index history loads once for the whole build: 90 days covers the 40-bucket
+  // window even when gaps stretch it. Days never built stay absent from the map
+  // and contribute no residual.
+  const indexRows = await findIndexRange(
+    utcDay(new Date(asOf.getTime() - 90 * DAY_MS)),
+    utcDay(asOf),
+  );
+  const marketByDay = new Map(indexRows.map((row) => [row.day, row.value]));
 
   let rows = 0;
   let skipped = 0;
@@ -161,7 +186,9 @@ export async function buildAll(now: Date): Promise<{ rows: number; skipped: numb
     let batchSkipped = 0;
 
     for (const group of chunked(windows, READ_CONCURRENCY)) {
-      const results = await Promise.all(group.map((unit) => buildWindow(unit, marketRet, asOf)));
+      const results = await Promise.all(
+        group.map((unit) => buildWindow(unit, marketRet, marketByDay, asOf)),
+      );
       for (const row of results) {
         if (row === null) batchSkipped += 1;
         else built.push(row);

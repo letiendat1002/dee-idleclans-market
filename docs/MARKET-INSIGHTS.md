@@ -14,7 +14,7 @@ completed UTC day.
 - A bucket with no average is **no trade**, not a zero. Gaps stay gaps: every return is measured
   between two observed buckets, so a week without trades cannot become a 100% drop.
 - A card states a fact about a named item and a completed day. It carries no advice, no forecast and
-  no undisclosed formula. Every derived row is `method_version = 'v2'`, so two methods cannot mix.
+  no undisclosed formula. Every derived row is `method_version = 'v3'`, so two methods cannot mix.
 
 ## Where the numbers come from
 
@@ -22,7 +22,7 @@ completed UTC day.
 | -------------------- | ----------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------ |
 | `trade_buckets`      | one average, low, high and unit count per item, period and bucket | `TradeIngest.ingestSlice` → `upsertBuckets` | `readBuckets` → `buildFeatures`, `MarketIndex`                     |
 | `market_index_daily` | the median return of trusted items for one UTC day                | nothing yet -- `buildIndex` has no caller   | `featureBuild.service.buildAll` (always reads null)                |
-| `item_features`      | one feature row per item, period and day (`v2`)                   | `featureBuild.service.buildAll`             | `InsightStore.featuresFor`, `/insight preview`, the measure script |
+| `item_features`      | one feature row per item, period and day (`v3`)                   | `featureBuild.service.buildAll`             | `InsightStore.featuresFor`, `/insight preview`, the measure script |
 
 `trade_buckets` columns are nullable on purpose: a null `avg`, `low`, `high` or `units` means the
 bucket traded nothing. `upsertBuckets` writes only a changed row (`IS DISTINCT FROM`), so a second
@@ -41,11 +41,12 @@ dropping a missing or non-positive price and anything with `trust < MIN_TRUST = 
 `MIN_CONTRIBUTORS = 10` contributors and writes `method_version = 'v2'`. `featureBuild.service` reads it for
 `30d` only: `marketReturnFor` returns `null` for `1y`.
 
-The index is **not built today**: `MarketIndex.buildIndex` has no caller, `market_index_daily` is
-empty, and every `30d` row therefore carries a null `beta`, `residual` and `multiple`. `isolated_move`
-cannot fire in production; the code and the columns stay for the day the index is wired, and wiring it
-means cutting the window with `windowEndingAt` and fixing `fluctuation` first (the market term is
-inert while the residual is a single day's reading) -- `docs/DEFERRED.md` D32.
+The index is built by the insight job: `ensureFeatures` calls `buildIndexForDay` before `buildAll`,
+and `buildIndex` cuts each item's window with `windowEndingAt` at the day's end, so an old day's
+index never reads a newer bucket (D32, closed 2026-12-12). `fluctuation` is measured against each
+return's own day market return (`method_version` `v3`); days with no stored index contribute no
+residual, so `multiple` stays null until at least three covered days sit in the window. A day whose
+median return is exactly 0 leaves `beta` null by design (the beta ratio would divide by zero).
 
 `item_features` is built for `INGEST_PERIODS = ['30d', '1y']`, and a window below `MIN_BUCKETS_ANY = 14`
 stores no row. `scan.ts` names `PERIODS: Period[] = ['30d']` as the claim window, and the queue read
@@ -210,7 +211,7 @@ extreme 0.1 · history_position 83.2 f/day
 pattern             fires/day fires/item/month  held@1  held@3  held@7   lift@1 median retention median reversion@3  gate
 ------------------------------------------------------------------------------------------------------------------------
 history_position        83.24             4.79     72%     63%     57%    4.48x             1.00               0.00  PASS (lift 4.5x, held@3 63%)
-isolated_move            2.48             0.14     63%     53%     35%  132.56x             1.00               0.00  PASS (rev@3 0.00, ret 1.00) — replay only, see below
+isolated_move            0.69             0.04     13%     20%     25%   94.45x             0.47               0.88  PASS (rev@3 0.88, ret 0.47)
 volume_regime            0.10             0.01    100%    100%    100% 5037.33x             1.04               0.24  too few firings (3<20)
 timeline_event          61.03             3.51     64%     58%     52%    5.45x             1.00               0.16  PASS (lift 5.5x, held@3 58%)
 ```
@@ -218,11 +219,12 @@ timeline_event          61.03             3.51     64%     58%     52%    5.45x 
 - **A price at the bottom or top tenth of its 30-day range is 4.5× more likely to still be there
   tomorrow than a random item-day**, and 63% of those claims still hold three days later (57% at
   seven). That is a real, checkable statement, and it is what the card prints.
-- **`isolated_move` passes in the replay and still cannot post.** The replay supplies each day's
-  market return in memory (72 firings, retention 1.00); production reads the stored index, which
-  is empty until D32 is wired, so `multiple` is null there. The November run read FAIL
-  (retention 0.26) on a shorter window; either way the pattern joins `POSTABLE_PATTERNS` only
-  after it passes through the production feature path, not on replay numbers alone.
+- **`isolated_move` passes on the corrected fluctuation and now ships.** Measured against each
+  return's own day, it fires 0.69 times a day (20 firings, exactly the judging floor) and gives
+  back 88% of its move within three observations. The evidence is thin — twenty firings is the
+  smallest sample the gate judges at all — so the pattern earns its place narrowly. In production
+  it can only fire once three index days cover its fluctuation window; until the stored index
+  history accumulates, `multiple` stays null and the pattern stays silent.
 - **`volume_regime` has 3 firings in 42 days on dev** — too few to judge. It stays unmeasured, which
   is not a pass.
 - **The cap is what controls the channel, not the pattern.** 83 history_position findings a day
@@ -252,9 +254,8 @@ extreme   history_position f/day   fires/item/month   held@3   lift@1   reversio
   change. The gate was the broken part, not the bar.
 
 Posting has been live since 2026-12-01 under the cap and cooldown above. What the code says is
-which patterns _may_ post (`verdict` = `pass` through the production path): `history_position`
-and `timeline_event`. `isolated_move` passes only in the in-memory replay (production cannot
-fire it until D32 is wired) and `volume_regime` is unmeasured, so neither is in
+which patterns _may_ post (`verdict` = `pass` through the production path): `history_position`,
+`isolated_move` and `timeline_event`. `volume_regime` is unmeasured and is not in
 `POSTABLE_PATTERNS`.
 
 That is not advice in a doc: `POSTABLE_PATTERNS` in `src/domain/insight/scan.ts` is the filter

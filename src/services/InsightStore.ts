@@ -91,7 +91,7 @@ function toFeature(row: FeatureDbRow): FeatureRow {
       high: toExtreme(events.high),
       streak: Number(events.streak),
     },
-    methodVersion: 'v2',
+    methodVersion: 'v3',
   };
 }
 

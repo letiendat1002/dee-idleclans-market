@@ -341,6 +341,9 @@ function buildReplay(period: Period, byItem: Map<number, TradeBucket[]>, days: n
 
   const passes: DayPass[] = [];
   const itemsPerDay: number[] = [];
+  // Each day's market return, accumulated as the replay advances: a feature's
+  // fluctuation is read against the market move of each return's own day.
+  const marketByDay = new Map<string, number | null>();
   let itemDays = 0;
   let trustedItemDays = 0;
 
@@ -354,6 +357,7 @@ function buildReplay(period: Period, byItem: Map<number, TradeBucket[]>, days: n
     }
 
     const marketRet = medianReturn(marketRows(windows));
+    marketByDay.set(dayKey(day), marketRet);
     const features = new Map<number, FeatureRow>();
     for (const [itemId, window] of windows) {
       if (window.length < MIN_BUCKETS_ANY) continue;
@@ -364,6 +368,7 @@ function buildReplay(period: Period, byItem: Map<number, TradeBucket[]>, days: n
         asOf: day,
         buckets: window,
         marketRet,
+        marketByDay,
         minBuckets: MIN_BUCKETS_ANY,
       });
       if (feature !== null) features.set(itemId, feature);
