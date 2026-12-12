@@ -628,3 +628,18 @@ per-minute `gateway {status,ping,ready,uptimeSec}` line so the next occurrence n
 
 A failure in 1–8 is a wiring bug in this refactor; a failure in 9–12 is a runner/lock bug. Both are
 release-blocking, unlike the driver artefacts noted in §7.
+
+## 9. `/graph` median checked live (2026-12-12)
+
+PR #284 (`870e29c`) adds a `median` fence row and a dashed rule at the median of the window
+averages. The dev stack was rebuilt from `develop` (`3c0cf25`, after the merge-back #282 and the
+ROADMAP record #283) with `npm run dev:stack -- --build` and driven in `#digest` of
+`DeeLY's test server` as HRD Dee. The 24h PNG attachment was downloaded from the ephemeral reply
+(without the resize params: the original 900×260) and measured byte for byte.
+
+| Check | How | Observed |
+|---|---|---|
+| 24h card | `/graph item: Teak log` | title `Teak log — average traded price, last 24 hours`; legend `Line: average traded price · Bars: units traded · Dashed: median of the 28 window averages`; `-6.2% over 24 hours · traded 47g to 72g`; fence `last 61g / median 50g / low 47g / high 72g / volume 189.3k units`; `28 windows with trades · 2026-12-11 11:00 → 2026-12-12 10:00 UTC`; footer `Traded prices · one point per 30 minutes · last 2026-12-12 UTC` |
+| 7d re-render | range select → `7 days` | same message edited in place: `last 7 days`, legend `Dashed: median of the 29 window averages`, `-13.3% over 7 days · traded 47g to 73g`, fence `last 52g / median 53g / low 47g / high 73g / volume 2.99m units` — the median recomputes per range |
+| PNG pixels | the 900×260 attachment, decoded | exactly one row of the rule colour `#96A6AF` (row 155), 424 dashed columns spanning 8–889 with gaps; the amber stroke spans rows 11–180, so the rule sits between the lowest and highest drawn price and the amber stays continuous over it |
+| log | `docker compose -p dih-dev logs` over the pass | 0 `ERROR` across both interactions |
