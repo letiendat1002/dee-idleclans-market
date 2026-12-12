@@ -14,6 +14,8 @@ referenced here; it keeps its own history.
 
 ## [Unreleased]
 
+## [1.10.1] - 2026-12-12
+
 ### Added
 - Boot notice (D33a): when the bot starts after a silence of at least ten minutes since the newest
   snapshot, it posts one silent line to the updates channel naming the gap and the last snapshot
