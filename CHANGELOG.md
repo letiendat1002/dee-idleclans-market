@@ -14,6 +14,16 @@ referenced here; it keeps its own history.
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-12
+
+### Added
+- `/graph item` prints a `median` row in the fence — the middle of the window averages,
+  unweighted — and draws it as a dashed rule in the chart, named in the legend line. It is a
+  median of bucket averages, never of individual sales: the vendor publishes aggregates only.
+
+Docs: `docs/CHART.md`, `docs/DATA-PROVENANCE.md`, `docs/UI-DESIGN.md` and `docs/ROADMAP.md`
+describe the new row and mark; `docs/ROADMAP.md` §0 records the decision.
+
 ## [1.9.5] - 2026-12-11
 
 ### Changed
