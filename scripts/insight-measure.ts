@@ -26,31 +26,22 @@
 import { closePool, query } from '../src/db/pool.js';
 import { medianReturn } from '../src/services/MarketIndex.js';
 import type { Period, TradeBucket } from '../src/services/TradeBuckets.js';
-import {
-  buildFeatures,
-  windowEndingAt,
-  type FeatureRow,
-} from '../src/services/insight/features.js';
-import {
-  FLOORS,
-  LEVEL_PATTERNS,
-  heldAt,
-  reversion,
-  retention,
-  verdict,
-} from '../src/services/insight/measure.js';
+import { buildFeatures, windowEndingAt, type FeatureRow } from '../src/domain/insight/features.js';
+import { FLOORS, heldAt, reversion, retention, verdict } from '../src/domain/insight/measure.js';
 import {
   detect,
   DEFAULT_THRESHOLDS,
+  LEVEL_PATTERNS,
   MIN_BUCKETS_ANY,
   TRUST_MIN,
   type Claim,
   type Finding,
   type PricePattern,
   type Thresholds,
-} from '../src/services/insight/patterns.js';
-import { choose } from '../src/services/insight/select.js';
-import { median, trust } from '../src/services/insight/stats.js';
+} from '../src/domain/insight/patterns.js';
+import { choose } from '../src/domain/insight/select.js';
+import { median } from '../src/domain/insight/stats.js';
+import { trust } from '../src/domain/marketStats.js';
 import { createLogger } from '../src/utils/logger.js';
 
 const logger = createLogger('MEASURE');
