@@ -129,7 +129,7 @@ Iron ore — 29 Nov
 | `/insight remove channel` | unsubscribe; succeeds only for a channel that has a row                                                                                 |
 | `/insight list`           | per channel: cadence, last post or `no insight sent yet`, `· N findings waiting`, or the off line                                       |
 | `/insight interval hours` | set the rate cap; choices 1, 2, 4, 6, 12, 24                                                                                            |
-| `/insight preview [item]` | show the insight cards of the latest built day; reads only                                                                             |
+| `/insight preview [item]` | show the insight cards of the latest built day; reads only                                                                              |
 
 `preview` shows the cards the latest built day produced: `InsightStore.scan` → `choose` →
 `renderPublic` against `lastCompletedDay(now)`. It inserts no row, writes no delivery and does not
@@ -158,6 +158,9 @@ channel. The job deletes a row only when the channel is missing from the guild c
 Measured 2026-11-30 on dev `idleclans_dev`, `30d`, 30 days, read-only: one `SELECT`, no transaction,
 no lock, no write. `scripts/insight-measure.ts` replays the days exactly as the job would
 (`buildFeatures` → `detect` → `choose`) and prints what each pattern would have produced.
+Rerun 2026-12-12 (42-day window 2026-10-30..2026-12-10, 29 measurable days) after repairing the
+script's stale imports; the replay computes each day's market return in memory, so its
+`isolated_move` reading is not the production path (the stored index is still empty — D32).
 
 ### What each column asks
 
@@ -201,27 +204,30 @@ gate failed every pattern while saying nothing about whether the claim was true,
 ### The shipped bar (`EXTREME = 0.1`)
 
 ```text
-extreme 0.1 · history_position 88.1 f/day
-  cards/day median 2 · max 2 · 12 of 30 days produced 0 cards
+extreme 0.1 · history_position 83.2 f/day
+  cards/day median 2 · max 2 · 13 of 42 days produced 0 cards
 
 pattern             fires/day fires/item/month  held@1  held@3  held@7   lift@1 median retention median reversion@3  gate
 ------------------------------------------------------------------------------------------------------------------------
-history_position        88.06             5.21     63%     53%     48%    3.64x             1.00               0.45  PASS (lift 3.6x, held@3 53%)
-isolated_move            1.94             0.12     30%      0%     17%   78.22x             0.26               0.35  FAIL (rev@3 0.35, ret 0.26)
-volume_regime            0.11             0.01    100%    100%     n/a 4563.00x             1.04               0.01  too few firings (2<20)
-timeline_event          65.50             3.88     55%     48%     46%    4.27x             1.00               0.67  PASS (lift 4.3x, held@3 48%)
+history_position        83.24             4.79     72%     63%     57%    4.48x             1.00               0.00  PASS (lift 4.5x, held@3 63%)
+isolated_move            2.48             0.14     63%     53%     35%  132.56x             1.00               0.00  PASS (rev@3 0.00, ret 1.00) — replay only, see below
+volume_regime            0.10             0.01    100%    100%    100% 5037.33x             1.04               0.24  too few firings (3<20)
+timeline_event          61.03             3.51     64%     58%     52%    5.45x             1.00               0.16  PASS (lift 5.5x, held@3 58%)
 ```
 
-- **A price at the bottom or top tenth of its 30-day range is 3.6× more likely to still be there
-  tomorrow than a random item-day**, and half of those claims still hold three days later (48% at
+- **A price at the bottom or top tenth of its 30-day range is 4.5× more likely to still be there
+  tomorrow than a random item-day**, and 63% of those claims still hold three days later (57% at
   seven). That is a real, checkable statement, and it is what the card prints.
-- **`isolated_move` does not ship.** Its size does not survive (retention 0.26) and it does not come
-  back either (35% given back in three days): the reader would be told about a move with nothing
-  behind it. The old gate reported the same 9%; the new one says _why_.
-- **`volume_regime` has 2 firings in 30 days on dev** — too few to judge. It stays unmeasured, which
+- **`isolated_move` passes in the replay and still cannot post.** The replay supplies each day's
+  market return in memory (72 firings, retention 1.00); production reads the stored index, which
+  is empty until D32 is wired, so `multiple` is null there. The November run read FAIL
+  (retention 0.26) on a shorter window; either way the pattern joins `POSTABLE_PATTERNS` only
+  after it passes through the production feature path, not on replay numbers alone.
+- **`volume_regime` has 3 firings in 42 days on dev** — too few to judge. It stays unmeasured, which
   is not a pass.
-- **The cap is what controls the channel, not the pattern.** 88 findings a day against a cap of 2
-  means selection is by score; the card is the top of a ranked list, not a random draw.
+- **The cap is what controls the channel, not the pattern.** 83 history_position findings a day
+  against a cap of 2 means selection is by score; the card is the top of a ranked list, not a
+  random draw.
 
 ### The sweep: the bar is not the lever
 
@@ -245,9 +251,11 @@ extreme   history_position f/day   fires/item/month   held@3   lift@1   reversio
 - **Decision: `EXTREME` stays 0.10.** It clears the floors with the most coverage and needs no copy
   change. The gate was the broken part, not the bar.
 
-Posting is still **not enabled anywhere**; the owner decides at Task 13. What the code now says is
-which patterns _may_ post (`verdict` = `pass`): `history_position` and `timeline_event`. `isolated_move`
-fails and `volume_regime` is unmeasured, so neither may ship as things stand.
+Posting has been live since 2026-12-01 under the cap and cooldown above. What the code says is
+which patterns _may_ post (`verdict` = `pass` through the production path): `history_position`
+and `timeline_event`. `isolated_move` passes only in the in-memory replay (production cannot
+fire it until D32 is wired) and `volume_regime` is unmeasured, so neither is in
+`POSTABLE_PATTERNS`.
 
 That is not advice in a doc: `POSTABLE_PATTERNS` in `src/domain/insight/scan.ts` is the filter
 `findingsOf` applies, so a claim from a pattern the measurement did not pass never reaches the

@@ -28,9 +28,10 @@ export const PERIODS: Period[] = ['30d'];
  * `verdict()` in `measure.ts` holds each pattern to the floors, but it judges a
  * 30-day replay, not a live reading, so the answer is written here with the
  * numbers behind it (`docs/MARKET-INSIGHTS.md`, 2026-11-30): `history_position`
- * passes (lift 3.64x, held@3 53%) and `timeline_event` passes (4.27x, 48%),
- * while `isolated_move` fails (reversion@3 0.35, retention 0.26) and
- * `volume_regime` is unmeasured on 2 firings. A pattern joins this set only on a
+ * passes (lift 4.48x, held@3 63%) and `timeline_event` passes (5.45x, 58%),
+ * while `isolated_move` passes only in the in-memory replay (the stored
+ * production index is empty until D32 is wired) and
+ * `volume_regime` is unmeasured on 3 firings. A pattern joins this set only on a
  * measured pass, and the test beside this file fails if the set and the
  * measurement disagree.
  */
