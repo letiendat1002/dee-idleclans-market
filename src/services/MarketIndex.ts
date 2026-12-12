@@ -8,6 +8,7 @@
  * (`docs/CONVENTIONS.md` §2.2).
  */
 import { utcDay } from '../utils/dates.js';
+import { DAY_MS, windowEndingAt } from '../domain/insight/features.js';
 import { readBuckets, type TradeBucket } from './TradeBuckets.js';
 import { trust } from '../domain/marketStats.js';
 import { findIndexValue, upsertIndex } from '../repositories/marketIndex.repository.js';
@@ -95,10 +96,17 @@ export async function buildIndex(
 ): Promise<{ value: number; itemsCount: number } | null> {
   const rows: Array<{ itemId: number; ret: number | null; trust: number }> = [];
 
+  // The index of a day is built from the buckets that closed before that day ended:
+  // the newest two overall would describe today, not the day being built (D32).
+  const end = new Date(day.getTime() + DAY_MS);
+
   for (let start = 0; start < items.length; start += READ_BATCH) {
     const batch = items.slice(start, start + READ_BATCH);
     const series = await Promise.all(
-      batch.map(async (itemId) => ({ itemId, buckets: await readBuckets(itemId, '30d') })),
+      batch.map(async (itemId) => ({
+        itemId,
+        buckets: windowEndingAt(await readBuckets(itemId, '30d'), end),
+      })),
     );
 
     for (const { itemId, buckets } of series) {

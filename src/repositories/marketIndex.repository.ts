@@ -38,6 +38,37 @@ export async function upsertIndex(row: MarketIndexRow): Promise<void> {
  * `value` is a `NUMERIC`, which Postgres hands back as text, so it is converted
  * here rather than at every call site.
  */
+/** One stored index day, as the fluctuation window reads it. */
+export interface MarketIndexRangeRow {
+  /** The UTC day, `YYYY-MM-DD`. */
+  day: string;
+  value: number;
+}
+
+/**
+ * The stored index of every day in the range, oldest first.
+ *
+ * The feature build reads the market return of each day a return partitions, so
+ * the whole window loads in one statement instead of one lookup per item-day.
+ * `day` comes back as text here (never a Date), so callers key their map by the
+ * same string the bucket days produce.
+ */
+export async function findIndexRange(
+  fromDay: string,
+  toDay: string,
+): Promise<MarketIndexRangeRow[]> {
+  const res = await query<{ day: string | Date; value: string | number }>(
+    `SELECT day::text AS day, value FROM market_index_daily
+     WHERE day >= $1 AND day <= $2 ORDER BY day`,
+    [fromDay, toDay],
+  );
+  return res.rows.map((row) => ({
+    day:
+      row.day instanceof Date ? row.day.toISOString().slice(0, 10) : String(row.day).slice(0, 10),
+    value: Number(row.value),
+  }));
+}
+
 export async function findIndexValue(day: string): Promise<number | null> {
   const res = await query<{ value: string | number | null }>(
     'SELECT value FROM market_index_daily WHERE day = $1',

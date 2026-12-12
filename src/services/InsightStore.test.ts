@@ -223,7 +223,7 @@ describe('InsightStore.produce', () => {
 
     const featuresSql = sqlOf('JOIN items i');
     expect(featuresSql).toContain('FROM item_features f');
-    expect(featuresSql).toContain("f.method_version = 'v2'");
+    expect(featuresSql).toContain("f.method_version = 'v3'");
     expect(featuresSql).toContain('f.period = ANY($2::text[])');
     expect(queryMock.mock.calls.find(([sql]) => String(sql).includes('JOIN items i'))?.[1]).toEqual(
       [AS_OF, ['30d']],

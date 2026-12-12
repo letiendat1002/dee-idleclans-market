@@ -15,7 +15,7 @@ import { choose, suppressEchoes } from '../domain/insight/select.js';
 import { renderPublic } from '../ui/insightCard.js';
 import { lastCompletedDay } from '../domain/insight/scan.js';
 import { utcDay } from '../utils/dates.js';
-import { buildAll } from '../services/featureBuild.service.js';
+import { buildAll, buildIndexForDay } from '../services/featureBuild.service.js';
 import { runJob } from './runner.js';
 import { errorMessage } from '../utils/errors.js';
 
@@ -99,6 +99,17 @@ export class MarketInsights {
     if (await InsightStore.hasFeatureDay(asOf)) return true;
 
     try {
+      // The index first: the day's feature rows read it (beta, residual,
+      // multiple). A failed index build leaves those null for the day but must
+      // not stop the level patterns, which never read it.
+      try {
+        await buildIndexForDay(asOf);
+      } catch (indexError) {
+        logger.error('insight market index could not be built', {
+          day: utcDay(asOf),
+          error: errorMessage(indexError),
+        });
+      }
       const built = await buildAll(asOf);
       logger.info('insight features built', {
         day: utcDay(asOf),

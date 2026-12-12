@@ -34,7 +34,7 @@ function firingRow(overrides: Partial<FeatureRow> = {}): FeatureRow {
       high: { value: 150, at: AS_OF },
       streak: 0,
     },
-    methodVersion: 'v2',
+    methodVersion: 'v3',
     ...overrides,
   };
 }
@@ -45,7 +45,7 @@ describe('findingsOf', () => {
       .map((finding) => finding.pattern)
       .sort();
 
-    expect(patterns).toEqual(['history_position', 'timeline_event']);
+    expect(patterns).toEqual(['history_position', 'isolated_move', 'timeline_event']);
   });
 
   it('keeps a level claim the measurement supports', () => {
@@ -65,38 +65,39 @@ describe('findingsOf', () => {
   });
 
   /*
-   * The readings the 30-day replay of 2026-11-30 produced. The set and the
-   * measurement must agree: a pattern may only join it on a measured pass, and
-   * a pattern the measurement fails may not be posted by argument.
+   * The readings the replay of 2026-12-12 produced (42-day window, per-day
+   * fluctuation). The set and the measurement must agree: a pattern may only
+   * join it on a measured pass, and a pattern the measurement fails may not be
+   * posted by argument.
    */
   it('posts exactly the patterns the recorded measurement passes', () => {
     const measured: Record<PricePattern, Reading> = {
       history_position: {
-        findings: 1585,
-        lift: 3.64,
-        heldAt3: 0.53,
-        reversion3: 0.45,
+        findings: 2414,
+        lift: 4.48,
+        heldAt3: 0.63,
+        reversion3: 0,
         retention: 1,
       },
       isolated_move: {
-        findings: 35,
-        lift: 78.22,
-        heldAt3: 0,
-        reversion3: 0.35,
-        retention: 0.26,
+        findings: 20,
+        lift: 94.45,
+        heldAt3: 0.2,
+        reversion3: 0.88,
+        retention: 0.47,
       },
       volume_regime: {
-        findings: 2,
-        lift: 4563,
+        findings: 3,
+        lift: 5037.33,
         heldAt3: 1,
-        reversion3: 0.01,
+        reversion3: 0.24,
         retention: 1.04,
       },
       timeline_event: {
-        findings: 1179,
-        lift: 4.27,
-        heldAt3: 0.48,
-        reversion3: 0.67,
+        findings: 1770,
+        lift: 5.45,
+        heldAt3: 0.58,
+        reversion3: 0.16,
         retention: 1,
       },
     };

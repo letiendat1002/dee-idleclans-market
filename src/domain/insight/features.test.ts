@@ -54,6 +54,7 @@ interface BuildInput {
   asOf: Date;
   buckets: TradeBucket[];
   marketRet: number | null;
+  marketByDay?: ReadonlyMap<string, number | null>;
   minBuckets: number;
 }
 
@@ -85,7 +86,7 @@ describe('buildFeatures', () => {
     expect(built.period).toBe('7d');
     expect(built.asOf).toBe(AS_OF);
     expect(built.buckets).toBe(2);
-    expect(built.methodVersion).toBe('v2');
+    expect(built.methodVersion).toBe('v3');
   });
 
   it('answers null when the window holds fewer buckets than allowed', () => {
@@ -194,9 +195,14 @@ describe('buildFeatures', () => {
 
   it('answers no multiple when the residuals do not move', () => {
     // Every step rises by exactly 50%, so every residual is exactly zero.
+    const buckets = daily([100, 150, 225, 337.5]);
+    const marketByDay = new Map(
+      buckets.slice(1).map((bucket) => [bucket.bucketAt.toISOString().slice(0, 10), 0.5]),
+    );
     const built = row({
-      buckets: daily([100, 150, 225, 337.5]),
+      buckets,
       marketRet: 0.5,
+      marketByDay,
       minBuckets: 4,
     });
 
@@ -208,9 +214,14 @@ describe('buildFeatures', () => {
 
   it('answers a multiple when the residuals move', () => {
     // The four returns are 0.5, 0.25, 0.125 and 0.0625.
+    const buckets = daily([100, 150, 187.5, 210.9375, 224.12109375]);
+    const marketByDay = new Map(
+      buckets.slice(1).map((bucket) => [bucket.bucketAt.toISOString().slice(0, 10), 0.25]),
+    );
     const built = row({
-      buckets: daily([100, 150, 187.5, 210.9375, 224.12109375]),
+      buckets,
       marketRet: 0.25,
+      marketByDay,
       minBuckets: 5,
     });
 
@@ -223,6 +234,43 @@ describe('buildFeatures', () => {
     expect(built.fluctuation).toBeCloseTo(1.4826 * 0.09375, 10);
     expect(built.multiple).toBeCloseTo(Math.abs(expectedResidual) / (1.4826 * 0.09375), 10);
     expect(Number.isFinite(built.multiple)).toBe(true);
+  });
+
+  it("measures fluctuation against each return day's own market move", () => {
+    // The four returns are 0.5, 0.25, 0.125 and 0.0625; the market moved by a
+    // different amount on each day. Subtracting the claim day's 0.25 from every
+    // return would leave the MAD of the raw returns; the per-day residuals are
+    // 15/104, 15/208, 15/416 and -48/416, whose MAD is 22.5/416.
+    const buckets = daily([100, 150, 187.5, 210.9375, 224.12109375]);
+    const market = [0.5, 0.25, 0.125, 0.25];
+    const marketByDay = new Map(
+      buckets
+        .slice(1)
+        .map((bucket, index) => [bucket.bucketAt.toISOString().slice(0, 10), market[index] ?? 0]),
+    );
+    const built = row({ buckets, marketRet: 0.25, marketByDay, minBuckets: 5 });
+
+    expect(built.fluctuation).toBeCloseTo(1.4826 * (22.5 / 416), 10);
+    expect(built.multiple).toBeCloseTo(48 / (1.4826 * 22.5), 10);
+  });
+
+  it('leaves days without a market return out of the fluctuation window', () => {
+    const buckets = daily([100, 150, 187.5, 210.9375, 224.12109375]);
+    const onlyLastDay = new Map([[buckets[4].bucketAt.toISOString().slice(0, 10), 0.25]]);
+    const sparse = row({ buckets, marketRet: 0.25, marketByDay: onlyLastDay, minBuckets: 5 });
+
+    // Beta and residual still answer for the claim day; fluctuation needs
+    // three residuals, so one covered day is not enough.
+    expect(sparse.beta).not.toBeNull();
+    expect(sparse.fluctuation).toBeNull();
+    expect(sparse.multiple).toBeNull();
+
+    const threeDays = new Map(
+      buckets.slice(2).map((bucket) => [bucket.bucketAt.toISOString().slice(0, 10), 0.25]),
+    );
+    const built = row({ buckets, marketRet: 0.25, marketByDay: threeDays, minBuckets: 5 });
+    expect(built.fluctuation).not.toBeNull();
+    expect(built.multiple).not.toBeNull();
   });
 
   it('keeps the weekly window of a year in weeks', () => {
