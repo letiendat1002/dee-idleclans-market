@@ -4,6 +4,7 @@ import {
   GatewayIntentBits,
   ActivityType,
   Status,
+  MessageFlags,
   type AutocompleteInteraction,
   type ChatInputCommandInteraction,
   type SlashCommandOptionsOnlyBuilder,
@@ -81,6 +82,8 @@ import { DigestSettings } from './services/DigestSettings.js';
 import { InsightSettings } from './services/InsightSettings.js';
 import { VaultLog } from './services/VaultLog.js';
 import { recordCommand, recordGuilds } from './services/BotStats.js';
+import { SnapshotRepository } from './repositories/snapshot.repository.js';
+import { assessBootGap, BOOT_NOTICE_MIN_GAP_MINUTES } from './domain/bootGap.js';
 import { beat } from './utils/heartbeat.js';
 import { loginWithRetry } from './utils/login.js';
 
@@ -186,6 +189,39 @@ client.on(Events.ChannelDelete, (channel) => {
   });
 });
 
+/**
+ * Explain a long silence in the updates channel.
+ *
+ * The gap since the newest snapshot says whether the whole pipeline was down
+ * or only this process was: a watchdog-restarted hang leaves the collector
+ * polling, so the gap stays at the poll cadence and the watchdog's own
+ * notices already cover it. Posted only when an updates channel is
+ * configured; the gap is logged either way, and a failed notice never blocks
+ * the boot.
+ */
+async function announceBootGap(client: Client): Promise<void> {
+  const rawThreshold = process.env.BOOT_NOTICE_MIN_GAP_MIN;
+  const parsed =
+    rawThreshold === undefined || rawThreshold === '' ? Number.NaN : Number(rawThreshold);
+  const minGapMinutes =
+    Number.isFinite(parsed) && parsed >= 0 ? parsed : BOOT_NOTICE_MIN_GAP_MINUTES;
+
+  const gap = assessBootGap(await SnapshotRepository.latestSnapshotAt(), new Date(), minGapMinutes);
+  const channelId = process.env.UPDATES_CHANNEL_ID;
+
+  logger.info('boot gap', {
+    gapMinutes: gap.gapMinutes,
+    notified: gap.shouldNotify && Boolean(channelId),
+  });
+
+  if (!gap.shouldNotify || !channelId) return;
+
+  const channel = await client.channels.fetch(channelId);
+  if (channel?.isTextBased() && 'send' in channel) {
+    await channel.send({ content: gap.line, flags: MessageFlags.SuppressNotifications });
+  }
+}
+
 client.once('clientReady', async () => {
   logger.info(`Logged in as ${client.user?.tag}`);
 
@@ -258,6 +294,12 @@ client.once('clientReady', async () => {
     await registerCommands(client.guilds.cache.map((guild) => guild.id));
   } catch (err) {
     logger.error('Command registration failed', { error: err });
+  }
+
+  try {
+    await announceBootGap(client);
+  } catch (err) {
+    logger.warn('Boot notice not posted', { error: errorMessage(err) });
   }
 
   // The collector owns market polling now. This heartbeat only proves the bot's
