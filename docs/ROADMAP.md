@@ -281,7 +281,7 @@ snapshot 36 s, schema `021`, 9 commands; gate **909/909** tests (55 files).
 | bytes per snapshot row | ~153 B (heap + indexes) | 328 MB / 2.25 M rows, 2026-11-25 |
 | upstream limits | 50 req/min/IP, 500 max limit on clan log | `DATA-PROVENANCE.md` |
 | guilds, commands | **1 guild (HORDE), 8 global slash commands**; the dev app is a separate application | Discord API 2026-11-25 |
-| tests | **827 across 49 files**; coverage 89.49 / 79.15 / 91.18 / 90.74 | `npm run coverage`, 2026-12-01 |
+| tests | **933 across 58 files** — 916 pass, 17 skipped (DB-gated); the DB files need a live Postgres, which CI supplies | `npm test`, 2026-12-12 without a container; coverage 89.49 / 79.15 / 91.18 / 90.74 measured 2026-12-01 |
 | trade-average cache | 5 min TTL; miss 2 942 ms, hit 1 ms; 20/min budget, 21st = `null` in 1 ms | in-container probe 2026-11-21 |
 | 24 h window coverage | **453 458 rows over 24.0 h; 0 gaps > 20 min, largest gap 6 min (the 1.3.0 deploy)** | live query on `dee`, 2026-11-25 |
 | newest-poll read | `DISTINCT ON` over 5.08 M rows **963 ms** → `WHERE captured_at = (SELECT MAX(captured_at) …)` **2.98 ms** | psql on `dee`, 2026-12-01 |
@@ -295,7 +295,7 @@ Checked on the machine and in git, not inferred from docs. Re-check only if real
 | Fact | Value |
 | --- | --- |
 | branches | `master` (origin HEAD), `develop` (working), `production` (deploy) |
-| divergence | `develop` is **51 commits ahead** of `origin/production` |
+| divergence | `develop` and `origin/production` are **level at `b4c1c7c`** (2026-12-12); merge-back PR #282 records the `v1.9.5` release merge |
 | `dist/` and `node_modules/` | gitignored, so a deploy host **must** run `npm ci && npm run build` before the image build |
 | migrations | each `.sql` is applied by one `pool.query(file)` — a multi-statement file is one implicit Postgres transaction, but the `schema_migrations` insert is a separate statement, so a crash between the two replays the file and must stay idempotent |
 | test DB | none — tests mock `db/pool.js`; SQL correctness is checked against the live container |
@@ -339,10 +339,16 @@ suspend (spot check returned to 194 ms), and 10k Discord fanout is not measurabl
 `v1.9.3` deployed on 2026-12-06 and `v1.9.4` followed the same day; read the real production numbers
 for 24–72 h. The private report/evidence is `tasks/perf-scale/` in `dee-idleclans-private`.
 
-**`v1.9.4` is the production head** (`81dbd2a`, 2026-12-06). `v1.9.3` (`270a6b9`) carries the perf
-work; `v1.9.2` (`cec5a4f`) carries `loginWithRetry` (PR #198), so a boot whose DNS is not up yet
-cannot leave the bot online-less but healthy — measured after the power cut, six minutes offline.
-Production 24–72 h numbers are still being read. The next release is whatever the next code change is.
+**`v1.9.5` is the production head** (`b4c1c7c`, 2026-12-11) and changes layout only: every SQL
+statement now lives in `src/repositories/*.repository.ts`, the pure logic in `src/domain/`, and all
+four scheduled jobs run through `src/jobs/runner.ts` behind a Postgres advisory lock — same
+statements, same numbers, same copy, no schema or dependency change. It also enforces
+`no-explicit-any`, logs the gateway lifecycle, and carries the twelve-row smoke pass that followed
+the refactor. `v1.9.4` (`81dbd2a`) carries the alert-fanout hardening, `v1.9.3` (`270a6b9`) the perf
+work, and `v1.9.2` (`cec5a4f`) `loginWithRetry` (PR #198), so a boot whose DNS is not up yet cannot
+leave the bot online-less but healthy — measured after the power cut, six minutes offline.
+Production numbers for `v1.9.5` are still being read; the release evidence lives in the private
+repo. The next release is whatever the next code change is.
 
 Open on purpose in `docs/DEFERRED.md`: D1 (one process), D5 (three `.env` copies), D30 (`/insight`
 scope after the dry-sell-side measurement), D32 (no residual/market index). If a restored todo list
@@ -352,6 +358,7 @@ disagrees with this file, this file wins.
 
 | Date | What landed | Evidence |
 | --- | --- | --- |
+| 2026-12-11 | **Release `v1.9.5` — code layout only, behavior identical**: mọi câu SQL vào `src/repositories/*.repository.ts`, logic thuần vào `src/domain/`, bốn job định kỳ chạy qua `src/jobs/runner.ts` sau Postgres advisory lock; compose ghi rõ bot chạy một replica vì lock giữ theo lần chạy. Thêm `no-explicit-any` được enforce, gateway lifecycle được log (dispatch stall đo được, park như accepted risk), và smoke pass 12 dòng sau refactor. Không đổi statement/số/copy/schema/dependency | PR #278 (`e2629a9`) refactor → #279 (`8ef22eb`) smoke pass → #280 (`89ccbab`) release, merge `b4c1c7c`, tag `v1.9.5`; `version guard` + `release notify` success; CI `tests` trên `production` success; **933** test (58 file: 916 pass, 17 DB-gated); merge-back #282 |
 | 2026-12-06 | **Release `v1.9.4` — alert fanout hardening lên production**: transient/permanent Discord errors tách đúng, Redis claim + sent receipt, cached DM channel gửi một REST POST với stale fallback, shared averages budget, wall cap 110 s, metrics `discord.dm_*`; mặc định 25 DM/tick ở 1 s, schema/dependency/upstream không đổi | PR #265 bump `faf44a6` → #266 release, merge `81dbd2a`, tag `v1.9.4`, deploy `81dbd2ab` lúc `16:52:42Z`; 4/4 healthy, restarts 0, 0 error/30m, snapshot 36 s, schema `021_bot_daily`, 9 commands; **909/909** test (55 file); `version-guard` + `release-notify` + Release object success; merge-back #267 `0bcdcaf`; 24–72 h metrics pending |
 | 2026-12-06 | **Release `v1.9.3` — perf Phase 1+2 lên production**: SQL aggregate cho digest, series chỉ đọc cho alert bắn, metrics bounded; output/threshold/schedule/upstream/schema không đổi | PR #261/#262, merge `270a6b9`, tag `v1.9.3`, deploy `270a6b96`; 4/4 healthy, restarts 0, 0 error/15m, snapshot 64 s, 9 commands, backup 96M uploaded; cgroup 37,18/22,38 MiB, process RSS 96,69→98,38 MB (khác metric); 24–72 h pending |
 | 2026-12-06 | **Perf track verification — bằng chứng thay vì suy luận**: exhaustive equivalence 634 item × 24 h/7 d/30 d (**0 stats mismatch, 0 signal mismatch**, tới 3,68 M dòng aggregate, không seq scan); 1 200 property case; failure matrix timeout history/aggregate; live dev `/watch` → DM `Cursed flax` at 115g < 116g (404 snapshots, avg 119g, range 113–152g) → `/unwatch` sạch; digest thật `Market Watch — 19:24 UTC` 112 item / 5 moves; 10k watch no-fire vẫn **3 query**; gate **871/871** (53 file). 8 h soak xong: 852 sample / 7,09 h runtime, 0 error/restart, RSS **+0,298 MB/h**, p95 399 ms sau host suspend, spot-check 194 ms; 10k fanout chưa đo | PR #257 merge `d1d49c2`; report `VERIFICATION-REPORT.md` + evidence trong private repo; **chưa release** |
