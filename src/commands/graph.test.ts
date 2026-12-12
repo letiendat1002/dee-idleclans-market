@@ -196,6 +196,14 @@ describe('/graph item', () => {
     );
   });
 
+  it('names the dashed rule as the median of the window averages', async () => {
+    const { interaction, editReply } = fakeHandle();
+
+    await handle(interaction);
+
+    expect(lastEmbed(editReply).description).toContain('Dashed: median of the 3 window averages');
+  });
+
   it('prints the last bucket, the traded range and the units in a fence', async () => {
     const { interaction, editReply } = fakeHandle();
 
@@ -206,6 +214,15 @@ describe('/graph item', () => {
     expect(description).toContain('low    95g');
     expect(description).toContain('high   160g');
     expect(description).toContain('volume 30 units');
+  });
+
+  it('prints the median of the window averages next to the last bucket', async () => {
+    const { interaction, editReply } = fakeHandle();
+
+    await handle(interaction);
+
+    // windows 100, 120, 150: the middle window's average is the median
+    expect(lastEmbed(editReply).description).toContain('median 120g');
   });
 
   it('states the change from the first bucket to the last, and the traded range', async () => {
@@ -275,6 +292,15 @@ describe('/graph item', () => {
     expect(lastEmbed(editReply).description).toContain('last   150g');
   });
 
+  it('answers the mean of the two middle windows when the count is even', async () => {
+    getHistory.mockResolvedValue(buckets([{ avg: 100 }, { avg: 150 }]));
+    const { interaction, editReply } = fakeHandle();
+
+    await handle(interaction);
+
+    expect(lastEmbed(editReply).description).toContain('median 125g');
+  });
+
   it('says a single bucket in words instead of drawing a dot', async () => {
     getHistory.mockResolvedValue(buckets([{ avg: 100 }]));
     const { interaction, editReply } = fakeHandle();
@@ -282,6 +308,7 @@ describe('/graph item', () => {
     await handle(interaction);
 
     expect(lastEmbed(editReply).description).toContain('Only one window has a traded price');
+    expect(lastEmbed(editReply).description).not.toContain('median');
     expect(editReply.mock.calls.at(-1)?.[0].files).toBeUndefined();
   });
 

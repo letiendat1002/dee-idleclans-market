@@ -38,6 +38,7 @@ import { createLogger } from '../utils/logger.js';
 import { answerRefusal } from '../ui/guard.js';
 import { COLORS, brandAuthor, formatMoney, selfAvatar } from '../ui/theme.js';
 import { renderHistoryPng, tradedRange, type HistoryPoint } from '../ui/chartHistory.js';
+import { median } from '../domain/insight/stats.js';
 import { postToChannel, shareButton, type ChannelCard } from '../ui/share.js';
 
 const logger = createLogger('GRAPH');
@@ -184,8 +185,16 @@ async function renderCard(
   const totalVolume = points.reduce((sum, point) => sum + point.volume, 0);
   const span = `${stamp(points[0].at, range)} → ${stamp(last.at, range)}`;
 
+  // The middle of the series the line draws: one window counting once, and the
+  // same two-windows-minimum as the picture itself.
+  const medianPrice = points.length >= 2 ? median(points.map((point) => point.avg)) : null;
+
   // Every mark in the picture is named here: the picture carries no text.
-  const lines: string[] = ['Line: average traded price · Bars: units traded'];
+  const marks = ['Line: average traded price', 'Bars: units traded'];
+  if (medianPrice !== null) {
+    marks.push(`Dashed: median of the ${points.length} window averages`);
+  }
+  const lines: string[] = [marks.join(' · ')];
 
   if (change !== null && traded !== null) {
     lines.push(
@@ -194,6 +203,7 @@ async function renderCard(
   }
 
   const summary: Array<[string, string]> = [['last', formatMoney(last.avg)]];
+  if (medianPrice !== null) summary.push(['median', formatMoney(medianPrice)]);
   if (traded !== null)
     summary.push(['low', formatMoney(traded.low)], ['high', formatMoney(traded.high)]);
   summary.push(['volume', `${formatUnits(totalVolume)} units`]);
@@ -209,7 +219,7 @@ async function renderCard(
       text: `Traded prices · one point per ${bucket} · last ${stamp(last.at, range)} UTC`,
     });
 
-  const png = renderHistoryPng(points);
+  const png = renderHistoryPng(points, medianPrice);
   if (png === null) {
     lines.push('-# Only one window has a traded price, so there is nothing to draw yet.');
     embed.setDescription(lines.join('\n'));
