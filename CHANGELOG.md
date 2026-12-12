@@ -14,6 +14,13 @@ referenced here; it keeps its own history.
 
 ## [Unreleased]
 
+### Added
+- Boot notice (D33a): when the bot starts after a silence of at least ten minutes since the newest
+  snapshot, it posts one silent line to the updates channel naming the gap and the last snapshot
+  clock. Configured by `UPDATES_CHANNEL_ID` and `BOOT_NOTICE_MIN_GAP_MIN`; unset, it only logs.
+- The bot pings `BOT_HEALTHCHECK_URL` every five minutes when configured (D33b), so the external
+  check going red means the bot itself stopped, not only the host.
+
 ## [1.10.0] - 2026-12-12
 
 ### Added
