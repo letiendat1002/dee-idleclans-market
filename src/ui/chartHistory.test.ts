@@ -13,6 +13,7 @@ const PANEL = [0x0b, 0x16, 0x22];
 const ACCENT = [0xf0, 0xb4, 0x29];
 const AREA = [38, 41, 35];
 const BAR = [68, 81, 92];
+const CUT = [150, 166, 175];
 
 function series(rows: Array<Partial<HistoryPoint>>): HistoryPoint[] {
   const start = Date.parse('2026-11-22T09:00:00Z');
@@ -214,6 +215,33 @@ describe('renderHistoryPng', () => {
 
     // the band is 29 px tall, so the tallest bar reaches y = 260 - 29 = 231
     expect(rowsOf(png, BAR)[0]).toBeLessThanOrEqual(232);
+  });
+
+  it('draws a dashed rule at the median, between the lowest and the highest price', () => {
+    const png = renderHistoryPng(series([{ avg: 100 }, { avg: 150 }]), 125) as Buffer;
+    const cut = rowsOf(png, CUT);
+    const amber = rowsOf(png, ACCENT);
+
+    expect(cut).toHaveLength(1);
+    // below the highest price, above the lowest: the middle of the series
+    expect(cut[0]).toBeGreaterThan(amber[0]);
+    expect(cut[0]).toBeLessThan(amber[amber.length - 1]);
+  });
+
+  it('draws the rule dashed, not as a solid line', () => {
+    const png = renderHistoryPng(series([{ avg: 100 }, { avg: 150 }]), 125) as Buffer;
+    const columns = columnsOf(png, CUT);
+
+    expect(columns.length).toBeGreaterThan(0);
+    expect(columns.length).toBeLessThan(CHART_WIDTH - 16);
+    // a dash is on, off, on again: some two present columns leave a gap
+    expect(columns.some((x, index) => index > 0 && x - columns[index - 1] > 1)).toBe(true);
+  });
+
+  it('draws no rule when the caller has no median', () => {
+    const png = renderHistoryPng(series([{ avg: 100 }, { avg: 150 }])) as Buffer;
+
+    expect(rowsOf(png, CUT)).toHaveLength(0);
   });
 });
 
