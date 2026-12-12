@@ -11,14 +11,15 @@ data can support, and every decision that shaped it. Read it before changing a s
 | Element | Meaning |
 |---|---|
 | title | `<item> — average traded price, last <window>` |
-| first line | names both marks: `Line: average traded price · Bars: units traded` |
+| first line | names every mark: `Line: average traded price · Bars: units traded · Dashed: median of the 49 window averages` |
 | meta line | the change from the first bucket to the last, and the price range that traded |
 | `last` | the average traded price of the newest bucket |
+| `median` | the middle of the window averages, unweighted — one window counts once (only with 2+ windows) |
 | `low` / `high` | the lowest and highest price any bucket traded at |
 | `volume` | units traded across the window |
 | second subtext | how many windows traded, and the span they cover |
 | footer | the series, the point spacing, and the newest window |
-| image | 900×260 PNG: the average traded price as a line with a wash under it, volume bars below |
+| image | 900×260 PNG: the average traded price as a line with a wash under it, a dashed slate rule at the median, volume bars below |
 
 ## The series is the game's, not ours
 
@@ -61,6 +62,7 @@ network call, no rate limit, no dependency, and the same bytes every time.
 
 | Date | Decision | Why |
 |---|---|---|
+| 2026-12-12 | The median of the window averages is a dashed rule and a fence row | the middle of the series the line draws, unweighted — one window counts once, whatever it traded. A rule, not a second line: two lines on one scale compress each other (2026-11-20). It is a median of bucket averages, never of individual sales — the vendor publishes aggregates only |
 | 2026-11-30 | The low–high ribbon is gone; the range is a number only | it was a second, unlabeled encoding of a range the meta line already prints, drawn over the wash so it read as data and squeezed the line the title promises. The price scale now fits the average alone |
 | 2026-11-29 | Each bucket's low–high is a dim ribbon behind the average | the caption already prints the traded range; the ribbon shows where in the window it happened. Not candlesticks — no open or close — and the price scale now includes the buckets' lows and highs, so a ribbon cannot fall outside the plot |
 | 2026-11-22 | Series moved from our own `price_snapshots` / `price_daily` to the game's trade history | our tables start 2026-11-12, so a year view was impossible; the game publishes a year, at weekly resolution |
@@ -76,6 +78,7 @@ network call, no rate limit, no dependency, and the same bytes every time.
   backfilled from this endpoint (D29): its open/close/low/high are ask-based, the endpoint is
   trade-based, and a year of weekly trade averages is not a year of daily closes.
 - A year view is weekly. A one-week spike is invisible in it.
+- The median is of the bucket averages, never of individual sales: this endpoint aggregates.
 - Our own `price_daily` and `price_snapshots` remain the source for alerts and the digest; they
   answer "what is listed now", which the trade history never does.
 

@@ -68,6 +68,9 @@ const AREA = blend(PANEL, ACCENT, 0.12);
 /** The volume bars at 35%. */
 const BAR = blend(PANEL, SLATE, 0.35);
 
+/** The median rule: a light slate that reads on the panel and never competes with the amber. */
+const CUT = blend(PANEL, SLATE, 0.85);
+
 /**
  * One colour as a single 32-bit word, in the order its bytes sit in memory.
  *
@@ -84,6 +87,7 @@ const PANEL_WORD = wordOf(PANEL);
 const AREA_WORD = wordOf(AREA);
 const ACCENT_WORD = wordOf(ACCENT);
 const BAR_WORD = wordOf(BAR);
+const CUT_WORD = wordOf(CUT);
 
 /** CRC-32 table for PNG chunks, built once. */
 const CRC_TABLE = (() => {
@@ -142,8 +146,14 @@ export function encodePng(width: number, height: number, rgba: Buffer): Buffer {
  * One bucket is a number, not a trend: the caller says so in words instead of
  * drawing a dot. A bucket with no average is dropped, because the game omits a
  * window in which nothing traded rather than publishing a zero.
+ *
+ * A median price, when the caller has one, is drawn as a dashed rule across
+ * the price band: the middle of the series, not a second series.
  */
-export function renderHistoryPng(points: HistoryPoint[]): Buffer | null {
+export function renderHistoryPng(
+  points: HistoryPoint[],
+  medianPrice: number | null = null,
+): Buffer | null {
   const drawn = points.filter((point) => Number.isFinite(point.avg) && point.avg > 0);
   if (drawn.length < 2) return null;
 
@@ -197,6 +207,11 @@ export function renderHistoryPng(points: HistoryPoint[]): Buffer | null {
   const lastX = Math.round(PLOT_RIGHT * SCALE);
   const halfStroke = SCALE;
 
+  // The wash first, the median rule second, the price line last: the rule
+  // survives the wash under the price, and the amber stays the dominant mark
+  // where the two cross.
+  const lineRows = new Int32Array(lastX - firstX + 1);
+
   for (let x = firstX; x <= lastX; x++) {
     const position = (x / SCALE - PLOT_LEFT) / step;
     const index = Math.min(drawn.length - 2, Math.max(0, Math.floor(position)));
@@ -204,11 +219,32 @@ export function renderHistoryPng(points: HistoryPoint[]): Buffer | null {
     const y =
       yAt(drawn[index].avg) + (yAt(drawn[index + 1].avg) - yAt(drawn[index].avg)) * fraction;
     const line = Math.round(y * SCALE);
+    lineRows[x - firstX] = line;
 
     for (let fillY = Math.max(0, line); fillY < PRICE_BOTTOM * SCALE; fillY++) {
       device[fillY * deviceWidth + x] = AREA_WORD;
     }
+  }
 
+  if (medianPrice !== null && Number.isFinite(medianPrice)) {
+    // Two device rows, aligned to an even row, so the 4-tap downsample keeps
+    // the colour: an odd start would split the rule across two output rows.
+    const row = Math.round(yAt(medianPrice) * SCALE);
+    const cutTop = Math.min(
+      Math.max(row - (row % 2), PRICE_TOP * SCALE),
+      (PRICE_BOTTOM - 1) * SCALE,
+    );
+    for (let x = firstX; x <= lastX; x++) {
+      // 12 device pixels on, 12 off; the dash starts on an even device column,
+      // so every output pixel's two device columns fall in the same phase.
+      if ((x - firstX) % 24 >= 12) continue;
+      paint(x, cutTop, CUT_WORD);
+      paint(x, cutTop + 1, CUT_WORD);
+    }
+  }
+
+  for (let x = firstX; x <= lastX; x++) {
+    const line = lineRows[x - firstX];
     for (let dy = -halfStroke; dy <= halfStroke; dy++) paint(x, line + dy, ACCENT_WORD);
   }
 
