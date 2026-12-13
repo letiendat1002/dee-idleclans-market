@@ -12,6 +12,7 @@
  * spends the vendor's budget.
  */
 import {
+  pruneDayBucketsOlderThan,
   stalePairs,
   upsertBuckets,
   type Period,
@@ -44,6 +45,12 @@ const SLICE_SIZE = 10;
 
 /** How many null answers in a row mean the vendor's minute budget is spent. */
 const BUDGET_MISSES = 3;
+
+/** How often day buckets past their retention are pruned. */
+const PRUNE_INTERVAL_MS = 24 * 3_600_000;
+
+/** How many days of day buckets (`1d`) are kept: long enough to measure over, short enough to stay small. */
+const DAY_BUCKET_RETENTION_DAYS = 45;
 
 /** How the caller asks the vendor for one item's history. */
 export type FetchHistory = (itemId: number, period: Period) => Promise<TradeHistoryRow[] | null>;
@@ -169,6 +176,7 @@ export class TradeIngestJob {
   private static timer: NodeJS.Timeout | null = null;
   private static ticking = false;
   private static fetch: FetchHistory | undefined;
+  private static pruneTimer: NodeJS.Timeout | null = null;
 
   /** Start the scheduler: one pass now, then one per interval. */
   static async start(fetch: FetchHistory, intervalMs = DEFAULT_INTERVAL_MS): Promise<void> {
@@ -178,6 +186,10 @@ export class TradeIngestJob {
       void TradeIngestJob.tick();
     }, intervalMs);
     void TradeIngestJob.tick();
+    void TradeIngestJob.pruneDayBuckets();
+    TradeIngestJob.pruneTimer = setInterval(() => {
+      void TradeIngestJob.pruneDayBuckets();
+    }, PRUNE_INTERVAL_MS);
     logger.info(`trade ingest scheduler started, interval ${intervalMs / 1000}s`);
   }
 
@@ -190,6 +202,10 @@ export class TradeIngestJob {
     if (TradeIngestJob.timer) {
       clearInterval(TradeIngestJob.timer);
       TradeIngestJob.timer = null;
+    }
+    if (TradeIngestJob.pruneTimer) {
+      clearInterval(TradeIngestJob.pruneTimer);
+      TradeIngestJob.pruneTimer = null;
     }
   }
 
@@ -214,6 +230,21 @@ export class TradeIngestJob {
       });
     } finally {
       TradeIngestJob.ticking = false;
+    }
+  }
+
+  /** Drop day buckets past their retention; a failed prune logs and the ingest carries on. */
+  private static async pruneDayBuckets(): Promise<void> {
+    try {
+      const deleted = await pruneDayBucketsOlderThan(DAY_BUCKET_RETENTION_DAYS);
+      if (deleted > 0) {
+        logger.info('day trade buckets pruned', {
+          deleted,
+          retentionDays: DAY_BUCKET_RETENTION_DAYS,
+        });
+      }
+    } catch (err) {
+      logger.error('day trade bucket prune failed', { error: errorMessage(err) });
     }
   }
 
