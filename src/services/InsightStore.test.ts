@@ -516,17 +516,23 @@ describe('InsightStore.digestEchoes', () => {
 });
 
 describe('InsightStore.produceHot', () => {
-  /** One hot-move statistics row, shaped as the repository aggregate returns it. */
+  /**
+   * One hot-move statistics row, shaped as Postgres returns it.
+   *
+   * The return, median and MAD arrive as numeric strings; the repository maps
+   * them to numbers, and a flat item's zero return must stay a zero (not a
+   * mover) or the cross-section scale collapses to nothing.
+   */
   function hotStat(itemId: number, lastRet: number): Record<string, unknown> {
     return {
       item_id: itemId,
       last_ask: '115',
       last_at: new Date('2026-12-12T14:30:00.000Z'),
-      last_ret: lastRet,
+      last_ret: String(lastRet),
       prev_ask: '106',
       samples: 192,
-      med: 0,
-      mad: 0.01,
+      med: '0',
+      mad: '0.01',
     };
   }
 
@@ -537,6 +543,9 @@ describe('InsightStore.produceHot', () => {
         ...[-0.004, -0.003, -0.002, -0.001, 0.001, 0.002, 0.003, 0.004, 0.005, 0.006].map(
           (ret, index) => hotStat(12 + index, ret),
         ),
+        // Fifteen flat items: their "0" returns are not moves and must not
+        // enter the cross-section scale.
+        ...Array.from({ length: 15 }, (_, index) => hotStat(30 + index, 0)),
       ],
       itemNames: [{ item_id: 11, name: 'Iron ore' }],
     });
