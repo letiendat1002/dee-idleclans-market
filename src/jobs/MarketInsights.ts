@@ -78,11 +78,14 @@ export class MarketInsights {
     if (subscriptions.length === 0) return;
 
     const asOf = lastCompletedDay(now);
-    if (!(await MarketInsights.ensureFeatures(asOf))) return;
-
-    const produced = await InsightStore.produce(now);
-    if (produced.queued > 0) {
-      logger.info('insights queued', { queued: produced.queued, day: utcDay(asOf) });
+    // The daily tier reads the feature rows; the hot tier does not, so a failed
+    // daily build stops only the daily half of the pass.
+    const featuresReady = await MarketInsights.ensureFeatures(asOf);
+    if (featuresReady) {
+      const produced = await InsightStore.produce(now);
+      if (produced.queued > 0) {
+        logger.info('insights queued', { queued: produced.queued, day: utcDay(asOf) });
+      }
     }
 
     const hot = await InsightStore.produceHot(now);
@@ -93,7 +96,9 @@ export class MarketInsights {
     }
 
     for (const subscription of subscriptions) {
-      await MarketInsights.postToChannel(client, subscription, now);
+      if (featuresReady) {
+        await MarketInsights.postToChannel(client, subscription, now);
+      }
       await MarketInsights.postHotToChannel(client, subscription, now);
     }
   }
@@ -101,11 +106,12 @@ export class MarketInsights {
   /**
    * Make sure the features of the day exist.
    *
-   * The claims are read from the stored features, so a day that was never built
-   * has no claims to make. The build is the one the feature job runs, so there
-   * is one method and one set of numbers. A build that fails leaves the day
-   * without claims: the job logs it and posts nothing rather than posting half
-   * a day.
+   * The daily claims are read from the stored features, so a day that was never
+   * built has no daily claims to make. The build is the one the feature job
+   * runs, so there is one method and one set of numbers. A failed build leaves
+   * the day without daily claims — the job logs it and the pass posts no daily
+   * card rather than posting half a day. The hot tier never reads this build
+   * (its context line is optional), so it is not held back by the failure.
    */
   private static async ensureFeatures(asOf: Date): Promise<boolean> {
     if (await InsightStore.hasFeatureDay(asOf)) return true;

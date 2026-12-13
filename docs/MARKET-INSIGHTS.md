@@ -135,7 +135,9 @@ price in a quarter hour, and a scale over those zeros is zero). Measured by
 `scripts/insight-hot-measure.ts` over 28 days of dev snapshots at the shipped bars
 (move z ≥ 4, cross z ≥ 3): 114 firings (4.1/day), held@1 90%, lift@1 12.06×, median
 level-retention@1 1.00. A breakout cell measured the same way failed (lift 1.00× on 834
-firings, 30/day would flood the channel), so no breakout pattern ships.
+firings, 30/day would flood the channel), so no breakout pattern ships. A flat cross-section
+(cross MAD = 0) claims nothing; measured 2026-12-13 on dev snapshots over 289 fifteen-minute
+windows, no window with at least ten movers had a zero cross MAD, so the guard stays as is.
 
 Hot claims queue in the same `insights` table with `tier = 'hot'` (migration 022) and expire
 after 30 minutes instead of a day: a fifteen-minute move posted hours later is no longer hot.
@@ -174,7 +176,7 @@ channel. The job deletes a row only when the channel is missing from the guild c
 | State                   | Behaviour                                                                                                                                                          |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Empty day               | no candidate, no post; zero cards is valid                                                                                                                         |
-| Features missing        | `ensureFeatures` calls `buildAll`; a thrown build logs and `publish` returns before producing or posting                                                           |
+| Features missing        | `ensureFeatures` calls `buildAll`; a thrown build logs and skips only the daily produce/post — the hot tier, which never reads the feature rows, still scans and posts |
 | No channel              | `listSubscriptions()` is empty, so `publish` returns before any feature work                                                                                       |
 | Permission lost or gone | lost permission keeps the row and shows `off`; a channel missing from the cache is removed                                                                         |
 | Cold member cache       | `guild.members.me` is null, so one pass is skipped; the row stays                                                                                                  |
