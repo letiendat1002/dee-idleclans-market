@@ -83,7 +83,7 @@ export interface InsightDbRow {
 /** What a channel received of one item: the last card and the cards of the day. */
 export interface DeliveryStateDbRow {
   item_id: string | number;
-  last_delivered: Date | string;
+  last_delivered: Date | string | null;
   delivered_today: string | number;
   hot_posted_today: string | number;
 }
@@ -205,12 +205,17 @@ export class InsightRepository {
     );
   }
 
-  /** What a channel received: when it last heard about an item, and how many cards today. */
+  /**
+   * What a channel received: when it last heard about an item, and how many cards today.
+   * The last-heard time and the daily count read daily-tier deliveries only, so a hot card
+   * neither spends the daily quota nor stamps the item's daily cooldown; hot cards are
+   * counted apart for their own backstop.
+   */
   static async deliveryState(channelId: string, dayStart: Date): Promise<DeliveryStateDbRow[]> {
     const res = await query<DeliveryStateDbRow>(
       `SELECT i.item_id,
-              max(d.delivered_at) AS last_delivered,
-              count(*) FILTER (WHERE d.delivered_at >= $2) AS delivered_today,
+              max(d.delivered_at) FILTER (WHERE i.tier = 'daily') AS last_delivered,
+              count(*) FILTER (WHERE d.delivered_at >= $2 AND i.tier = 'daily') AS delivered_today,
               count(*) FILTER (WHERE d.delivered_at >= $2 AND i.tier = 'hot') AS hot_posted_today
        FROM insight_deliveries d
        JOIN insights i ON i.id = d.insight_id

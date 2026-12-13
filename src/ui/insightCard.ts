@@ -13,7 +13,7 @@
 import { EmbedBuilder } from 'discord.js';
 
 import { COLORS, ICONS, brandAuthor, formatMoney, formatUtcDayMonth } from './theme.js';
-import type { Period } from '../services/TradeBuckets.js';
+import type { Period } from '../domain/market.js';
 import type { Finding } from '../domain/insight/patterns.js';
 import type { HotSubject, InsightSubject } from '../domain/insight/types.js';
 

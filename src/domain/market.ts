@@ -18,3 +18,11 @@ export interface TradeBucket {
   units: number | null;
   source: 'vendor' | 'derived';
 }
+
+/** The game's own trade-price averages for one item, over its own windows. */
+export interface PriceAverages {
+  avg1d: number | null;
+  avg7d: number | null;
+  avg30d: number | null;
+  tradeVolume1d: number | null;
+}

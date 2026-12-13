@@ -112,9 +112,11 @@ Iron ore — 29 Nov
   in the `cooldown_ms` the insert stores. `InsightStore` imports the same `cooldownMs(pattern)`, so
   the picker and the queue cannot drift.
 - **Daily cap** is `max_cards_per_day`, default `DEFAULT_MAX_CARDS_PER_DAY = 2`, bounds
-  `MIN_CARDS_PER_DAY = 0` to `MAX_CARDS_PER_DAY = 5` (migration 018). `deliveryState` counts deliveries
-  since 00:00 UTC, and `quota = cap - postedToday`. No `/insight` subcommand sets the cap today; the
-  cap is the default 2, and the column is what the pass reads.
+  `MIN_CARDS_PER_DAY = 0` to `MAX_CARDS_PER_DAY = 5` (migration 018). `deliveryState` counts the
+  day's daily-tier deliveries since 00:00 UTC, and `quota = cap - postedToday`; the item cooldown
+  reads those same daily-tier deliveries, so a hot card neither spends the daily quota nor stamps
+  the item cooldown (hot cards carry their own backstop count). No `/insight` subcommand sets the
+  cap today; the cap is the default 2, and the column is what the pass reads.
 - **Rate cap** is `interval_min`, `DEFAULT_INTERVAL_MIN = 240`, `MIN_INTERVAL_MIN = 60`,
   `MAX_INTERVAL_MIN = 1440`. A channel is due when `lastSentAt` is null or elapsed time is at least
   `intervalMin × 60_000`.

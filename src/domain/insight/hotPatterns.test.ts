@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 
-import { detectHotMoves, type HotMoveStat } from './hotPatterns.js';
+import { DEFAULT_HOT_THRESHOLDS, detectHotMoves, type HotMoveStat } from './hotPatterns.js';
 
 /** The moment every stat claims to be read at. */
 const AT = new Date('2026-12-12T14:30:00.000Z');
@@ -78,5 +78,71 @@ describe('detectHotMoves', () => {
     const few = flatMarket().slice(0, 5);
 
     expect(detectHotMoves([target, ...few])).toEqual([]);
+  });
+});
+
+/** Deterministic PRNG, so a property failure reproduces from the seed alone. */
+function mulberry32(seed: number): () => number {
+  let state = seed;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+describe('detectHotMoves properties', () => {
+  it('claims only finite, same-sign, over-bar moves under generated markets', () => {
+    const random = mulberry32(0xc0ffee);
+    for (let iter = 0; iter < 1500; iter++) {
+      const count = 5 + Math.floor(random() * 26);
+      const stats: HotMoveStat[] = Array.from({ length: count }, (_, index) => {
+        const kind = random();
+        const lastRet =
+          kind < 0.1
+            ? null
+            : kind < 0.25
+              ? 0
+              : (random() * 2 - 1) * (random() < 0.08 ? 0.35 : 0.06);
+        return stat({
+          itemId: index + 1,
+          lastRet,
+          samples: Math.floor(random() * 45),
+          medianRet: (random() * 2 - 1) * 0.02,
+          madRet: random() < 0.15 ? 0 : 0.0005 + random() * 0.02,
+        });
+      });
+
+      for (const finding of detectHotMoves(stats)) {
+        const source = stats.find((entry) => entry.itemId === finding.itemId);
+        if (!source) throw new Error(`finding for unknown item ${finding.itemId}`);
+        expect(source.lastRet).not.toBeNull();
+        expect(source.lastRet).not.toBe(0);
+        expect(source.samples).toBeGreaterThanOrEqual(DEFAULT_HOT_THRESHOLDS.minSamples);
+        expect(source.madRet).toBeGreaterThan(0);
+        if (finding.claim.kind === 'sell_move') {
+          expect(Number.isFinite(finding.claim.robustZ)).toBe(true);
+          expect(Number.isFinite(finding.claim.crossZ)).toBe(true);
+          expect(Math.abs(finding.claim.robustZ)).toBeGreaterThanOrEqual(
+            DEFAULT_HOT_THRESHOLDS.moveZMin,
+          );
+          expect(Math.abs(finding.claim.crossZ)).toBeGreaterThanOrEqual(
+            DEFAULT_HOT_THRESHOLDS.crossZMin,
+          );
+          expect(Math.sign(finding.claim.robustZ)).toBe(Math.sign(finding.claim.crossZ));
+        }
+        expect(finding.significance).toBeGreaterThanOrEqual(0);
+        expect(finding.significance).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
+  it('claims nothing when every mover moved by exactly the same return', () => {
+    const stats = Array.from({ length: 12 }, (_, index) =>
+      stat({ itemId: index + 1, lastRet: 0.08 }),
+    );
+
+    expect(detectHotMoves(stats)).toEqual([]);
   });
 });

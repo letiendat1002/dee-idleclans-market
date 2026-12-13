@@ -144,7 +144,12 @@ function route(
     features?: Array<Record<string, unknown>>;
     featureDays?: Array<Record<string, unknown>>;
     inserted?: number;
-    delivered?: Array<{ item_id: string; last_delivered: string; delivered_today: string }>;
+    delivered?: Array<{
+      item_id: string;
+      last_delivered: string | null;
+      delivered_today: string;
+      hot_posted_today?: string;
+    }>;
     expired?: number;
     queued?: Array<Record<string, unknown>>;
     signals?: Array<Record<string, unknown>>;
@@ -421,6 +426,47 @@ describe('InsightStore.deliveryState', () => {
     );
     expect(call?.[1]).toEqual(['20', new Date('2026-11-27T00:00:00.000Z')]);
   });
+
+  it('reads the quota and the cooldown from daily-tier deliveries only', async () => {
+    route({ delivered: [] });
+
+    await InsightStore.deliveryState('20', NOW);
+
+    const sql = sqlOf('FROM insight_deliveries d');
+    expect(sql).toContain("max(d.delivered_at) FILTER (WHERE i.tier = 'daily') AS last_delivered");
+    expect(sql).toContain(
+      "count(*) FILTER (WHERE d.delivered_at >= $2 AND i.tier = 'daily') AS delivered_today",
+    );
+    expect(sql).toContain("i.tier = 'hot') AS hot_posted_today");
+  });
+
+  it('stamps no daily cooldown for an item that only ever received hot cards', async () => {
+    route({
+      delivered: [
+        { item_id: '11', last_delivered: null, delivered_today: '0', hot_posted_today: '2' },
+      ],
+    });
+
+    const state = await InsightStore.deliveryState('20', NOW);
+
+    expect(state.lastSentByItem.has(11)).toBe(false);
+    expect(state.postedToday).toBe(0);
+    expect(state.hotPostedToday).toBe(2);
+  });
+
+  it('keeps every count finite when a count column is absent', async () => {
+    route({
+      delivered: [
+        { item_id: '11', last_delivered: '2026-11-26T18:00:00.000Z', delivered_today: '3' },
+      ],
+    });
+
+    const state = await InsightStore.deliveryState('20', NOW);
+
+    expect(Number.isFinite(state.postedToday)).toBe(true);
+    expect(Number.isFinite(state.hotPostedToday)).toBe(true);
+    expect(state.hotPostedToday).toBe(0);
+  });
 });
 
 describe('InsightStore.markDelivered', () => {
@@ -565,7 +611,9 @@ describe('InsightStore.produceHot', () => {
     const calls = inserts();
     expect(calls).toHaveLength(1);
     const params = calls[0][1] as unknown[];
+    expect(params[7]).toBe(4 * 3_600_000);
     expect(params[8]).toBe('hot');
+    expect(sqlOf('date_bin').match(/::double precision/g) ?? []).toHaveLength(2);
     const score = params[3] as number;
     expect(score).toBeGreaterThan(0);
     expect(score).toBeLessThanOrEqual(1);
@@ -590,6 +638,31 @@ describe('InsightStore.produceHot', () => {
     });
     expect(inserts()).toHaveLength(0);
     expect(sqlOf('date_bin')).toBe('');
+  });
+
+  it('keeps every spelling of a flat zero return out of the cross-section', async () => {
+    for (const flat of ['0', '0.000', '-0', '0e3']) {
+      (InsightStore as unknown as { lastHotCapture: string | null }).lastHotCapture = null;
+      route({
+        hotStats: [
+          hotStat(11, 0.0849),
+          ...[-0.004, -0.003, -0.002, -0.001, 0.001, 0.002, 0.003, 0.004, 0.005, 0.006].map(
+            (ret, index) => hotStat(12 + index, ret),
+          ),
+          ...Array.from({ length: 15 }, (_, index) => ({
+            ...hotStat(30 + index, 0),
+            last_ret: flat,
+          })),
+        ],
+        itemNames: [{ item_id: 11, name: 'Iron ore' }],
+      });
+
+      await expect(InsightStore.produceHot(new Date('2026-12-12T14:32:00.000Z'))).resolves.toEqual({
+        scanned: true,
+        queued: 1,
+        stale: false,
+      });
+    }
   });
 
   it('revives the subject date when a queued hot row comes back from JSON', async () => {
@@ -623,6 +696,7 @@ describe('InsightStore.produceHot', () => {
     const got = await InsightStore.undeliveredHotFor('20');
 
     expect(got).toHaveLength(1);
+    expect(got[0].foundAt).toBeInstanceOf(Date);
     expect(got[0].subject.foundAt).toBeInstanceOf(Date);
     expect(got[0].subject.foundAt.getUTCHours()).toBe(14);
   });
