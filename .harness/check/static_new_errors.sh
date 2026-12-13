@@ -72,7 +72,7 @@ keys() {
   esac
   if [ "$rc" -ne 0 ] && [ -z "$k" ]; then
     case "$out" in
-      *"npm ERR!"*|"") return 4 ;;
+      *"npm ERR!"*|*"npm error"*|*"could not determine executable"*|"") return 4 ;;
     esac
     printf '%s\n' "$out" | sed "s/^/$tool?|/"
     return 0

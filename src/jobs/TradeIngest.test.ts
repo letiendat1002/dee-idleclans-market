@@ -345,7 +345,8 @@ describe('TradeIngestJob', () => {
     await TradeIngestJob.stop();
     await vi.advanceTimersByTimeAsync(180_000);
 
-    expect(passes).toBe(1);
+    // One query for the ingest pass, one for the day-bucket prune at start.
+    expect(passes).toBe(2);
     expect(queryMock.mock.calls.length).toBe(passes);
   });
 

@@ -7,7 +7,8 @@ vi.mock('../db/pool.js', () => ({ query: queryMock, pool: { connect: vi.fn() } }
 import {
   readBuckets,
   staleLimitMs,
-  INGEST_PERIODS,
+  ingestPeriods,
+  pruneDayBucketsOlderThan,
   stalePairs,
   upsertBuckets,
   type TradeBucket,
@@ -151,6 +152,18 @@ beforeEach(() => {
   queryMock.mockImplementation((sql: string, params: unknown[]) => {
     if (String(sql).includes('INSERT INTO trade_buckets')) {
       return Promise.resolve({ rows: [], rowCount: insert(sql, params) });
+    }
+    if (String(sql).includes('DELETE FROM trade_buckets')) {
+      const [cutoff, batch] = params as [Date, number];
+      let deleted = 0;
+      for (const [key, row] of table) {
+        if (deleted >= batch) break;
+        if (row.period === '1d' && row.bucket_at.getTime() < toDate(cutoff).getTime()) {
+          table.delete(key);
+          deleted += 1;
+        }
+      }
+      return Promise.resolve({ rows: [], rowCount: deleted });
     }
     if (String(sql).includes('FROM trade_buckets')) {
       const rows = select(sql, params);
@@ -313,6 +326,7 @@ describe('stalePairs', () => {
   });
 
   it('asks for the stale pairs of the tradeable items, freshest window first', async () => {
+    delete process.env.INGEST_1D;
     await stalePairs(NOW, THRESHOLD_MS, 200);
 
     const [sql, params] = statement();
@@ -321,7 +335,7 @@ describe('stalePairs', () => {
     expect(sql).toContain('max(bucket_at)');
     expect(sql).toContain('array_position');
     expect(sql).toContain('LIMIT $3');
-    expect(params).toEqual([NOW, INGEST_PERIODS, 200, THRESHOLD_MS / 1000]);
+    expect(params).toEqual([NOW, ['30d', '1y'], 200, THRESHOLD_MS / 1000]);
   });
 
   it('maps a row to the pair it names', async () => {
@@ -349,5 +363,34 @@ describe('stalePairs', () => {
 
   it('hands back no pair when nothing is stale', async () => {
     await expect(stalePairs(NOW, THRESHOLD_MS, 200)).resolves.toEqual([]);
+  });
+});
+
+describe('ingestPeriods', () => {
+  it('keeps the day window out unless INGEST_1D is exactly 1', () => {
+    expect(ingestPeriods({})).toEqual(['30d', '1y']);
+    expect(ingestPeriods({ INGEST_1D: 'true' })).toEqual(['30d', '1y']);
+    expect(ingestPeriods({ INGEST_1D: '0' })).toEqual(['30d', '1y']);
+  });
+
+  it('adds the day window, freshest first, when INGEST_1D=1', () => {
+    expect(ingestPeriods({ INGEST_1D: '1' })).toEqual(['1d', '30d', '1y']);
+  });
+});
+
+describe('pruneDayBucketsOlderThan', () => {
+  it('drops only day buckets past the retention window', async () => {
+    await upsertBuckets([
+      bucket({ bucketAt: new Date('2026-01-01T00:00:00Z') }),
+      bucket({ bucketAt: new Date('2026-11-29T00:00:00Z') }),
+      bucket({ period: '30d', bucketAt: new Date('2026-01-01T00:00:00Z') }),
+    ]);
+
+    await expect(pruneDayBucketsOlderThan(45, NOW)).resolves.toBe(1);
+
+    expect((await readBuckets(1, '1d')).map((row) => row.bucketAt.toISOString())).toEqual([
+      '2026-11-29T00:00:00.000Z',
+    ]);
+    expect(await readBuckets(1, '30d')).toHaveLength(1);
   });
 });
