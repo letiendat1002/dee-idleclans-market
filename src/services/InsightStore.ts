@@ -171,7 +171,8 @@ function toHotQueued(row: InsightDbRow): HotQueuedInsight {
     claim: body.claim,
     foundAt: new Date(row.window_end as string | Date),
     score: Number(row.score),
-    subject: body.subject,
+    // The body round-trips through JSON, so its dates arrive as strings.
+    subject: { ...body.subject, foundAt: new Date(body.subject.foundAt) },
   };
 }
 
