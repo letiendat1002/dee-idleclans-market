@@ -673,3 +673,13 @@ Two bugs the live check caught and unit tests could not: node-pg returns NUMERIC
 strings, so a flat item's `"0"` return counted as a mover and collapsed the cross-section scale
 (#298); and bigint division truncates in Postgres, flattening every SQL return to -1/0 (#299).
 Both fixes are verified by the replay row above.
+
+A third bug surfaced right after, from an owner report of `1 hot finding waiting` with zero
+posts: the hot subject round-trips through the queue's JSON body, so its `foundAt` came back as
+a string and `renderHot` threw (`at.getUTCHours is not a function`) on every tick while a claim
+was queued — the claim sat until its 30-minute TTL expired it, silently. Fixed in #301
+(deserialize revival at the repository boundary + render isolated in its own try/catch); after
+the rebuild the ticks are clean with 0 `ERROR`. The daily `149 findings waiting` beside it is
+the expected backlog shape, not a stall: the daily producer queues ~140 claims a day against a
+consumer capped at 2 cards a day and one card per due tick, and the rest expire at the 24-hour
+news horizon.
