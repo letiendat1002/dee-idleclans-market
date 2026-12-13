@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 
 import type { Claim, Finding } from '../domain/insight/patterns.js';
 import { renderHot, renderPublic } from './insightCard.js';
+import { COLORS } from './theme.js';
 import type { HotSubject, InsightSubject } from '../domain/insight/types.js';
 
 /** The moment the pinned range_low card was found. */
@@ -371,5 +372,13 @@ describe('renderHot', () => {
 
     expect(data.description?.split('\n')).toHaveLength(2);
     expect(data.description).not.toContain('trade avg');
+  });
+
+  it('stays in the brand colour and speaks no advice', () => {
+    const data = renderHot(hotSubject()).embeds[0].toJSON();
+
+    expect(data.color).toBe(COLORS.brand);
+    const text = `${data.title ?? ''} ${data.description ?? ''}`;
+    expect(text).not.toMatch(/\b(buy|invest|profit|should|recommend|forecast|guaranteed)\b/i);
   });
 });

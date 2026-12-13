@@ -462,4 +462,37 @@ describe('MarketInsights.tick hot tier', () => {
 
     expect(send).not.toHaveBeenCalled();
   });
+
+  it('isolates a hot render failure so later channels still post', async () => {
+    const sendBad = vi.fn().mockResolvedValue(undefined);
+    const sendGood = vi.fn().mockResolvedValue(undefined);
+    listSubscriptionsMock.mockResolvedValue([SUBSCRIPTION, { ...SUBSCRIPTION, channelId: '30' }]);
+    const bad = hotQueued('h1', 7);
+    undeliveredHotMock.mockImplementation(async (channelId: string) =>
+      channelId === '20'
+        ? [
+            {
+              ...bad,
+              subject: { ...bad.subject, foundAt: '2026-12-12T07:42:00.000Z' as unknown as Date },
+            },
+          ]
+        : [hotQueued('h2', 8)],
+    );
+
+    await MarketInsights.tick(
+      clientWith(
+        sendBad,
+        new Map([
+          ['20', { send: sendBad }],
+          ['30', { send: sendGood }],
+        ]),
+      ),
+      NOW,
+    );
+
+    expect(sendBad).not.toHaveBeenCalled();
+    expect(sendGood).toHaveBeenCalledTimes(1);
+    expect(markDeliveredMock).toHaveBeenCalledWith('30', ['h2']);
+    expect(markDeliveredMock).not.toHaveBeenCalledWith('20', ['h1']);
+  });
 });

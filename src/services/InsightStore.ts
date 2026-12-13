@@ -496,9 +496,12 @@ export class InsightStore {
     let hotPostedToday = 0;
 
     for (const row of rows) {
-      lastSentByItem.set(Number(row.item_id), new Date(row.last_delivered));
-      postedToday += Number(row.delivered_today);
-      hotPostedToday += Number(row.hot_posted_today);
+      // A null last_delivered means this item only ever received hot cards.
+      if (row.last_delivered != null) {
+        lastSentByItem.set(Number(row.item_id), new Date(row.last_delivered));
+      }
+      postedToday += Number(row.delivered_today ?? 0);
+      hotPostedToday += Number(row.hot_posted_today ?? 0);
     }
 
     return { lastSentByItem, postedToday, hotPostedToday };
