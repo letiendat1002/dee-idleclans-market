@@ -249,7 +249,9 @@ timeline_event          61.03             3.51     64%     58%     52%    5.45x 
   back 88% of its move within three observations. The evidence is thin — twenty firings is the
   smallest sample the gate judges at all — so the pattern earns its place narrowly. In production
   it can only fire once three index days cover its fluctuation window; until the stored index
-  history accumulates, `multiple` stays null and the pattern stays silent.
+  history accumulates, `multiple` stays null and the pattern stays silent. The hot returns are
+  computed in double precision in SQL: bigint division truncates to whole numbers in Postgres,
+  which flattened every return to -1/0 until the cast landed (found by the live check, 2026-12-13).
 - **`volume_regime` has 3 firings in 42 days on dev** — too few to judge. It stays unmeasured, which
   is not a pass.
 - **The cap is what controls the channel, not the pattern.** 83 history_position findings a day

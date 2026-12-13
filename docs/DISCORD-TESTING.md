@@ -653,15 +653,23 @@ PR #289. Dev stack rebuilt from `feat/downtime-boot-notice` with temporary env k
 | ping (b)           | `BOT_HEALTHCHECK_URL` set to a 200 endpoint                        | `[HEARTBEAT] healthcheck pinged` at boot; absent after the env is removed                                                            |
 | log                | `docker compose -p dih-dev logs` over the pass                     | 0 `ERROR`                                                                                                                            |
 
-## 11. Hot insight tier (procedure; observed filled after the pass)
+## 11. Hot insight tier checked live (2026-12-13)
 
-PR4 adds the hot tier (migration 022). On the dev stack rebuilt with `npm run dev:stack -- --build`:
+PR #297 (`4036e79`) plus live-check fixes #298/#299. Dev stack rebuilt from `develop` with
+`npm run dev:stack -- --build`; `/insight preview` driven in `#todo` of `DeeLY's test server`
+as HRD Dee (DIH Dev, not the production bot). No database row was touched to fake a move.
 
-| Check             | How                                            | Observed                                                                                                                                |
-| ----------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| migration         | `schema_migrations` + `\d insights`            | `tier` column present, `022` recorded                                                                                                   |
-| hot scan runs     | bot logs over several ticks                    | `hot insights queued` when a move fires, silence otherwise; a stale-collector skip logs `hot insight scan skipped: snapshots are stale` |
-| preview shows hot | `/insight preview` in `#digest`                | daily cards plus at most one hot card titled `<item> — HH:MM UTC`                                                                       |
-| hot post          | observe the subscribed dev channel             | silent post (no ping), title minute is the newest snapshot minute; `hot insight posted` in the log                                      |
-| daily untouched   | bot logs + `/insight list`                     | daily posts still stamp the cadence; hot posts never do                                                                                 |
-| log               | `docker compose -p dih-dev logs` over the pass | 0 `ERROR`                                                                                                                               |
+| Check           | How                                                                       | Observed                                                                                                                                                                |
+| --------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| migration       | boot log + `information_schema`                                           | 22 migration files found; `tier` column present on `insights`                                                                                                           |
+| hot scan runs   | PERF summary + `scanHot` in the bot container                             | first tick executed the tier-aware expire, the `hotMoveStats` aggregate (260 ms) and the hot undelivered read; `scanHot` answered 0 findings at a calm moment, no error |
+| detector fires  | production SQL + detector replayed hourly over 28 days in the container   | 52 findings (e.g. item 1046 at 2026-12-13T00:00Z) — the composition that ships, not only the in-memory backtest                                                         |
+| preview         | `/insight preview`, twice (before and after the fixes below)              | daily card only (`Spruce log — 12 Dec`, ephemeral, `104 items eligible · 1 card today.`); hot section correctly empty while the detector is quiet                       |
+| hot post        | subscribed channel + `insights tier='hot'` rows over ~25 minutes of ticks | not observed live in the window (detector quiet; ~4 firings/day expected): posting itself is covered by unit tests (silent, top-1, backstop, never stamps cadence)      |
+| daily untouched | channel history + logs                                                    | daily card posted 07:03 local the same morning; hot rows 0 queued / 0 sent                                                                                              |
+| log             | `docker compose -p dih-dev logs` over the pass                            | 0 `ERROR` after boot; one boot burst of ten vendor 429s from TradeIngest catch-up (pre-existing, not insight)                                                           |
+
+Two bugs the live check caught and unit tests could not: node-pg returns NUMERIC columns as
+strings, so a flat item's `"0"` return counted as a mover and collapsed the cross-section scale
+(#298); and bigint division truncates in Postgres, flattening every SQL return to -1/0 (#299).
+Both fixes are verified by the replay row above.
