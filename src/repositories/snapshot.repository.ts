@@ -148,7 +148,9 @@ export class SnapshotRepository {
    * read between consecutive buckets a item actually has, and the newest
    * bucket's return is reported beside the median and MAD of the trailing
    * returns: one row per item, ready for the hot detector. An item with fewer
-   * than two buckets has no return and no row.
+   * than two buckets has no return and no row. The division is cast to double
+   * precision: bigint over bigint truncates to whole numbers in Postgres,
+   * which would flatten every return to -1 or 0.
    */
   static async hotMoveStats(since: Date, until: Date): Promise<HotMoveStatRow[]> {
     const res = await query<HotMoveStatRow>(
@@ -163,7 +165,8 @@ export class SnapshotRepository {
        ), r AS (
          SELECT item_id, bk, ask,
                 LAG(ask) OVER (PARTITION BY item_id ORDER BY bk) AS prev_ask,
-                ask / LAG(ask) OVER (PARTITION BY item_id ORDER BY bk) - 1 AS ret
+                ask::double precision
+                  / (LAG(ask) OVER (PARTITION BY item_id ORDER BY bk))::double precision - 1 AS ret
          FROM b
        ), agg AS (
          SELECT item_id,
