@@ -30,6 +30,22 @@ export interface AskPriceRow {
   ask: string | number;
 }
 
+/**
+ * One row of the hot-move statistics query: the newest 15-minute bucket's ask
+ * and return beside the trailing median and MAD of its returns. The bigint
+ * columns come back as strings; the percentile columns are doubles.
+ */
+export interface HotMoveStatRow {
+  item_id: number;
+  last_ask: string | number;
+  last_at: Date;
+  last_ret: number | null;
+  prev_ask: string | number | null;
+  samples: number;
+  med: number;
+  mad: number;
+}
+
 /** A grouped row of the ask aggregate query; the bigint columns come back as strings. */
 export interface AskAggregateRow {
   item_id: number;
@@ -119,6 +135,61 @@ export class SnapshotRepository {
        WHERE item_id = ANY($1) AND captured_at >= $2 AND ask IS NOT NULL AND ask > 0
        GROUP BY item_id`,
       [itemIds, since],
+    );
+
+    return res.rows;
+  }
+
+  /**
+   * Return one item's trailing 15-minute sell-price statistics.
+   *
+   * Snapshots collapse to the last ask of each 15-minute bucket, returns are
+   * read between consecutive buckets a item actually has, and the newest
+   * bucket's return is reported beside the median and MAD of the trailing
+   * returns: one row per item, ready for the hot detector. An item with fewer
+   * than two buckets has no return and no row.
+   */
+  static async hotMoveStats(since: Date, until: Date): Promise<HotMoveStatRow[]> {
+    const res = await query<HotMoveStatRow>(
+      `WITH b AS (
+         SELECT DISTINCT ON (item_id, date_bin('15 minutes', captured_at, TIMESTAMPTZ '2000-01-01'))
+                item_id,
+                date_bin('15 minutes', captured_at, TIMESTAMPTZ '2000-01-01') AS bk,
+                ask
+         FROM price_snapshots
+         WHERE captured_at >= $1 AND captured_at <= $2 AND ask > 0
+         ORDER BY item_id, bk, captured_at DESC
+       ), r AS (
+         SELECT item_id, bk, ask,
+                LAG(ask) OVER (PARTITION BY item_id ORDER BY bk) AS prev_ask,
+                ask / LAG(ask) OVER (PARTITION BY item_id ORDER BY bk) - 1 AS ret
+         FROM b
+       ), agg AS (
+         SELECT item_id,
+                COUNT(ret)::int AS samples,
+                percentile_cont(0.5) WITHIN GROUP (ORDER BY ret) AS med
+         FROM r
+         WHERE ret IS NOT NULL
+         GROUP BY item_id
+       ), mad_agg AS (
+         SELECT r.item_id,
+                percentile_cont(0.5) WITHIN GROUP (ORDER BY ABS(r.ret - a.med)) AS mad
+         FROM r
+         JOIN agg a ON a.item_id = r.item_id
+         WHERE r.ret IS NOT NULL
+         GROUP BY r.item_id
+       ), last_b AS (
+         SELECT DISTINCT ON (item_id) item_id, bk, ask, prev_ask, ret
+         FROM r
+         ORDER BY item_id, bk DESC
+       )
+       SELECT l.item_id, l.ask AS last_ask, l.bk AS last_at, l.ret AS last_ret,
+              l.prev_ask, a.samples, a.med, m.mad
+       FROM last_b l
+       JOIN agg a ON a.item_id = l.item_id
+       JOIN mad_agg m ON m.item_id = l.item_id
+       ORDER BY l.item_id`,
+      [since, until],
     );
 
     return res.rows;

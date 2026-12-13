@@ -49,7 +49,7 @@ export const LEVEL_PATTERNS: ReadonlySet<PricePattern> = new Set([
 export const MIN_BUCKETS_ANY = 14;
 
 /** The deviation at which a claim reaches the top of the significance scale. */
-const SIGNIFICANCE_SCALE = 4;
+export const SIGNIFICANCE_SCALE = 4;
 
 /** The number of moves in a row that makes a streak a claim. */
 export const STREAK_MIN = 3;
