@@ -223,8 +223,8 @@ export class MarketInsights {
     const picked = (await InsightStore.undeliveredHotFor(subscription.channelId))[0];
     if (!picked) return;
 
-    const { embeds } = renderHot(picked.subject);
     try {
+      const { embeds } = renderHot(picked.subject);
       await channel.send({ embeds, flags: MessageFlags.SuppressNotifications });
     } catch (err) {
       logger.error('hot insight post failed for a channel', {

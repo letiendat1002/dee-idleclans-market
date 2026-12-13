@@ -591,4 +591,39 @@ describe('InsightStore.produceHot', () => {
     expect(inserts()).toHaveLength(0);
     expect(sqlOf('date_bin')).toBe('');
   });
+
+  it('revives the subject date when a queued hot row comes back from JSON', async () => {
+    route({
+      queued: [
+        {
+          id: '9',
+          item_id: 11,
+          pattern: 'sell_move',
+          tier: 'hot',
+          score: '0.58',
+          body: JSON.stringify({
+            tier: 'hot',
+            significance: 0.9,
+            claim: { kind: 'sell_move', ret: 0.08, robustZ: 5.4, crossZ: 6.1 },
+            subject: {
+              name: 'Iron ore',
+              foundAt: '2026-12-12T14:30:00.000Z',
+              price: 115,
+              ret: 0.08,
+              robustZ: 5.4,
+              context: null,
+            },
+          }),
+          fired_at: '2026-12-12T14:31:00.000Z',
+          window_end: '2026-12-12T14:30:00.000Z',
+        },
+      ],
+    });
+
+    const got = await InsightStore.undeliveredHotFor('20');
+
+    expect(got).toHaveLength(1);
+    expect(got[0].subject.foundAt).toBeInstanceOf(Date);
+    expect(got[0].subject.foundAt.getUTCHours()).toBe(14);
+  });
 });
