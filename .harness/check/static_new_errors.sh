@@ -70,7 +70,13 @@ keys() {
     lint) k="$(printf '%s\n' "$out" | sed -nE 's/^((src|tests|scripts)\/[^:]+):[0-9]+:[0-9]+: (warning|error) (.*)$/\1|\3 \4/p')" ;;
     test) k="$(printf '%s\n' "$out" | sed -nE 's/^ *FAIL +([^ ]+) > (.+)$/\1|\2/p' | sed -E 's/ [0-9]+ms$//')" ;;
   esac
-  if [ "$rc" -ne 0 ] && [ -z "$k" ]; then return 4; fi
+  if [ "$rc" -ne 0 ] && [ -z "$k" ]; then
+    case "$out" in
+      *"npm ERR!"*|"") return 4 ;;
+    esac
+    printf '%s\n' "$out" | sed "s/^/$tool?|/"
+    return 0
+  fi
   [ -n "$k" ] && printf '%s\n' "$k" | sed "s/^/$tool|/"
   return 0
 }
