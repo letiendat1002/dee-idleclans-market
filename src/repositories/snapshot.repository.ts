@@ -33,7 +33,8 @@ export interface AskPriceRow {
 /**
  * One row of the hot-move statistics query: the newest 15-minute bucket's ask
  * and return beside the trailing median and MAD of its returns. The bigint
- * columns come back as strings; the percentile columns are doubles.
+ * and numeric columns come back as strings and are mapped to numbers below;
+ * the percentile columns are doubles already.
  */
 export interface HotMoveStatRow {
   item_id: number;
@@ -192,7 +193,12 @@ export class SnapshotRepository {
       [since, until],
     );
 
-    return res.rows;
+    return res.rows.map((row) => ({
+      ...row,
+      last_ret: row.last_ret === null ? null : Number(row.last_ret),
+      med: Number(row.med),
+      mad: Number(row.mad),
+    }));
   }
 
   /**
