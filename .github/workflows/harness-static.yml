@@ -42,6 +42,8 @@ jobs:
         run: |
           bash .harness/check/static_new_errors.sh . "origin/${{ github.base_ref }}" \
             | tee gl-static-new-errors.txt
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" -eq 2 ]; then echo 'HARNESS-ERROR' > gl-static-new-errors.txt; exit 1; fi
 
       - name: Keep the finding list
         if: always()
