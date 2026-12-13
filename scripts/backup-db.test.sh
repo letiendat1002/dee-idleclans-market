@@ -145,7 +145,13 @@ reset
 HEALTHCHECK_URL=https://example.invalid/ping STUB_CURL_OK=1 run
 grep -q 'healthcheck pinged' "$work/out" || note "healthcheck up: not reported"
 
+# 11. A failed backup must page the owner: the service wires OnFailure to the alert unit.
+grep -q '^OnFailure=dee-idleclans-backup-alert.service' "$root/deploy/dee-idleclans-backup.service" ||
+  note "backup alert: OnFailure wiring missing"
+grep -q 'alert-telegram' "$root/deploy/dee-idleclans-backup-alert.service" ||
+  note "backup alert: alert unit does not run the alerter"
+
 if [ "$failed" -ne 0 ]; then
   exit 1
 fi
-echo "backup-db: 9 cases behaved"
+echo "backup-db: 10 cases behaved"

@@ -6,6 +6,7 @@
   "scripts": {
     "build": "rm -rf dist && tsc && node scripts/copy-migrations.mjs",
     "typecheck": "tsc --noEmit",
+    "typecheck:scripts": "tsc --noEmit -p tsconfig.scripts.json",
     "lint": "oxlint --deny-warnings src",
     "format": "prettier --write \"src/**/*.ts\"",
     "format:check": "prettier --check \"src/**/*.ts\"",
