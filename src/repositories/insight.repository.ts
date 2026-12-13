@@ -12,6 +12,9 @@ import { query } from '../db/pool.js';
 /** A queued claim that never earned a slot in a day is not news any more. */
 const QUEUE_TTL = '24 hours';
 
+/** A hot claim that never earned a slot in half an hour is not hot any more. */
+const HOT_QUEUE_TTL = '30 minutes';
+
 /**
  * The claims a channel has not received yet, as a WHERE fragment on `insights i`.
  *
@@ -19,7 +22,8 @@ const QUEUE_TTL = '24 hours';
  * server that subscribes at noon never receives the market state of the previous
  * evening. A post that fails is retried: the delivery table records success.
  */
-const UNDELIVERED = `i.fired_at > NOW() - INTERVAL '${QUEUE_TTL}'
+const UNDELIVERED = `((i.tier = 'hot' AND i.fired_at > NOW() - INTERVAL '${HOT_QUEUE_TTL}')
+          OR (i.tier = 'daily' AND i.fired_at > NOW() - INTERVAL '${QUEUE_TTL}'))
          AND i.fired_at >= (
            SELECT ic.created_at FROM insight_channels ic WHERE ic.channel_id = $1::bigint
          )
@@ -69,6 +73,7 @@ export interface InsightDbRow {
   id: string | number;
   item_id: string | number;
   pattern: string;
+  tier: string;
   score: string | number;
   body: unknown;
   fired_at: Date | string;
@@ -80,6 +85,7 @@ export interface DeliveryStateDbRow {
   item_id: string | number;
   last_delivered: Date | string;
   delivered_today: string | number;
+  hot_posted_today: string | number;
 }
 
 /** A digest signal of a guild. The statement admits the two price directions only. */
@@ -93,6 +99,7 @@ export interface DigestEchoDbRow {
 export interface QueuedClaim {
   itemId: number;
   pattern: string;
+  tier: 'daily' | 'hot';
   state: string;
   score: number;
   body: string;
@@ -132,8 +139,8 @@ export class InsightRepository {
   /** Queue one claim, unless a claim of the same item and pattern was sent recently. */
   static async insertQueued(claim: QueuedClaim): Promise<boolean> {
     const res = await query(
-      `INSERT INTO insights (item_id, pattern, state, score, body, fired_at, window_end)
-       SELECT $1, $2, $3, $4, $5::jsonb, $6, $7
+      `INSERT INTO insights (item_id, pattern, state, tier, score, body, fired_at, window_end)
+       SELECT $1, $2, $3, $9, $4, $5::jsonb, $6, $7
        WHERE NOT EXISTS (
          SELECT 1 FROM insights
          WHERE item_id = $1 AND pattern = $2 AND status = 'sent'
@@ -149,19 +156,23 @@ export class InsightRepository {
         claim.firedAt,
         claim.windowEnd,
         claim.cooldownMs,
+        claim.tier,
       ],
     );
     return (res.rowCount ?? 0) > 0;
   }
 
-  /** The claims a channel has not received yet (`UNDELIVERED`). */
-  static async undeliveredFor(channelId: string): Promise<InsightDbRow[]> {
+  /** The claims of one tier a channel has not received yet (`UNDELIVERED`). */
+  static async undeliveredFor(
+    channelId: string,
+    tier: 'daily' | 'hot' = 'daily',
+  ): Promise<InsightDbRow[]> {
     const res = await query<InsightDbRow>(
-      `SELECT i.id, i.item_id, i.pattern, i.score, i.body, i.fired_at, i.window_end
+      `SELECT i.id, i.item_id, i.pattern, i.tier, i.score, i.body, i.fired_at, i.window_end
        FROM insights i
-       WHERE ${UNDELIVERED}
+       WHERE ${UNDELIVERED} AND i.tier = $2
        ORDER BY i.score DESC, i.fired_at`,
-      [channelId],
+      [channelId, tier],
     );
 
     return res.rows;
@@ -199,7 +210,8 @@ export class InsightRepository {
     const res = await query<DeliveryStateDbRow>(
       `SELECT i.item_id,
               max(d.delivered_at) AS last_delivered,
-              count(*) FILTER (WHERE d.delivered_at >= $2) AS delivered_today
+              count(*) FILTER (WHERE d.delivered_at >= $2) AS delivered_today,
+              count(*) FILTER (WHERE d.delivered_at >= $2 AND i.tier = 'hot') AS hot_posted_today
        FROM insight_deliveries d
        JOIN insights i ON i.id = d.insight_id
        WHERE d.channel_id = $1
@@ -213,7 +225,10 @@ export class InsightRepository {
   /** Drop the claims past the news horizon, and the sent rows past their retention. */
   static async expire(sentRetentionSeconds: number): Promise<number> {
     const queued = await query(
-      `DELETE FROM insights WHERE status = 'queued' AND fired_at < NOW() - INTERVAL '${QUEUE_TTL}'`,
+      `DELETE FROM insights WHERE status = 'queued' AND (
+         (tier = 'hot' AND fired_at < NOW() - INTERVAL '${HOT_QUEUE_TTL}')
+         OR (tier = 'daily' AND fired_at < NOW() - INTERVAL '${QUEUE_TTL}')
+       )`,
     );
     const sent = await query(
       `DELETE FROM insights WHERE status = 'sent' AND sent_at < NOW() - make_interval(secs => ${sentRetentionSeconds})`,
@@ -221,13 +236,23 @@ export class InsightRepository {
     return (queued.rowCount ?? 0) + (sent.rowCount ?? 0);
   }
 
-  /** How many claims a channel may still receive (`UNDELIVERED`). */
-  static async pendingCount(channelId: string): Promise<number> {
+  /** How many claims of one tier a channel may still receive (`UNDELIVERED`). */
+  static async pendingCount(channelId: string, tier: 'daily' | 'hot' = 'daily'): Promise<number> {
     const res = await query<{ count: string }>(
       `SELECT count(*) AS count FROM insights i
-       WHERE ${UNDELIVERED}`,
-      [channelId],
+       WHERE ${UNDELIVERED} AND i.tier = $2`,
+      [channelId, tier],
     );
     return Number(res.rows[0]?.count ?? 0);
+  }
+
+  /** The catalogue names of the named items, for subjects built outside the feature rows. */
+  static async itemNames(itemIds: number[]): Promise<Array<{ item_id: number; name: string }>> {
+    if (itemIds.length === 0) return [];
+    const res = await query<{ item_id: number | string; name: string }>(
+      'SELECT item_id, name FROM items WHERE item_id = ANY($1::int[])',
+      [itemIds],
+    );
+    return res.rows.map((row) => ({ item_id: Number(row.item_id), name: row.name }));
   }
 }

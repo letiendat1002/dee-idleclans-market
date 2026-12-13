@@ -28,8 +28,15 @@ import {
 } from '../domain/insight/scan.js';
 import type { FeatureRow } from '../domain/insight/features.js';
 import { cooldownMs } from '../domain/insight/select.js';
-import type { Claim, PricePattern } from '../domain/insight/patterns.js';
-import type { InsightSubject } from '../domain/insight/types.js';
+import { SIGNIFICANCE_SCALE, type Claim, type PricePattern } from '../domain/insight/patterns.js';
+import {
+  detectHotMoves,
+  type HotClaim,
+  type HotFinding,
+  type HotMoveStat,
+} from '../domain/insight/hotPatterns.js';
+import type { HotSubject, InsightSubject } from '../domain/insight/types.js';
+import { SnapshotRepository } from '../repositories/snapshot.repository.js';
 import type { Period } from './TradeBuckets.js';
 
 /**
@@ -39,6 +46,15 @@ import type { Period } from './TradeBuckets.js';
  * level fact waits.
  */
 const SENT_RETENTION_MS = cooldownMs('history_position');
+
+/** How long an item rests after a hot card, per the queue's own sent check. */
+const HOT_COOLDOWN_MS = 4 * 3_600_000;
+
+/** The trailing baseline a hot move is read against: 48 hours of buckets. */
+const HOT_BASELINE_MS = 48 * 3_600_000;
+
+/** A snapshot older than this means the collector is down and nothing is hot. */
+const HOT_STALE_MS = 10 * 60_000;
 
 /** What a queued row carries: the numbers the renderer prints and the claim it makes. */
 interface InsightBody {
@@ -50,6 +66,36 @@ interface InsightBody {
 /** A queued claim with its row id. */
 export interface QueuedInsight extends ScannedFinding {
   id: string;
+}
+
+/** What a queued hot row carries: the sell-price subject and the move claim. */
+interface HotBody {
+  tier: 'hot';
+  subject: HotSubject;
+  claim: HotClaim;
+  significance: number;
+}
+
+/** A queued hot claim with its row id. */
+export interface HotQueuedInsight {
+  id: string;
+  itemId: number;
+  pattern: 'sell_move';
+  tier: 'hot';
+  significance: number;
+  claim: HotClaim;
+  foundAt: Date;
+  score: number;
+  subject: HotSubject;
+}
+
+/** A hot claim the preview may show without queueing anything. */
+export interface ScannedHotFinding {
+  itemId: number;
+  subject: HotSubject;
+  claim: HotClaim;
+  foundAt: Date;
+  significance: number;
 }
 
 /** The events of a row, whether Postgres handed them over as an object or as text. */
@@ -112,6 +158,23 @@ function toQueued(row: InsightDbRow): QueuedInsight {
   };
 }
 
+/** Turn a queued hot row into the claim the renderer prints. */
+function toHotQueued(row: InsightDbRow): HotQueuedInsight {
+  const body = (typeof row.body === 'string' ? JSON.parse(row.body) : row.body) as HotBody;
+
+  return {
+    id: String(row.id),
+    itemId: Number(row.item_id),
+    pattern: 'sell_move',
+    tier: 'hot',
+    significance: body.significance,
+    claim: body.claim,
+    foundAt: new Date(row.window_end as string | Date),
+    score: Number(row.score),
+    subject: body.subject,
+  };
+}
+
 /** The first moment of the UTC day a moment falls on. */
 function startOfUtcDay(now: Date): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
@@ -120,6 +183,9 @@ function startOfUtcDay(now: Date): Date {
 export class InsightStore {
   /** The newest day this process has already queued, so a tick does not queue it twice. */
   private static scannedDay: string | null = null;
+
+  /** The newest snapshot capture already scanned hot, so a tick does not rescan it. */
+  private static lastHotCapture: string | null = null;
 
   /**
    * Queue the claims the features of the last completed day make.
@@ -145,6 +211,151 @@ export class InsightStore {
     }
 
     return { scanned: true, queued };
+  }
+
+  /**
+   * Queue the hot claims the newest snapshots make.
+   *
+   * A stale newest snapshot (the collector is down) queues nothing and says
+   * so, and a capture this process already scanned is skipped. The queue's
+   * own checks do the rest: one pending row per item and pattern, and a sent
+   * row inside the hot cooldown keeps the item out.
+   */
+  static async produceHot(
+    now = new Date(),
+  ): Promise<{ scanned: boolean; queued: number; stale: boolean }> {
+    const latest = await SnapshotRepository.latestSnapshotAt();
+    if (latest === null || now.getTime() - latest.getTime() > HOT_STALE_MS) {
+      return { scanned: false, queued: 0, stale: true };
+    }
+
+    const captureKey = latest.toISOString();
+    if (InsightStore.lastHotCapture === captureKey) {
+      return { scanned: false, queued: 0, stale: false };
+    }
+    InsightStore.lastHotCapture = captureKey;
+
+    const found = await InsightStore.hotFindings(now, latest);
+    let queued = 0;
+    for (const entry of found) {
+      if (await InsightStore.insertHot(entry, now)) queued += 1;
+    }
+    return { scanned: true, queued, stale: false };
+  }
+
+  /**
+   * The hot claims the newest snapshots make, without queueing any of them.
+   *
+   * The read-only half of `produceHot`, for the preview: same detector, same
+   * freshness gate, nothing written.
+   */
+  static async scanHot(now = new Date()): Promise<ScannedHotFinding[]> {
+    const latest = await SnapshotRepository.latestSnapshotAt();
+    if (latest === null || now.getTime() - latest.getTime() > HOT_STALE_MS) return [];
+
+    const found = await InsightStore.hotFindings(now, latest);
+    return found
+      .map((entry) => ({
+        itemId: entry.finding.itemId,
+        subject: entry.subject,
+        claim: entry.finding.claim,
+        foundAt: entry.finding.foundAt,
+        significance: entry.finding.significance,
+      }))
+      .sort((a, b) => b.significance - a.significance);
+  }
+
+  /**
+   * The detector's findings with the subject each card prints.
+   *
+   * The name comes from the catalogue and the trade-average context from the
+   * item's latest daily feature row when one exists; both are read here so
+   * the renderer only prints.
+   */
+  private static async hotFindings(
+    now: Date,
+    latest: Date,
+  ): Promise<Array<{ finding: HotFinding; subject: HotSubject }>> {
+    const rows = await SnapshotRepository.hotMoveStats(
+      new Date(latest.getTime() - HOT_BASELINE_MS),
+      latest,
+    );
+    const stats: HotMoveStat[] = rows.map((row) => ({
+      itemId: Number(row.item_id),
+      lastAsk: Number(row.last_ask),
+      prevAsk: row.prev_ask === null ? null : Number(row.prev_ask),
+      lastAt: new Date(row.last_at),
+      lastRet: row.last_ret,
+      samples: row.samples,
+      medianRet: row.med,
+      madRet: row.mad,
+    }));
+
+    const findings = detectHotMoves(stats);
+    if (findings.length === 0) return [];
+
+    const names = new Map(
+      (await InsightRepository.itemNames(findings.map((finding) => finding.itemId))).map((row) => [
+        row.item_id,
+        row.name,
+      ]),
+    );
+    const features = await InsightStore.featuresFor(lastCompletedDay(now));
+    const featureByItem = new Map(features.map((item) => [item.feature.itemId, item.feature]));
+
+    const found: Array<{ finding: HotFinding; subject: HotSubject }> = [];
+    for (const finding of findings) {
+      const name = names.get(finding.itemId);
+      if (!name) continue;
+      const feature = featureByItem.get(finding.itemId);
+      found.push({
+        finding,
+        subject: {
+          name,
+          foundAt: finding.foundAt,
+          price: finding.lastAsk,
+          ret: finding.claim.ret,
+          robustZ: finding.claim.robustZ,
+          context:
+            feature && feature.price !== null
+              ? {
+                  tradeAvg: feature.price,
+                  rangePos: feature.rangePos,
+                  windowDays: Math.round(feature.spanDays),
+                }
+              : null,
+        },
+      });
+    }
+    return found;
+  }
+
+  /** Queue one hot claim unless the item is still resting from its last hot card. */
+  private static async insertHot(
+    entry: { finding: HotFinding; subject: HotSubject },
+    now: Date,
+  ): Promise<boolean> {
+    const body: HotBody = {
+      tier: 'hot',
+      subject: entry.subject,
+      claim: entry.finding.claim,
+      significance: entry.finding.significance,
+    };
+    const z = Math.abs(entry.finding.claim.robustZ);
+
+    return InsightRepository.insertQueued({
+      itemId: entry.finding.itemId,
+      pattern: 'sell_move',
+      tier: 'hot',
+      state: 'sell_move',
+      // The queue score is checked to [0, 1]; squash the z onto the same
+      // scale the daily significance uses, keeping the ranking by z.
+      score: z / (z + SIGNIFICANCE_SCALE),
+      body: JSON.stringify(body),
+      firedAt: now,
+      windowEnd: entry.finding.foundAt,
+      cooldownMs: HOT_COOLDOWN_MS,
+    });
   }
 
   /**
@@ -202,6 +413,7 @@ export class InsightStore {
     return InsightRepository.insertQueued({
       itemId: finding.itemId,
       pattern: finding.pattern,
+      tier: 'daily',
       state: finding.claim.kind,
       score: finding.score,
       body: JSON.stringify(body),
@@ -271,18 +483,24 @@ export class InsightStore {
   static async deliveryState(
     channelId: string,
     now: Date,
-  ): Promise<{ lastSentByItem: Map<number, Date>; postedToday: number }> {
+  ): Promise<{
+    lastSentByItem: Map<number, Date>;
+    postedToday: number;
+    hotPostedToday: number;
+  }> {
     const rows = await InsightRepository.deliveryState(channelId, startOfUtcDay(now));
 
     const lastSentByItem = new Map<number, Date>();
     let postedToday = 0;
+    let hotPostedToday = 0;
 
     for (const row of rows) {
       lastSentByItem.set(Number(row.item_id), new Date(row.last_delivered));
       postedToday += Number(row.delivered_today);
+      hotPostedToday += Number(row.hot_posted_today);
     }
 
-    return { lastSentByItem, postedToday };
+    return { lastSentByItem, postedToday, hotPostedToday };
   }
 
   /**
@@ -296,5 +514,16 @@ export class InsightStore {
   /** How many of them there are, for the channel's list line (`UNDELIVERED`). */
   static async pendingCount(channelId: string): Promise<number> {
     return InsightRepository.pendingCount(channelId);
+  }
+
+  /** The hot claims this channel has not received yet, strongest first. */
+  static async undeliveredHotFor(channelId: string): Promise<HotQueuedInsight[]> {
+    const rows = await InsightRepository.undeliveredFor(channelId, 'hot');
+    return rows.map(toHotQueued);
+  }
+
+  /** How many hot claims a channel may still receive, for its list line. */
+  static async pendingHotCount(channelId: string): Promise<number> {
+    return InsightRepository.pendingCount(channelId, 'hot');
   }
 }

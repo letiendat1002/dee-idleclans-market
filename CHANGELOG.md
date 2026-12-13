@@ -14,6 +14,13 @@ referenced here; it keeps its own history.
 
 ## [Unreleased]
 
+### Added
+
+- Hot insights: a sell-price move that is unusual for its item and against the items moving right
+  now posts within minutes, silent, at most twelve a day per channel and never twice for the same
+  item inside four hours. Daily insights keep their cadence and cap; `/insight preview` shows the
+  newest hot card beside the daily ones.
+
 ### Changed
 
 - Market insights: the daily job now builds the market index before the feature build, and each

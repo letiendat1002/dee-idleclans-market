@@ -31,6 +31,13 @@ export const DEFAULT_INTERVAL_MIN = 240;
 /** The cards a channel gets a day when it never chose a cap: two. */
 export const DEFAULT_MAX_CARDS_PER_DAY = 2;
 
+/**
+ * The hot tier's anti-flood backstop: at most twelve hot cards a day to one
+ * channel. The detector's own bar and the per-item cooldown are the real
+ * controls (the backtest fires about four a day); this only bounds a burst.
+ */
+export const HOT_MAX_CARDS_PER_DAY = 12;
+
 /** One subscribed channel. */
 export interface InsightChannel {
   guildId: string;

@@ -148,6 +148,9 @@ function route(
     expired?: number;
     queued?: Array<Record<string, unknown>>;
     signals?: Array<Record<string, unknown>>;
+    hotStats?: Array<Record<string, unknown>>;
+    hotLatest?: Date | null;
+    itemNames?: Array<{ item_id: number; name: string }>;
   } = {},
 ): void {
   const {
@@ -158,6 +161,9 @@ function route(
     expired = 0,
     signals = [],
     queued = receivable(),
+    hotStats = [],
+    hotLatest = new Date('2026-12-12T14:30:00.000Z'),
+    itemNames = [],
   } = options;
 
   queryMock.mockImplementation((sql: string, params: unknown[] = []) => {
@@ -186,6 +192,15 @@ function route(
     }
     if (sql.includes('DELETE FROM insights')) {
       return Promise.resolve({ rows: [], rowCount: expired });
+    }
+    if (sql.includes('MAX(captured_at) AS captured_at')) {
+      return Promise.resolve({ rows: [{ captured_at: hotLatest }], rowCount: 1 });
+    }
+    if (sql.includes('date_bin')) {
+      return Promise.resolve({ rows: hotStats, rowCount: hotStats.length });
+    }
+    if (sql.includes('SELECT item_id, name FROM items')) {
+      return Promise.resolve({ rows: itemNames, rowCount: itemNames.length });
     }
     if (sql.includes('FROM alert_cooldowns')) {
       return Promise.resolve({ rows: signals, rowCount: signals.length });
@@ -497,5 +512,74 @@ describe('InsightStore.digestEchoes', () => {
 
     await expect(InsightStore.digestEchoes('10', [])).resolves.toEqual([]);
     expect(queryMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('InsightStore.produceHot', () => {
+  /** One hot-move statistics row, shaped as the repository aggregate returns it. */
+  function hotStat(itemId: number, lastRet: number): Record<string, unknown> {
+    return {
+      item_id: itemId,
+      last_ask: '115',
+      last_at: new Date('2026-12-12T14:30:00.000Z'),
+      last_ret: lastRet,
+      prev_ask: '106',
+      samples: 192,
+      med: 0,
+      mad: 0.01,
+    };
+  }
+
+  it('queues the hot claim the newest snapshots make, once per capture', async () => {
+    route({
+      hotStats: [
+        hotStat(11, 0.0849),
+        ...[-0.004, -0.003, -0.002, -0.001, 0.001, 0.002, 0.003, 0.004, 0.005, 0.006].map(
+          (ret, index) => hotStat(12 + index, ret),
+        ),
+      ],
+      itemNames: [{ item_id: 11, name: 'Iron ore' }],
+    });
+    const now = new Date('2026-12-12T14:32:00.000Z');
+
+    await expect(InsightStore.produceHot(now)).resolves.toEqual({
+      scanned: true,
+      queued: 1,
+      stale: false,
+    });
+    await expect(InsightStore.produceHot(now)).resolves.toEqual({
+      scanned: false,
+      queued: 0,
+      stale: false,
+    });
+
+    const calls = inserts();
+    expect(calls).toHaveLength(1);
+    const params = calls[0][1] as unknown[];
+    expect(params[8]).toBe('hot');
+    const score = params[3] as number;
+    expect(score).toBeGreaterThan(0);
+    expect(score).toBeLessThanOrEqual(1);
+    const body = JSON.parse(String(params[4])) as {
+      tier: string;
+      subject: { name: string; context: unknown };
+      claim: { kind: string };
+    };
+    expect(body.tier).toBe('hot');
+    expect(body.subject.name).toBe('Iron ore');
+    expect(body.subject.context).toBeNull();
+    expect(body.claim.kind).toBe('sell_move');
+  });
+
+  it('queues nothing when the newest snapshot is stale', async () => {
+    route({ hotLatest: new Date('2026-12-12T13:00:00.000Z') });
+
+    await expect(InsightStore.produceHot(new Date('2026-12-12T14:32:00.000Z'))).resolves.toEqual({
+      scanned: false,
+      queued: 0,
+      stale: true,
+    });
+    expect(inserts()).toHaveLength(0);
+    expect(sqlOf('date_bin')).toBe('');
   });
 });
