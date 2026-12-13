@@ -495,4 +495,21 @@ describe('MarketInsights.tick hot tier', () => {
     expect(markDeliveredMock).toHaveBeenCalledWith('30', ['h2']);
     expect(markDeliveredMock).not.toHaveBeenCalledWith('20', ['h1']);
   });
+
+  it('posts hot claims even when the daily features cannot be built', async () => {
+    const send = vi.fn().mockResolvedValue(undefined);
+    hasFeatureDayMock.mockResolvedValue(false);
+    buildAllMock.mockRejectedValue(new Error('db down'));
+    listSubscriptionsMock.mockResolvedValue([SUBSCRIPTION]);
+    undeliveredMock.mockResolvedValue([queued('d1', 3, 0.9)]);
+    undeliveredHotMock.mockResolvedValue([hotQueued('h1', 7)]);
+
+    await MarketInsights.tick(clientWith(send, new Map([['20', { send }]])), NOW);
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(sentPayload(send).flags).toBe(MessageFlags.SuppressNotifications);
+    expect(produceMock).not.toHaveBeenCalled();
+    expect(markSentMock).not.toHaveBeenCalled();
+    expect(markDeliveredMock).toHaveBeenCalledWith('20', ['h1']);
+  });
 });
