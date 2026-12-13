@@ -47,17 +47,17 @@ tooling, not committed).
 Snapshot of 2026-11-2x, kept for the reasoning; the sections below are what ships. `/profile` and
 the plain-text `/unwatch` reply named here no longer exist.
 
-| Surface | Now | Problem |
-|---|---|---|
-| `/watch` confirmation | green, three fields | "Your alert" / "Delivery" read like form labels; no "what happens next"; `Alert 1268` (internal id) in the footer |
-| `/watchlist` | green, bullet lines, one long sentence per row | a wall of `•` text; DM-blocked and re-armed states are buried at the end of each line; no empty-state embed |
-| `/unwatch` | plain text reply | the only market command without a card — inconsistent with every other response |
-| `/digest` confirmation | green embed | fine, but "The bot cannot create channels" in the footer is an ops note, not user value |
-| Digest post | **no colour**, fake-aligned table via padded spaces, footer | proportional font breaks the padding, so the table is ragged; no brand; arrows `▲▼` carry meaning but not colour |
-| Alert DM | blue, one description block | title says "Price Alert — X" for both directions; the number the user waited for is the third line, not the title |
-| `/profile` | `#5865f2` (Discord's own blurple) | brand colour borrowed from the platform; "Hours offline" is a raw number with `h` |
-| `/help` | green, five text fields, timestamp | dense, undifferentiated; timestamp on a static reference is noise; no bot image |
-| `@mention` showcase | blue, author line + thumbnail + description + two link buttons (`Add to server`, `Community server`) | the only public surface that advertises; the author line is what makes the reply recognisable, so it carries the name and avatar instead of repeating them in the title. The second button is the community server, not the game wiki: the label must name where it goes. The closing line claims only what is checkable -- every answer from the same 2-minute snapshot, so two readers in the same minute see the same number -- and not the price (`free`), which is the business model rather than a reason to install, nor "never stores your data", which the database contradicts |
+| Surface                | Now                                                                                                  | Problem                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ---------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/watch` confirmation  | green, three fields                                                                                  | "Your alert" / "Delivery" read like form labels; no "what happens next"; `Alert 1268` (internal id) in the footer                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `/watchlist`           | green, bullet lines, one long sentence per row                                                       | a wall of `•` text; DM-blocked and re-armed states are buried at the end of each line; no empty-state embed                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `/unwatch`             | plain text reply                                                                                     | the only market command without a card — inconsistent with every other response                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `/digest` confirmation | green embed                                                                                          | fine, but "The bot cannot create channels" in the footer is an ops note, not user value                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Digest post            | **no colour**, fake-aligned table via padded spaces, footer                                          | proportional font breaks the padding, so the table is ragged; no brand; arrows `▲▼` carry meaning but not colour                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Alert DM               | blue, one description block                                                                          | title says "Price Alert — X" for both directions; the number the user waited for is the third line, not the title                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `/profile`             | `#5865f2` (Discord's own blurple)                                                                    | brand colour borrowed from the platform; "Hours offline" is a raw number with `h`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `/help`                | green, five text fields, timestamp                                                                   | dense, undifferentiated; timestamp on a static reference is noise; no bot image                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `@mention` showcase    | blue, author line + thumbnail + description + two link buttons (`Add to server`, `Community server`) | the only public surface that advertises; the author line is what makes the reply recognisable, so it carries the name and avatar instead of repeating them in the title. The second button is the community server, not the game wiki: the label must name where it goes. The closing line claims only what is checkable -- every answer from the same 2-minute snapshot, so two readers in the same minute see the same number -- and not the price (`free`), which is the business model rather than a reason to install, nor "never stores your data", which the database contradicts |
 
 Colour today means nothing: blue = info, green = success, blurple = borrowed, digest = none.
 
@@ -65,12 +65,12 @@ Colour today means nothing: blue = info, green = success, blurple = borrowed, di
 
 One accent per embed, chosen by **state**, never by recommendation.
 
-| Token | Hex | When |
-|---|---|---|
-| `brand` | `#6366F1` | market facts and reference surfaces (price, graph, digest and insight posts, alert DM, vault feed, help, showcase) |
-| `success` | `#22C55E` | a user action that succeeded (alert armed or removed, digest or insight enabled) |
-| `warning` | `#F59E0B` | the data cannot carry the claim (thin market, no sell order, DM blocked, unfollowed item) |
-| `muted` | `#64748B` | empty states |
+| Token     | Hex       | When                                                                                                               |
+| --------- | --------- | ------------------------------------------------------------------------------------------------------------------ |
+| `brand`   | `#6366F1` | market facts and reference surfaces (price, graph, digest and insight posts, alert DM, vault feed, help, showcase) |
+| `success` | `#22C55E` | a user action that succeeded (alert armed or removed, digest or insight enabled)                                   |
+| `warning` | `#F59E0B` | the data cannot carry the claim (thin market, no sell order, DM blocked, unfollowed item)                          |
+| `muted`   | `#64748B` | empty states                                                                                                       |
 
 Green is **never** used for "craft is cheaper": that would read as advice. The comparison stays
 brand-coloured; only the market's own state (thin, missing, blocked) earns amber.
@@ -87,16 +87,16 @@ Source: [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) (Microsoft, 
 because at Discord's ~16 px rendering size the 3D shading turns into mud, while the flat shapes
 stay readable.
 
-| Token | Fluent asset | Used for |
-|---|---|---|
-| `margin` | Abacus | `/help` market block |
-| `wiki` | Link | `/help` links block |
-| `up` / `down` | Chart increasing / decreasing | price direction: alert DM, digest, `/watch` |
-| `alert` | Bell | `/watch` + `/digest` hint, a watchlist row |
-| `digest` | Newspaper | `/help` server block, `/digest` and `/insight` confirmations |
-| `vault` | Card file box | vault feed, `/vault recent`, `/vault list`, `/help` clan block |
-| `warning` | Warning | an unexpected-error reply, a blocked-DM row |
-| `clock` | Mantelpiece clock | rate limit, a fired watchlist row |
+| Token         | Fluent asset                  | Used for                                                       |
+| ------------- | ----------------------------- | -------------------------------------------------------------- |
+| `margin`      | Abacus                        | `/help` market block                                           |
+| `wiki`        | Link                          | `/help` links block                                            |
+| `up` / `down` | Chart increasing / decreasing | price direction: alert DM, digest, `/watch`                    |
+| `alert`       | Bell                          | `/watch` + `/digest` hint, a watchlist row                     |
+| `digest`      | Newspaper                     | `/help` server block, `/digest` and `/insight` confirmations   |
+| `vault`       | Card file box                 | vault feed, `/vault recent`, `/vault list`, `/help` clan block |
+| `warning`     | Warning                       | an unexpected-error reply, a blocked-DM row                    |
+| `clock`       | Mantelpiece clock             | rate limit, a fired watchlist row                              |
 
 Nine tokens, and every one is drawn on a surface that exists — `craft`, `buy`, `depth`, `note`,
 `watchlist`, `paused` and `lock` were uploaded for fields that the 2026-11-21 `/buy-or-craft`
@@ -104,7 +104,7 @@ removal took with it, so they were deleted rather than left as documented dead w
 added when its surface ships, not before.
 
 **Platform limit that shapes the layout:** Discord expands `<:name:id>` only in embed
-*descriptions* and *field names/values* — never in `title`, `author` or `footer`, where it shows
+_descriptions_ and _field names/values_ — never in `title`, `author` or `footer`, where it shows
 up as raw markup. Titles therefore carry no icon at all (they read better that way), and the
 footer stays plain text.
 
@@ -126,13 +126,13 @@ deliberate: a fractional figure is not a tradeable price.
 Two units exist and never mix:
 
 - **ask** — the lowest price someone is selling at, what a buyer pays. The code and the database
-  call it `ask`; **the UI never prints that word**, it says *sell price* (`Sell prices · snapshot
-  05:56 UTC` in the footer). Every table figure, every margin and every alert threshold is a sell
+  call it `ask`; **the UI never prints that word**, it says _sell price_ (`Sell prices · snapshot
+05:56 UTC` in the footer). Every table figure, every margin and every alert threshold is a sell
   price.
 - **trade average** — the game's own `averagePrice1Day/7Days/30Days` from
-  `/PlayerMarket/items/prices/latest/comprehensive/{id}`, the mean of prices that *traded*. It is
+  `/PlayerMarket/items/prices/latest/comprehensive/{id}`, the mean of prices that _traded_. It is
   labelled `trade avg` on its own line, with the window beside each figure (`1d 3,378g · 7d 3,391g
-  · 30d 3,388g`), and is never compared with a sell price or used in a margin. A failed request omits the
+· 30d 3,388g`), and is never compared with a sell price or used in a margin. A failed request omits the
   line; it never guesses one.
 
 A third figure is not a third unit but the other side of the book: the **bid**, the highest price
@@ -224,17 +224,19 @@ Evidence, the rejected rounds, the measurements and the working files: [LOGO.md]
 - **insight post (scheduled)** — brand colour; author line; title `Market Insight — 27 Nov`; one
   `-#` scope line (`Nothing on sale for a day or more · items that actually trade`), then up to
   three findings of two lines each: the bold headline is the fact and the item (`**No sell orders
-  for 3 days** · Elite hammer`), the `-#` meta line is the last sell order (`last sell order
-  500,000g · 64 units · 23 Nov, 22:00 UTC`). Duration leads because that is the question a reader
+for 3 days** · Elite hammer`), the `-#` meta line is the last sell order (`last sell order
+500,000g · 64 units · 23 Nov, 22:00 UTC`). Duration leads because that is the question a reader
   has; `Off the board` is the database state name and never reaches the screen. Footer = `Sell
-  prices · hourly book · at most every 4 hours · snapshot 14:24 UTC`. No thumbnail — three stanzas
+prices · hourly book · at most every 4 hours · snapshot 14:24 UTC`. No thumbnail — three stanzas
   already fill a phone screen.
   **Replacement (shipped 2026-11-30; card restructured and posting on 2026-12-01):** the card above is the `v1.7.2` book-state
   shape and is no longer what the code builds. [MARKET-INSIGHTS.md](MARKET-INSIGHTS.md) is the
   reference: a card is a title (`Iron ore — 29 Nov`, the item and the day its numbers describe),
   then a two-line description — the bold fact, then the evidence with the price printed once — and
   no footer; `method_version` stays in the database. There is no scope line; the universe count and
-  cadence are not printed. Follow that file, not this paragraph.
+  cadence are not printed. Follow that file, not this paragraph. The hot tier (2026-12-12) posts
+  the same grammar with a clock-time title (`<item> — 14:32 UTC`), the sell price as its unit and
+  an optional `-# trade avg` context line; see [MARKET-INSIGHTS.md](MARKET-INSIGHTS.md) §The hot tier.
 - **alert DM** — title carries direction and item: `Price Alert — <item>` with the icon set in the
   description; the crossing price is the first line in bold; average, range and volume as the
   evidence line; trade averages on their own line; re-arm rule last in italics. Footer =
@@ -242,7 +244,7 @@ Evidence, the rejected rounds, the measurements and the working files: [LOGO.md]
 - **watch confirmation** — success colour; title `Alert armed — <item>`; the threshold in bold in
   the description (`A DM when the sell price falls below **3,200g**.`), with a muted line when the
   price is already past it (`-# The sell price is already below that, so the alert fires on the
-  next check.`); `Sell price now` and `What happens next` inline, the latter naming the DM
+next check.`); `Sell price now` and `What happens next` inline, the latter naming the DM
   requirement (`DMs from this server must be on`); no alert id.
 - **watchlist** — success colour when every row is healthy, warning when a row is blocked or
   unfollowed; one line per item: `**Name** — above **1,194g** · sell price 3,395g` plus an
@@ -256,7 +258,7 @@ Evidence, the rejected rounds, the measurements and the working files: [LOGO.md]
 - **digest confirmation** — success colour; title `Digest on — #channel`; "what happens next"
   in the description; the ops note stays but moves to the description, out of the footer, and
   reads as an instruction (`The bot cannot create channels. Create one, then run this command
-  again.`). `/digest remove` answers with a brand embed (`Digest off — #channel`) like its
+again.`). `/digest remove` answers with a brand embed (`Digest off — #channel`) like its
   `/vault` and `/insight` siblings.
 - **insight confirmations** — `Insights on — #channel` (success), `Insights off — #channel`
   (success, with a description), `Insights cadence` (brand), `Insight channels` (brand, muted when
@@ -290,7 +292,7 @@ Evidence, the rejected rounds, the measurements and the working files: [LOGO.md]
 
 ## Interaction — as built
 
-Every command replies **ephemerally**. The digest, insight and vault *jobs* post publicly by design; the commands only configure them.
+Every command replies **ephemerally**. The digest, insight and vault _jobs_ post publicly by design; the commands only configure them.
 
 **The range is a command option, and a menu.** `/graph item` takes `range` (`24h`, `7d`, `30d`,
 `1y`, default `24h`), so the same answer is reachable from the palette, in a channel where the

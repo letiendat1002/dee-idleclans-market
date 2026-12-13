@@ -20,3 +20,22 @@ export interface InsightSubject {
   /** Share of the window at or below the price. */
   pctRank?: number | null;
 }
+
+/**
+ * What the renderer may print about the item a hot finding is about: the
+ * newest sell price and its move, beside the daily trade-average context
+ * when a feature row exists for the item.
+ */
+export interface HotSubject {
+  name: string;
+  /** When the newest bucket closed; the card title prints its clock time. */
+  foundAt: Date;
+  /** The newest sell price, in whole gold. */
+  price: number;
+  /** The newest 15-minute sell-price return. */
+  ret: number;
+  /** The move against the item's own trailing returns, in robust z. */
+  robustZ: number;
+  /** The daily trade-average context, or null when no feature row exists. */
+  context: { tradeAvg: number; rangePos: number | null; windowDays: number } | null;
+}

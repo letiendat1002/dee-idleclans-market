@@ -12,10 +12,10 @@
  */
 import { EmbedBuilder } from 'discord.js';
 
-import { COLORS, brandAuthor, formatUtcDayMonth } from './theme.js';
+import { COLORS, ICONS, brandAuthor, formatMoney, formatUtcDayMonth } from './theme.js';
 import type { Period } from '../services/TradeBuckets.js';
 import type { Finding } from '../domain/insight/patterns.js';
-import type { InsightSubject } from '../domain/insight/types.js';
+import type { HotSubject, InsightSubject } from '../domain/insight/types.js';
 
 /** Gold and counts, grouped the way the game writes them: `1,234.5`. */
 const NUMBER = new Intl.NumberFormat('en-GB');
@@ -180,6 +180,52 @@ export function renderPublic(
     .setAuthor(brandAuthor(null))
     .setTitle(`${subject.name} — ${formatUtcDayMonth(finding.foundAt)}`)
     .setDescription(`${headline(finding, subject)}\n${evidence(finding, subject)}`);
+
+  return { embeds: [embed] };
+}
+
+/** The clock time a hot card was read at, in the title's own unit. */
+function utcClock(at: Date): string {
+  const hours = String(at.getUTCHours()).padStart(2, '0');
+  const minutes = String(at.getUTCMinutes()).padStart(2, '0');
+  return `${hours}:${minutes} UTC`;
+}
+
+/** The evidence line of a hot card: the sell price, the move, and its usual size. */
+function hotEvidence(subject: HotSubject): string {
+  const icon = subject.ret >= 0 ? ICONS.up : ICONS.down;
+  const move = subject.ret >= 0 ? 'up' : 'down';
+  const pct = MULTIPLE.format(Math.abs(subject.ret * 100));
+  const multiple = MULTIPLE.format(Math.abs(subject.robustZ));
+  return `${icon} **${formatMoney(subject.price)}** sell price · ${move} ${pct}% in 15 minutes · ${multiple}× its usual 15-minute move`;
+}
+
+/** The trade-average context line of a hot card, when a feature row exists. */
+function hotContext(subject: HotSubject): string | null {
+  const context = subject.context;
+  if (context === null) return null;
+
+  const head = `-# trade avg ${formatMoney(context.tradeAvg)}`;
+  if (context.rangePos === null) return head;
+
+  const share =
+    context.rangePos <= 0.5
+      ? `bottom ${percent(context.rangePos)}%`
+      : `top ${percent(1 - context.rangePos)}%`;
+  return `${head} · ${share} of its ${context.windowDays}-day range`;
+}
+
+/** The hot finding as one public embed: item and minute as the title, fact, evidence, context. */
+export function renderHot(subject: HotSubject): { embeds: EmbedBuilder[] } {
+  const lines = [`**Sell price ${direction(subject.ret)}**`, hotEvidence(subject)];
+  const context = hotContext(subject);
+  if (context !== null) lines.push(context);
+
+  const embed = new EmbedBuilder()
+    .setColor(COLORS.brand)
+    .setAuthor(brandAuthor(null))
+    .setTitle(`${subject.name} — ${utcClock(subject.foundAt)}`)
+    .setDescription(lines.join('\n'));
 
   return { embeds: [embed] };
 }

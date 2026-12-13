@@ -122,6 +122,31 @@ Iron ore — 29 Nov
 - Queued claims older than `QUEUE_TTL = '24 hours'` expire; sent rows older than the 72 h state
   cooldown expire with their deliveries.
 
+## The hot tier (2026-12-12)
+
+Daily claims describe a completed day. The hot tier claims about the newest 15-minute sell-price
+bucket, from `price_snapshots` — the listed ask, never mixed with trade averages. One pattern
+ships: `sell_move`, and only when two lenses agree. The move must be unusual for the item
+(robust z against its trailing 48 hours of 15-minute returns) and unusual against the items
+moving in the same window (robust z over movers only — most items do not change their sell
+price in a quarter hour, and a scale over those zeros is zero). Measured by
+`scripts/insight-hot-measure.ts` over 28 days of dev snapshots at the shipped bars
+(move z ≥ 4, cross z ≥ 3): 114 firings (4.1/day), held@1 90%, lift@1 12.06×, median
+level-retention@1 1.00. A breakout cell measured the same way failed (lift 1.00× on 834
+firings, 30/day would flood the channel), so no breakout pattern ships.
+
+Hot claims queue in the same `insights` table with `tier = 'hot'` (migration 022) and expire
+after 30 minutes instead of a day: a fifteen-minute move posted hours later is no longer hot.
+An item rests 4 hours between hot cards, the channel backstop is
+`HOT_MAX_CARDS_PER_DAY = 12`, posts are silent and never stamp the daily cadence
+(`last_sent_at` stays the daily tier's alone), and hot claims are not digest-suppressed in v1 —
+a same-day digest move and a hot move are different windows and units, so an overlap is
+accepted and visible rather than hidden. The detector reads the database only (one aggregate
+query per 5-minute tick, ~103 ms measured on dev); when the newest snapshot is older than
+10 minutes the tick queues nothing. The card is `renderHot`: title `<item> — HH:MM UTC`, the
+sell price and move against the item's usual 15-minute move, and a `-# trade avg` context
+line when the item has a daily feature row.
+
 ## The commands
 
 | Subcommand                | Behaviour                                                                                                                               |

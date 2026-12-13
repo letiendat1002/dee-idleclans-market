@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 
 import type { Claim, Finding } from '../domain/insight/patterns.js';
-import { renderPublic } from './insightCard.js';
-import type { InsightSubject } from '../domain/insight/types.js';
+import { renderHot, renderPublic } from './insightCard.js';
+import type { HotSubject, InsightSubject } from '../domain/insight/types.js';
 
 /** The moment the pinned range_low card was found. */
 const FOUND_AT = new Date('2026-11-08T12:00:00Z');
@@ -329,5 +329,47 @@ describe('a price is said once', () => {
 
       expect(body.split('48g').length - 1, kind).toBe(1);
     }
+  });
+});
+
+describe('renderHot', () => {
+  /** A hot subject for Iron ore with its daily context attached. */
+  function hotSubject(overrides: Partial<HotSubject> = {}): HotSubject {
+    return {
+      name: 'Iron ore',
+      foundAt: FOUND_AT,
+      price: 115,
+      ret: 0.08,
+      robustZ: 5.4,
+      context: { tradeAvg: 48, rangePos: 0.04, windowDays: 30 },
+      ...overrides,
+    };
+  }
+
+  it('titles the card with the minute and states the sell price move', () => {
+    const data = renderHot(hotSubject()).embeds[0].toJSON();
+
+    expect(data.title).toBe('Iron ore — 12:00 UTC');
+    expect(data.description).toContain('**Sell price rose**');
+    expect(data.description).toContain(
+      '**115g** sell price · up 8% in 15 minutes · 5.4× its usual 15-minute move',
+    );
+    expect(data.description).toContain('<:');
+    expect(data.description).toContain('-# trade avg 48g · bottom 4% of its 30-day range');
+    expect(data.description).not.toMatch(/\bask\b|\bbid\b/i);
+  });
+
+  it('reads a falling sell price in the past tense', () => {
+    const data = renderHot(hotSubject({ ret: -0.05, robustZ: -3.2 })).embeds[0].toJSON();
+
+    expect(data.description).toContain('**Sell price fell**');
+    expect(data.description).toContain('down 5% in 15 minutes');
+  });
+
+  it('omits the context line when no daily feature row exists', () => {
+    const data = renderHot(hotSubject({ context: null })).embeds[0].toJSON();
+
+    expect(data.description?.split('\n')).toHaveLength(2);
+    expect(data.description).not.toContain('trade avg');
   });
 });

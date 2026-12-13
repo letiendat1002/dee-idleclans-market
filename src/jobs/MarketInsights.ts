@@ -9,10 +9,14 @@
 import { MessageFlags, type Client, SendableChannels } from 'discord.js';
 import { createLogger } from '../utils/logger.js';
 import { canPost } from '../ui/channel.js';
-import { InsightSettings, type InsightChannel } from '../services/InsightSettings.js';
+import {
+  HOT_MAX_CARDS_PER_DAY,
+  InsightSettings,
+  type InsightChannel,
+} from '../services/InsightSettings.js';
 import { InsightStore, type QueuedInsight } from '../services/InsightStore.js';
 import { choose, suppressEchoes } from '../domain/insight/select.js';
-import { renderPublic } from '../ui/insightCard.js';
+import { renderHot, renderPublic } from '../ui/insightCard.js';
 import { lastCompletedDay } from '../domain/insight/scan.js';
 import { utcDay } from '../utils/dates.js';
 import { buildAll, buildIndexForDay } from '../services/featureBuild.service.js';
@@ -81,8 +85,16 @@ export class MarketInsights {
       logger.info('insights queued', { queued: produced.queued, day: utcDay(asOf) });
     }
 
+    const hot = await InsightStore.produceHot(now);
+    if (hot.stale) {
+      logger.info('hot insight scan skipped: snapshots are stale');
+    } else if (hot.queued > 0) {
+      logger.info('hot insights queued', { queued: hot.queued });
+    }
+
     for (const subscription of subscriptions) {
       await MarketInsights.postToChannel(client, subscription, now);
+      await MarketInsights.postHotToChannel(client, subscription, now);
     }
   }
 
@@ -184,6 +196,46 @@ export class MarketInsights {
     if (posted === 0) return;
     await InsightSettings.markSent(subscription.guildId, subscription.channelId);
     logger.info('insight posted', { channelId: subscription.channelId, posted });
+  }
+
+  /**
+   * Post the strongest queued hot claim to one channel.
+   *
+   * Hot posts have their own backstop and never touch the daily cadence
+   * stamp: the daily interval stays a promise about daily cards only.
+   */
+  private static async postHotToChannel(
+    client: Client,
+    subscription: InsightChannel,
+    now: Date,
+  ): Promise<void> {
+    const channel = await MarketInsights.postableChannel(client, subscription);
+    if (!channel) return;
+
+    const state = await InsightStore.deliveryState(subscription.channelId, now);
+    if (state.hotPostedToday >= HOT_MAX_CARDS_PER_DAY) {
+      logger.info('hot insight cards of the day are spent', {
+        channelId: subscription.channelId,
+      });
+      return;
+    }
+
+    const picked = (await InsightStore.undeliveredHotFor(subscription.channelId))[0];
+    if (!picked) return;
+
+    const { embeds } = renderHot(picked.subject);
+    try {
+      await channel.send({ embeds, flags: MessageFlags.SuppressNotifications });
+    } catch (err) {
+      logger.error('hot insight post failed for a channel', {
+        channelId: subscription.channelId,
+        itemId: picked.itemId,
+        error: errorMessage(err),
+      });
+      return;
+    }
+    await InsightStore.markDelivered(subscription.channelId, [picked.id]);
+    logger.info('hot insight posted', { channelId: subscription.channelId, itemId: picked.itemId });
   }
 
   /**

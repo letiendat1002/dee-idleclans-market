@@ -45,7 +45,7 @@ import { InsightStore } from '../services/InsightStore.js';
 import { ItemCatalogue } from '../services/ItemCatalogue.js';
 import { respondWithItemChoices } from './itemChoices.js';
 import { choose } from '../domain/insight/select.js';
-import { renderPublic } from '../ui/insightCard.js';
+import { renderHot, renderPublic } from '../ui/insightCard.js';
 import { lastCompletedDay, type ScannedFinding } from '../domain/insight/scan.js';
 
 const logger = createLogger('INSIGHT');
@@ -91,7 +91,7 @@ export const builder = new SlashCommandBuilder()
   .addSubcommand((sub) =>
     sub
       .setName('interval')
-      .setDescription('Set how often insights may post')
+      .setDescription('Set how often daily insights may post')
       .addIntegerOption((opt) =>
         opt
           .setName('hours')
@@ -172,8 +172,9 @@ async function handleAdd(interaction: ChatInputCommandInteraction, guild: Guild)
     .setTitle(`Insights on — #${cached.name}`)
     .setDescription(
       [
-        `${ICONS.digest} Insights post in #${cached.name}, at most every ${formatInterval(channel.intervalMin)}. They never push a notification.`,
+        `${ICONS.digest} Daily insights post in #${cached.name}, at most every ${formatInterval(channel.intervalMin)}. Hot moves post as they happen. They never push a notification.`,
         'Quiet days mean no claim was strong enough to post, or the cap or cooldown held them.',
+        'A hot move rests at least 4 hours before the same item can post hot again.',
         '/insight list shows whether I can still post here.',
         '',
         `A server can subscribe at most ${countLabel(MAX_CHANNELS)}.`,
@@ -222,7 +223,12 @@ async function handleList(interaction: ChatInputCommandInteraction, guild: Guild
       const waiting = await InsightStore.pendingCount(channel.channelId);
       const pending =
         waiting === 0 ? '' : ` · ${waiting} ${waiting === 1 ? 'finding' : 'findings'} waiting`;
-      return `#${name} — every ${formatInterval(channel.intervalMin)} · ${last}${pending}`;
+      const hotWaiting = await InsightStore.pendingHotCount(channel.channelId);
+      const hotPending =
+        hotWaiting === 0
+          ? ''
+          : ` · ${hotWaiting} hot ${hotWaiting === 1 ? 'finding' : 'findings'} waiting`;
+      return `#${name} — every ${formatInterval(channel.intervalMin)} · ${last}${pending}${hotPending}`;
     }),
   );
 
@@ -262,7 +268,7 @@ async function handleInterval(
     .setColor(COLORS.brand)
     .setAuthor(brandAuthor(avatarUrl))
     .setTitle('Insights cadence')
-    .setDescription(`Insights post at most every ${formatInterval(stored)} in this server.`);
+    .setDescription(`Daily insights post at most every ${formatInterval(stored)} in this server.`);
 
   await interaction.editReply({ embeds: [embed] });
 }
@@ -294,7 +300,7 @@ async function handlePreview(
   const cap = subscription?.maxCardsPerDay ?? DEFAULT_MAX_CARDS_PER_DAY;
   const state = subscription
     ? await InsightStore.deliveryState(subscription.channelId, now)
-    : { lastSentByItem: new Map<number, Date>(), postedToday: 0 };
+    : { lastSentByItem: new Map<number, Date>(), postedToday: 0, hotPostedToday: 0 };
 
   // `choose` hands back the same objects, so the subject of the card rides along.
   const picked = choose(
@@ -303,6 +309,10 @@ async function handlePreview(
     state.lastSentByItem,
     now,
   ) as ScannedFinding[];
+
+  // The hot section shares this preview's built-day gate for now: no feature
+  // day built yet means no preview at all, hot included.
+  const hot = await InsightStore.scanHot(now);
 
   const raw = interaction.options.getString('item');
   if (raw !== null) {
@@ -316,7 +326,8 @@ async function handlePreview(
     }
 
     const mine = picked.filter((finding) => finding.itemId === item.itemId);
-    if (mine.length === 0) {
+    const hotMine = hot.filter((finding) => finding.itemId === item.itemId).slice(0, 1);
+    if (mine.length === 0 && hotMine.length === 0) {
       await interaction.editReply({
         content: `No card for ${item.name} today: no claim was strong enough, or the cap or cooldown held it.`,
       });
@@ -324,12 +335,15 @@ async function handlePreview(
     }
 
     await interaction.editReply({
-      embeds: mine.map((finding) => renderPublic(finding, finding.subject).embeds[0]),
+      embeds: [
+        ...mine.map((finding) => renderPublic(finding, finding.subject).embeds[0]),
+        ...hotMine.map((finding) => renderHot(finding.subject).embeds[0]),
+      ],
     });
     return;
   }
 
-  if (picked.length === 0) {
+  if (picked.length === 0 && hot.length === 0) {
     await interaction.editReply({
       content: 'No card today: no claim was strong enough, or the cap or cooldown held it.',
     });
@@ -339,7 +353,10 @@ async function handlePreview(
   const eligible = new Set(findings.map((finding) => finding.itemId)).size;
   await interaction.editReply({
     content: `${eligible} ${eligible === 1 ? 'item' : 'items'} eligible · ${picked.length} ${picked.length === 1 ? 'card' : 'cards'} today.`,
-    embeds: picked.map((finding) => renderPublic(finding, finding.subject).embeds[0]),
+    embeds: [
+      ...picked.map((finding) => renderPublic(finding, finding.subject).embeds[0]),
+      ...(hot[0] ? [renderHot(hot[0].subject).embeds[0]] : []),
+    ],
   });
 }
 

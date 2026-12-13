@@ -15,7 +15,6 @@ The test guild belongs to the **dev** bot only. The production bot left it on
 2026-11-24: the digest, vault and watch tables are keyed by guild with no bot
 column, so two bots in one guild share the same subscriptions and both post.
 
-
 ## 1. Build, migrate, run
 
 ```bash
@@ -38,7 +37,7 @@ Eight = `/price`, `/graph item`, `/watch`, `/unwatch`, `/watchlist`, `/digest`, 
 well makes Discord list each command twice in the picker. Global propagation takes up to an
 hour, so a new command may show up late on a client that cached the old list.
 
-To test a new command *now*, register it on the guild for the duration of the test and clear it
+To test a new command _now_, register it on the guild for the duration of the test and clear it
 afterwards (guild scope is instant, global is not):
 
 ```bash
@@ -58,10 +57,10 @@ own command line).
 
 ## 2. Two ways to interact, and what each is for
 
-| Need | Use |
-|---|---|
+| Need                                                 | Use                                                                                                   |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | Invoke a slash command, open a modal, type a message | the **user** session — a normal Discord client (this repo's sessions use the chrome-devtools browser) |
-| Read what the bot posted, read its DMs, server admin | the **bot** session — the Discord MCP, or the REST API with the bot token |
+| Read what the bot posted, read its DMs, server admin | the **bot** session — the Discord MCP, or the REST API with the bot token                             |
 
 A bot cannot invoke a slash command: Discord has no API for it. Only a user can.
 
@@ -84,7 +83,7 @@ channel history and not in the Discord REST API. To read one, query the invoking
 the last message node and take its text:
 
 ```js
-[...document.querySelectorAll('[id^="chat-messages-"]')].slice(-1)[0].innerText
+[...document.querySelectorAll('[id^="chat-messages-"]')].slice(-1)[0].innerText;
 ```
 
 ## 4. What each command must produce (observed)
@@ -182,14 +181,14 @@ short history is visible instead of implied.
 **Verified live 2026-11-17 11:10-11:17 UTC+7** in `DeeLY's test server` `#general`, driven over CDP
 (real key events into the composer, DOM clicks for the components):
 
-| Surface | Action | Observed |
-|---|---|---|
-| `/price Teak log` | send | `Sell price 88g · 94,496 units` / `Buy order 58g · 12,987 units` + `Post to channel` |
-| `/price` | click the button | public post with `-# requested by @HRD Dee`, ephemeral becomes `Posted in general.` |
-| `/price` | click again inside a minute | `Posted that one a moment ago.`, nothing posted |
-| `/graph item Teak log` | send | `Teak log — 24h`, select reading `24 hours`, `Post to channel` |
-| `/graph item` | pick `7 days` | same message re-rendered: `Teak log — 7d`, `(edited)`, one chart, no second message |
-| `/graph item` | click the button | `Posted in general.` + public card `requested by @HRD Dee` |
+| Surface                | Action                      | Observed                                                                             |
+| ---------------------- | --------------------------- | ------------------------------------------------------------------------------------ |
+| `/price Teak log`      | send                        | `Sell price 88g · 94,496 units` / `Buy order 58g · 12,987 units` + `Post to channel` |
+| `/price`               | click the button            | public post with `-# requested by @HRD Dee`, ephemeral becomes `Posted in general.`  |
+| `/price`               | click again inside a minute | `Posted that one a moment ago.`, nothing posted                                      |
+| `/graph item Teak log` | send                        | `Teak log — 24h`, select reading `24 hours`, `Post to channel`                       |
+| `/graph item`          | pick `7 days`               | same message re-rendered: `Teak log — 7d`, `(edited)`, one chart, no second message  |
+| `/graph item`          | click the button            | `Posted in general.` + public card `requested by @HRD Dee`                           |
 
 **Watch price button — driven live on the dev guild 2026-11-28.** The card carried both buttons
 (`Post to channel`, `Watch price`); the click opened the form titled `Teak log` with `66` in the
@@ -197,12 +196,12 @@ threshold field and an empty direction field whose placeholder is `below`; savin
 `Alert armed — Teak log`, the item showed up in `/watchlist`, and `/unwatch` removed it. Still
 unrun: the six-clicks-in-a-minute limiter ca and the no-quote card.
 
-| Surface | Action | Expected |
-|---|---|---|
-| `/price Teak log` | click `Watch price` | the `/watch` form opens titled `Teak log`, sell price filled with the card's ask, nothing posted |
-| `/price` | save the form with a lower threshold | ephemeral confirmation for `Teak log`; the same item appears in `/watchlist` |
-| `/price` on an item with no quote | send | `No sell order and no buy order right now.`, **no** buttons |
-| `/price` | click `Watch price` six times in a minute | sixth answers `Slow down.` ephemerally, no form |
+| Surface                           | Action                                    | Expected                                                                                         |
+| --------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `/price Teak log`                 | click `Watch price`                       | the `/watch` form opens titled `Teak log`, sell price filled with the card's ask, nothing posted |
+| `/price`                          | save the form with a lower threshold      | ephemeral confirmation for `Teak log`; the same item appears in `/watchlist`                     |
+| `/price` on an item with no quote | send                                      | `No sell order and no buy order right now.`, **no** buttons                                      |
+| `/price`                          | click `Watch price` six times in a minute | sixth answers `Slow down.` ephemerally, no form                                                  |
 
 One `/graph item` invocation at 11:09 failed with `Unknown interaction` (10062) because the ack
 arrived after the 3 s window — the composer was still mid-autocomplete when Enter landed. Re-sent
@@ -251,15 +250,15 @@ bot-authored messages.
 
 ## 5. Known pitfalls
 
-| Symptom | Cause |
-|---|---|
-| A stray `/` or the command name posted as a chat message | Enter was pressed without clicking the picker row. Use the prefix, then click the row. |
-| The command is inserted but not sent | a command with options needs the final Enter after the option row is chosen. |
-| No reply, no error in `bot.log` | an ephemeral reply exists but is only visible in the invoking user's client. |
-| A new command is missing from the picker | global propagation takes up to an hour; register it on the guild for an instant test. |
-| A command appears twice in the picker | the same names were written both globally and on the guild. Clear the guild copy. |
+| Symptom                                                                          | Cause                                                                                        |
+| -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| A stray `/` or the command name posted as a chat message                         | Enter was pressed without clicking the picker row. Use the prefix, then click the row.       |
+| The command is inserted but not sent                                             | a command with options needs the final Enter after the option row is chosen.                 |
+| No reply, no error in `bot.log`                                                  | an ephemeral reply exists but is only visible in the invoking user's client.                 |
+| A new command is missing from the picker                                         | global propagation takes up to an hour; register it on the guild for an instant test.        |
+| A command appears twice in the picker                                            | the same names were written both globally and on the guild. Clear the guild copy.            |
 | `Discord login failed: Used disallowed intents` (any client using the bot token) | the bot keeps MessageContent and ServerMembers OFF; the client must not request them either. |
-| `SASL: SCRAM-SERVER-FIRST-MESSAGE: client password must be a string` | `DATABASE_URL` is missing/empty in the process env. |
+| `SASL: SCRAM-SERVER-FIRST-MESSAGE: client password must be a string`             | `DATABASE_URL` is missing/empty in the process env.                                          |
 
 ## 6. Control checks run live (2026-11-17, second pass)
 
@@ -267,10 +266,10 @@ The three branches below were confirmed on the real surface in `DeeLY's test ser
 composer with real key events and the components with DOM clicks (`DeeLY's test server`,
 `#general`). Results, not intentions:
 
-| Check | How | Observed |
-|---|---|---|
-| 5-per-minute bucket | six `/price` invocations inside one minute as the same user | sixth answers `Slow down. Try again in 37s.`; no reply is delivered for it |
-| `Send Messages` denied | deny the `DIH` role **Send Messages** on `#general`, then click `Post to channel` on an existing card | `I need Send Messages in this channel to post there.`, nothing posted |
+| Check                  | How                                                                                                   | Observed                                                                   |
+| ---------------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| 5-per-minute bucket    | six `/price` invocations inside one minute as the same user                                           | sixth answers `Slow down. Try again in 37s.`; no reply is delivered for it |
+| `Send Messages` denied | deny the `DIH` role **Send Messages** on `#general`, then click `Post to channel` on an existing card | `I need Send Messages in this channel to post there.`, nothing posted      |
 
 Two facts learned that the earlier text had wrong, or did not know:
 
@@ -291,7 +290,7 @@ the next share check has to run in `#digest` (inherits the category, no overwrit
 clears it. The bot cannot clear it itself: the role carries `Send Messages` + `Attach Files` only,
 so `PATCH` answers `Missing Permissions`.
 
-Still not exercised live, kept as a note rather than a promise: six *valid* invocations (four of
+Still not exercised live, kept as a note rather than a promise: six _valid_ invocations (four of
 the six above spent the bucket on invalid input, which still counts), and the menu path's
 `graph:range` refusal under rate limit.
 
@@ -300,15 +299,15 @@ the six above spent the bucket on invalid input, which still counts), and the me
 Same test server, same driver. The bot was rebuilt from `develop` and restarted before the pass, so
 these are the shipped bytes.
 
-| Check | How | Observed |
-|---|---|---|
-| 24h card | `/graph item: Pine log` (400+ snapshots, min 76g, max 254g) | `now 226g / low 76g / high 254g`, `Scale cut at 84g - 97 samples above.`, `No sell price 12:42-13:56 UTC.`, footer `24h, 409 snapshots`, 480x110 PNG attached |
-| 7d card | range menu -> `7 days` on that card | re-rendered **in place** (same message, one attachment): `Daily range bars, one per UTC day; the line joins the closes.`, `Priced days: 4 of the last 7.`, `last day 2026-11-16` |
-| 30d card | range menu -> `30 days` | same card: `Priced days: 4 of the last 30.`, attachment replaced, no second card |
-| flat card | `/graph item: Bronze helmet` (218g all day) | `Nearly flat: 218g to 218g in 24 hours.`, local range and gap note still printed, **no image** |
-| no snapshot | `/graph item: Raw roach` (no priced row in 24h) | `No sell price in the last 24 hours. The item may have no sell order.`, footer `no snapshot yet`, no image |
-| share | `Post to channel` from `#digest` | public card with `-# requested by @HRD Dee`, ephemeral becomes `Posted in #digest.`, PNG attached |
-| log | `docker compose logs` over the pass | 0 `ERROR`, 0 warnings across six interactions |
+| Check       | How                                                         | Observed                                                                                                                                                                         |
+| ----------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 24h card    | `/graph item: Pine log` (400+ snapshots, min 76g, max 254g) | `now 226g / low 76g / high 254g`, `Scale cut at 84g - 97 samples above.`, `No sell price 12:42-13:56 UTC.`, footer `24h, 409 snapshots`, 480x110 PNG attached                    |
+| 7d card     | range menu -> `7 days` on that card                         | re-rendered **in place** (same message, one attachment): `Daily range bars, one per UTC day; the line joins the closes.`, `Priced days: 4 of the last 7.`, `last day 2026-11-16` |
+| 30d card    | range menu -> `30 days`                                     | same card: `Priced days: 4 of the last 30.`, attachment replaced, no second card                                                                                                 |
+| flat card   | `/graph item: Bronze helmet` (218g all day)                 | `Nearly flat: 218g to 218g in 24 hours.`, local range and gap note still printed, **no image**                                                                                   |
+| no snapshot | `/graph item: Raw roach` (no priced row in 24h)             | `No sell price in the last 24 hours. The item may have no sell order.`, footer `no snapshot yet`, no image                                                                       |
+| share       | `Post to channel` from `#digest`                            | public card with `-# requested by @HRD Dee`, ephemeral becomes `Posted in #digest.`, PNG attached                                                                                |
+| log         | `docker compose logs` over the pass                         | 0 `ERROR`, 0 warnings across six interactions                                                                                                                                    |
 
 Defect this pass found and closed: the polyline stepped along x only, so a fall from 84g to 76g
 (25 rows in one column) painted its two end points and nothing between them -- the shipped card
@@ -323,13 +322,13 @@ encoder stays as the fallback. The bot was rebuilt from `develop` and restarted 
 Driven in `#digest` (an ephemeral card, so nothing hit the channel): `/graph` autocomplete, click
 the command, type `Pine log`, pick the item, Enter.
 
-| Check | How | Observed |
-|---|---|---|
-| 24h card | `/graph item: Pine log` | `now 100g / low 76g / high 254g`, `Scale cut at 100g - 108 samples above.`, `No sell price 17:36-01:19 UTC.`, footer `24h, 432 snapshots`, 512x203 PNG (760x300 rendered) whose text reads `Pine log - 24h`, `scale cut at 100g - 108 above`, axes `Price (g)` 76-100 and `On sale` 0-40,000, hour ticks 3 AM-12 AM |
-| 7d card | range menu -> `7 days` | re-rendered in place: day ticks `Nov 12-Nov 17`, `Day range` bars + `Sell price` line, `Priced days: 5 of the last 7.`, `last day 2026-11-17` |
-| 30d card | range menu -> `30 days` | same card: `Priced days: 5 of the last 30.`, x axis spans the priced days only |
-| fallback | in-container probe with the endpoint pointed at a dead port | renderer returned `null` in 179 ms, local encoder still produced `price.png`; `graph.test.ts` asserts the attachment when the renderer mock returns null |
-| log | `docker compose logs` over the pass | 0 `ERROR`, no renderer warning: every render answered |
+| Check    | How                                                         | Observed                                                                                                                                                                                                                                                                                                            |
+| -------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 24h card | `/graph item: Pine log`                                     | `now 100g / low 76g / high 254g`, `Scale cut at 100g - 108 samples above.`, `No sell price 17:36-01:19 UTC.`, footer `24h, 432 snapshots`, 512x203 PNG (760x300 rendered) whose text reads `Pine log - 24h`, `scale cut at 100g - 108 above`, axes `Price (g)` 76-100 and `On sale` 0-40,000, hour ticks 3 AM-12 AM |
+| 7d card  | range menu -> `7 days`                                      | re-rendered in place: day ticks `Nov 12-Nov 17`, `Day range` bars + `Sell price` line, `Priced days: 5 of the last 7.`, `last day 2026-11-17`                                                                                                                                                                       |
+| 30d card | range menu -> `30 days`                                     | same card: `Priced days: 5 of the last 30.`, x axis spans the priced days only                                                                                                                                                                                                                                      |
+| fallback | in-container probe with the endpoint pointed at a dead port | renderer returned `null` in 179 ms, local encoder still produced `price.png`; `graph.test.ts` asserts the attachment when the renderer mock returns null                                                                                                                                                            |
+| log      | `docker compose logs` over the pass                         | 0 `ERROR`, no renderer warning: every render answered                                                                                                                                                                                                                                                               |
 
 Reference image for the shape the user asked for: Idle Clans Tools posts `item-trend.png`, 512x238,
 three series on two axes over 30 days (average price, trades, units on sale) plus a summary block.
@@ -345,33 +344,33 @@ to be public (`Post to channel`, the `@mention` showcase).
 
 ### 7.1 Data audit — the database against upstream
 
-| Check | How | Observed |
-|---|---|---|
-| Latest poll vs upstream | newest `price_snapshots` poll compared field by field with `query.idleclans.com/api/PlayerMarket/items/prices/latest` | `db=631 upstream=631`, no missing or extra id, **0** mismatch on `ask`, `bid`, `ask_volume`, `bid_volume`; snapshot 72 s old |
-| `0` means "no offer" | count in the latest poll, then `/price` on a row with `ask=0` | `ask=0` on 22 rows, `bid=0` on 45, no `NULL`s; the command printed `No sell order right now.` and `Buy order 800,000,000g · 1 unit` |
-| Tradeable comes from the catalogue | `items.tradeable` against the quoted set | `tradeable=false 333`, `tradeable=true 676`, 631 quoted → **45** tradeable but unquoted |
-| `price_daily.samples` | `sum(samples)` against raw rows with `ask>0`, per day | `2026-11-17` 255,875 = 255,875; `2026-11-18` 157,224 = 157,224 |
-| Missing days | raw rows per day | no raw rows for 11-19/11-20 (bot off) → no daily rows; nothing to roll up |
-| Poll cadence | `distinct captured_at` per hour | 27-31 polls/hour while the host is awake (≈2 min); the 09:01→10:52 UTC hole is host suspend, not the poller (`PM: suspend entry/exit` at 16:01–16:31 and 16:31–17:48 local) |
-| Stale guard | digest tick inside that hole | `WARN [DIGEST] market digest skipped: the snapshot is stale {"capturedAt":"2026-11-21T09:01:29.956Z"}` — it refused a 2 h old snapshot instead of posting it |
-| Poll failure | two failed upstream fetches after resume | `ERROR [MARKET] market poll failed: the market API request failed, keeping the previous snapshot` at 10:50:29 and 10:56:29 UTC; no crash, previous snapshot kept |
+| Check                              | How                                                                                                                   | Observed                                                                                                                                                                    |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Latest poll vs upstream            | newest `price_snapshots` poll compared field by field with `query.idleclans.com/api/PlayerMarket/items/prices/latest` | `db=631 upstream=631`, no missing or extra id, **0** mismatch on `ask`, `bid`, `ask_volume`, `bid_volume`; snapshot 72 s old                                                |
+| `0` means "no offer"               | count in the latest poll, then `/price` on a row with `ask=0`                                                         | `ask=0` on 22 rows, `bid=0` on 45, no `NULL`s; the command printed `No sell order right now.` and `Buy order 800,000,000g · 1 unit`                                         |
+| Tradeable comes from the catalogue | `items.tradeable` against the quoted set                                                                              | `tradeable=false 333`, `tradeable=true 676`, 631 quoted → **45** tradeable but unquoted                                                                                     |
+| `price_daily.samples`              | `sum(samples)` against raw rows with `ask>0`, per day                                                                 | `2026-11-17` 255,875 = 255,875; `2026-11-18` 157,224 = 157,224                                                                                                              |
+| Missing days                       | raw rows per day                                                                                                      | no raw rows for 11-19/11-20 (bot off) → no daily rows; nothing to roll up                                                                                                   |
+| Poll cadence                       | `distinct captured_at` per hour                                                                                       | 27-31 polls/hour while the host is awake (≈2 min); the 09:01→10:52 UTC hole is host suspend, not the poller (`PM: suspend entry/exit` at 16:01–16:31 and 16:31–17:48 local) |
+| Stale guard                        | digest tick inside that hole                                                                                          | `WARN [DIGEST] market digest skipped: the snapshot is stale {"capturedAt":"2026-11-21T09:01:29.956Z"}` — it refused a 2 h old snapshot instead of posting it                |
+| Poll failure                       | two failed upstream fetches after resume                                                                              | `ERROR [MARKET] market poll failed: the market API request failed, keeping the previous snapshot` at 10:50:29 and 10:56:29 UTC; no crash, previous snapshot kept            |
 
 ### 7.2 Every command, observed
 
-| Command | How | Observed |
-|---|---|---|
-| `/price` | item `Pine log` | `Sell price 74g · 10,827 units`, `Buy order 57g · 5,001 units`, `trade avg 1d 68g · 7d 67g · 30d 68g · 153,824 traded (1d)`, `snapshot 11:06 UTC`; DB at 11:08 UTC held `ask=74 ask_volume=10827 bid=57 bid_volume=5001` |
-| `/price` off-market | item `Otherworldly Leather Trousers` (`ask=0`) | `No sell order right now.`, `Buy order 800,000,000g · 1 unit` |
-| `/graph item` 24h | item `Pine log`, default range | `now 74g / low 74g / high 77g / change -1.3%`, `The window holds 6.2 h of quotes, so change is measured over that span.`, `No sell price 09:01–10:52 UTC.`, footer `snapshot 11:18 UTC · 24h, 132 snapshots`, image `Pine log — 24h` rendered 512×203 |
-| `/graph item` 7d | range menu → `7 days` | re-rendered in place (`(edited)`): `Pine log — 7d`, `Daily range bars, one per UTC day; the line joins the closes.`, `Priced days: 5 of the last 7.`, `last day 2026-11-18`, image 512×203 |
-| `Post to channel` | button on the 7d card | public card `requested by @HRD Dee` with the same body and image |
-| `/watch` | item `Pine log` → modal | modal `Watch Pine log`, threshold prefilled `74`; submitted `below` → `Alert armed — Pine log`, `A DM when the sell price  falls below 74g.`, `Sell price now 74g` |
-| `/watchlist` | no options | `Your watchlist is empty` before; after `/watch`: `Pine log — below 74g · sell price 74` |
-| `/unwatch` | item `Pine log` | `Alert removed — Pine log`, `No DM will fire for this item.`; `watchlists` went 1 → 0 |
-| `/digest list` | no options | `Every 60 minutes · 1 channel subscribed.`, `#digest — last digest 10:53 UTC` |
-| `/vault list` | no options | `0 of 5 channels subscribed · 0 clans.`, `No channel follows a clan vault yet.` |
-| `/help` | no options | all eight commands grouped Market / Server / Clan vault, `Access is set in Server Settings > Integrations · one channel per server`, `5 uses per minute (except /help) · digest and vault post publicly` |
-| `@mention` | `@DIH pine log` | public showcase `Idle Clans market intel`, `Free · every answer comes from the same 2-minute snapshot.`, `Add to server` / `Community server` links — a pitch, not an item answer, which is the designed behaviour |
+| Command             | How                                            | Observed                                                                                                                                                                                                                                              |
+| ------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/price`            | item `Pine log`                                | `Sell price 74g · 10,827 units`, `Buy order 57g · 5,001 units`, `trade avg 1d 68g · 7d 67g · 30d 68g · 153,824 traded (1d)`, `snapshot 11:06 UTC`; DB at 11:08 UTC held `ask=74 ask_volume=10827 bid=57 bid_volume=5001`                              |
+| `/price` off-market | item `Otherworldly Leather Trousers` (`ask=0`) | `No sell order right now.`, `Buy order 800,000,000g · 1 unit`                                                                                                                                                                                         |
+| `/graph item` 24h   | item `Pine log`, default range                 | `now 74g / low 74g / high 77g / change -1.3%`, `The window holds 6.2 h of quotes, so change is measured over that span.`, `No sell price 09:01–10:52 UTC.`, footer `snapshot 11:18 UTC · 24h, 132 snapshots`, image `Pine log — 24h` rendered 512×203 |
+| `/graph item` 7d    | range menu → `7 days`                          | re-rendered in place (`(edited)`): `Pine log — 7d`, `Daily range bars, one per UTC day; the line joins the closes.`, `Priced days: 5 of the last 7.`, `last day 2026-11-18`, image 512×203                                                            |
+| `Post to channel`   | button on the 7d card                          | public card `requested by @HRD Dee` with the same body and image                                                                                                                                                                                      |
+| `/watch`            | item `Pine log` → modal                        | modal `Watch Pine log`, threshold prefilled `74`; submitted `below` → `Alert armed — Pine log`, `A DM when the sell price  falls below 74g.`, `Sell price now 74g`                                                                                    |
+| `/watchlist`        | no options                                     | `Your watchlist is empty` before; after `/watch`: `Pine log — below 74g · sell price 74`                                                                                                                                                              |
+| `/unwatch`          | item `Pine log`                                | `Alert removed — Pine log`, `No DM will fire for this item.`; `watchlists` went 1 → 0                                                                                                                                                                 |
+| `/digest list`      | no options                                     | `Every 60 minutes · 1 channel subscribed.`, `#digest — last digest 10:53 UTC`                                                                                                                                                                         |
+| `/vault list`       | no options                                     | `0 of 5 channels subscribed · 0 clans.`, `No channel follows a clan vault yet.`                                                                                                                                                                       |
+| `/help`             | no options                                     | all eight commands grouped Market / Server / Clan vault, `Access is set in Server Settings > Integrations · one channel per server`, `5 uses per minute (except /help) · digest and vault post publicly`                                              |
+| `@mention`          | `@DIH pine log`                                | public showcase `Idle Clans market intel`, `Free · every answer comes from the same 2-minute snapshot.`, `Add to server` / `Community server` links — a pitch, not an item answer, which is the designed behaviour                                    |
 
 ### 7.3 Findings from this pass
 
@@ -400,15 +399,15 @@ the end of the pass, so nothing was left subscribed by the test.
 Driven in `#digest` on the rebuilt image, item `Pine log`, one invocation and then the range
 select twice. Nothing was posted to the channel.
 
-| Step | How | Observed |
-|---|---|---|
-| 24h card | `/graph item: Pine log` | `sell   69g` / `buy    57g` / `spread 12g (17%)` / `low    69g` / `high   77g` / `change -8.0%`; `The window holds 10.3 h of quotes…`; `No sell price 09:01–10:52 UTC.`; footer `24h, 256 snapshots`; image 512×203 with a visible break at the gap |
-| 7d card | range select → `7 days` | re-rendered in place: `close  99g` / `buy    55g` / `spread 44g (44%)` / `low    51g` / `high   254g`; `Priced days: 5 of the last 7.`; `last day 2026-11-18` |
-| 30d card | range select twice → `30 days` | `Pine log — 30d`, `change -1.0%`, `Priced days: 6 of the last 30.`, same image size |
-| `price_daily.bid_close` | `SnapshotStore.dailyHistory(122, 7)` inside the container | three rows carried `bidClose` 42 / 42 / 43 against closes 82 / 43 / 91 — the buy row is real data, not a stub |
-| Type at the reader's size | the delivered 512 px WebP, read directly | title, legend (`Sell price`, `Day range`, `Units on sale`), `Price (g)`, `On sale` and the x labels all legible; nothing unreadable |
-| Legend / x-label spacing | bottom-left crop at 4× | two separate rows with a ~5 px gap at 512 px — tight, **no glyph collision**, so the layout was left alone |
-| Renderer timeout | `[GRAPH] chart image: the renderer gave no image` | one QuickChart call timed out at 2.5 s and the local encoder produced the PNG; the card still rendered |
+| Step                      | How                                                       | Observed                                                                                                                                                                                                                                            |
+| ------------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 24h card                  | `/graph item: Pine log`                                   | `sell   69g` / `buy    57g` / `spread 12g (17%)` / `low    69g` / `high   77g` / `change -8.0%`; `The window holds 10.3 h of quotes…`; `No sell price 09:01–10:52 UTC.`; footer `24h, 256 snapshots`; image 512×203 with a visible break at the gap |
+| 7d card                   | range select → `7 days`                                   | re-rendered in place: `close  99g` / `buy    55g` / `spread 44g (44%)` / `low    51g` / `high   254g`; `Priced days: 5 of the last 7.`; `last day 2026-11-18`                                                                                       |
+| 30d card                  | range select twice → `30 days`                            | `Pine log — 30d`, `change -1.0%`, `Priced days: 6 of the last 30.`, same image size                                                                                                                                                                 |
+| `price_daily.bid_close`   | `SnapshotStore.dailyHistory(122, 7)` inside the container | three rows carried `bidClose` 42 / 42 / 43 against closes 82 / 43 / 91 — the buy row is real data, not a stub                                                                                                                                       |
+| Type at the reader's size | the delivered 512 px WebP, read directly                  | title, legend (`Sell price`, `Day range`, `Units on sale`), `Price (g)`, `On sale` and the x labels all legible; nothing unreadable                                                                                                                 |
+| Legend / x-label spacing  | bottom-left crop at 4×                                    | two separate rows with a ~5 px gap at 512 px — tight, **no glyph collision**, so the layout was left alone                                                                                                                                          |
+| Renderer timeout          | `[GRAPH] chart image: the renderer gave no image`         | one QuickChart call timed out at 2.5 s and the local encoder produced the PNG; the card still rendered                                                                                                                                              |
 
 Two notes for whoever repeats this. A select driven with synthetic `dispatchEvent` clicks fires
 the handler more than once, and the second call hits `10062 Unknown interaction` — that error in
@@ -421,22 +420,20 @@ with no buy order at all.
 The owner read the delivered 30d image and asked what the window meant. The card said `30d` while
 the axis ran Nov 12 → Nov 18, so the title and the picture disagreed.
 
-| Step | How | Observed |
-|---|---|---|
-| 24h card | `/graph item: Pine log` on the rebuilt image | `Pine log — sell price, last 24 hours`, image 512×203 with caption `10.8 h of quotes in this 24 h`; the axis now runs the full 24 h, so the suspend gap is a blank half rather than a shorter series |
-| 30d card | range select → `30 days` | `Pine log — sell price, last 30 days`, caption `6 of the last 30 days priced`, axis `Oct 22 → Nov 21`, legend `Sell price` / `Day low–high`; the six priced days sit in the right fifth, which is the truth about the table |
-| fence | same card | `Each bar is that day’s low to high; the line is that day’s close.` replaced `Daily range bars, one per UTC day; the line joins the closes.` |
-| renderer after the IPv6 fix | `docker compose exec -T bot node -e 'fetch(...)'` | `2606:4700:20::…` gave `ENETUNREACH`; with `NODE_OPTIONS=--dns-result-order=ipv4first` the same POST answered 200 / 13,424 B in 1.4 s, and the next live card came back 512 wide instead of the 480×110 local PNG |
-
-
+| Step                        | How                                               | Observed                                                                                                                                                                                                                    |
+| --------------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 24h card                    | `/graph item: Pine log` on the rebuilt image      | `Pine log — sell price, last 24 hours`, image 512×203 with caption `10.8 h of quotes in this 24 h`; the axis now runs the full 24 h, so the suspend gap is a blank half rather than a shorter series                        |
+| 30d card                    | range select → `30 days`                          | `Pine log — sell price, last 30 days`, caption `6 of the last 30 days priced`, axis `Oct 22 → Nov 21`, legend `Sell price` / `Day low–high`; the six priced days sit in the right fifth, which is the truth about the table |
+| fence                       | same card                                         | `Each bar is that day’s low to high; the line is that day’s close.` replaced `Daily range bars, one per UTC day; the line joins the closes.`                                                                                |
+| renderer after the IPv6 fix | `docker compose exec -T bot node -e 'fetch(...)'` | `2606:4700:20::…` gave `ENETUNREACH`; with `NODE_OPTIONS=--dns-result-order=ipv4first` the same POST answered 200 / 13,424 B in 1.4 s, and the next live card came back 512 wide instead of the 480×110 local PNG           |
 
 ## 7.7 Dense axis (2026-11-22)
 
-| Step | How | Observed |
-|---|---|---|
-| 30d card | `/graph item: Pine log`, range `30 days` | `Pine log — sell price, last 30 days`, caption `7 of the last 30 days priced`, axis `Nov 12 → Nov 21` (nine days, not thirty), seven bars: dense and readable where the pinned-axis build showed a blank panel |
-| 24h card | default range | `19.0 h of quotes`, `No sell price 16:07–23:27 UTC.`, image 512×203 with the step break drawn at the hole |
-| stale-card trap | first read after a rebuild | the ephemeral card fetched at 23:26Z was rendered by the **pre-rebuild** image (dist mtime 00:07Z) and still showed the old axis. Check the card's snowflake time against the image build before believing a render |
+| Step            | How                                      | Observed                                                                                                                                                                                                            |
+| --------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 30d card        | `/graph item: Pine log`, range `30 days` | `Pine log — sell price, last 30 days`, caption `7 of the last 30 days priced`, axis `Nov 12 → Nov 21` (nine days, not thirty), seven bars: dense and readable where the pinned-axis build showed a blank panel      |
+| 24h card        | default range                            | `19.0 h of quotes`, `No sell price 16:07–23:27 UTC.`, image 512×203 with the step break drawn at the hole                                                                                                           |
+| stale-card trap | first read after a rebuild               | the ephemeral card fetched at 23:26Z was rendered by the **pre-rebuild** image (dist mtime 00:07Z) and still showed the old axis. Check the card's snowflake time against the image build before believing a render |
 
 ## 7.8 Chart v3 — the game's own series, checked live (2026-11-23)
 
@@ -445,14 +442,14 @@ in-process encoder. The bot was rebuilt from `develop` (`0f9bed4`) and restarted
 (commands re-registered globally, 8 commands). Driven in `#general` of `DeeLY's test server` with
 the bot token, page 3 of the CDP session.
 
-| Check | How | Observed |
-|---|---|---|
-| 24h card | `/graph item: Coal ore`, default range | `Coal ore — average traded price, last 24 hours`, `Average traded price per 30 minutes; the bars are units traded.`, `+0.0% over 24 hours · traded 144g to 150g`, fence `last 145g / low 144g / high 150g / volume 14.42m units`, `49 buckets of 30 minutes · 2026-11-22 00:30 → 2026-11-23 00:30 UTC`, footer `Traded prices · 30 minutes buckets · last 2026-11-23 UTC`, PNG attached (512×148) |
-| 1y card | range select → `1 year` | same message re-rendered in place: `last 1 year`, `Average traded price per 1 week`, `+9.0% over 1 year · traded 99g to 190g`, `last 146g / low 99g / high 190g / volume 4.78b units`, `53 buckets of 1 week · 2025-11-20 → 2026-11-19 UTC`, new attachment 512×148 |
-| 7d card | range select → `7 days` | `last 7 days`, `-1.4% over 7 days · traded 143g to 150g`, `last 144g / low 143g / high 150g / volume 93.41m units`, `29 buckets of 6 hours · 2026-11-16 → 2026-11-23 UTC`, attachment replaced |
-| 30d card | range select → `30 days` | `last 30 days`, `-1.4% over 30 days · traded 143g to 153g`, `last 144g / low 143g / high 153g / volume 442.97m units`, `31 buckets of 1 day · 2026-10-24 → 2026-11-23 UTC` |
-| site parity | `idleclans.com/market/31` against the cards | 1y: site `+9.0% over 1y`, `traded 99 to 190`, `volume 4.78b`, 53 points — identical. 1d: site `0.0% over 24h`, `traded 144 to 150`, 49 points — identical. 30d: traded range `143–153` on both; the percentage differs because the window rolls (the site row is cached 8–14 min behind) |
-| image | downloaded the attachment | 512×148 lossless WebP: amber line 2 px over the panel wash, slate volume bars at 60% of the step, no text, no axis — the vendor page's information design |
+| Check       | How                                         | Observed                                                                                                                                                                                                                                                                                                                                                                                          |
+| ----------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 24h card    | `/graph item: Coal ore`, default range      | `Coal ore — average traded price, last 24 hours`, `Average traded price per 30 minutes; the bars are units traded.`, `+0.0% over 24 hours · traded 144g to 150g`, fence `last 145g / low 144g / high 150g / volume 14.42m units`, `49 buckets of 30 minutes · 2026-11-22 00:30 → 2026-11-23 00:30 UTC`, footer `Traded prices · 30 minutes buckets · last 2026-11-23 UTC`, PNG attached (512×148) |
+| 1y card     | range select → `1 year`                     | same message re-rendered in place: `last 1 year`, `Average traded price per 1 week`, `+9.0% over 1 year · traded 99g to 190g`, `last 146g / low 99g / high 190g / volume 4.78b units`, `53 buckets of 1 week · 2025-11-20 → 2026-11-19 UTC`, new attachment 512×148                                                                                                                               |
+| 7d card     | range select → `7 days`                     | `last 7 days`, `-1.4% over 7 days · traded 143g to 150g`, `last 144g / low 143g / high 150g / volume 93.41m units`, `29 buckets of 6 hours · 2026-11-16 → 2026-11-23 UTC`, attachment replaced                                                                                                                                                                                                    |
+| 30d card    | range select → `30 days`                    | `last 30 days`, `-1.4% over 30 days · traded 143g to 153g`, `last 144g / low 143g / high 153g / volume 442.97m units`, `31 buckets of 1 day · 2026-10-24 → 2026-11-23 UTC`                                                                                                                                                                                                                        |
+| site parity | `idleclans.com/market/31` against the cards | 1y: site `+9.0% over 1y`, `traded 99 to 190`, `volume 4.78b`, 53 points — identical. 1d: site `0.0% over 24h`, `traded 144 to 150`, 49 points — identical. 30d: traded range `143–153` on both; the percentage differs because the window rolls (the site row is cached 8–14 min behind)                                                                                                          |
+| image       | downloaded the attachment                   | 512×148 lossless WebP: amber line 2 px over the panel wash, slate volume bars at 60% of the step, no text, no axis — the vendor page's information design                                                                                                                                                                                                                                         |
 
 Two driver notes. The range select needed a synthetic `pointerdown`/`click` pair (the CDP click tool
 timed out on a screenshot mid-pass); the card text reads stale for up to ~3 s after the click until
@@ -468,13 +465,13 @@ row: `HRDDee` — a member name, not a clan — 404ing every five minutes. The `
 also a picker fed from the guild's own subscriptions, which is empty for the one case `add`
 exists for: a clan the server does not follow yet.
 
-| Case | Observed |
-|---|---|
-| `add clan:DeeCrop channel:#vault` | `The game has no vault log for a clan named **DeeCrop**. The name must match the capital letters exactly. Nothing was subscribed.` — `vault_channels` unchanged at 2 rows |
-| `add clan:deecorp channel:#vault` | same refusal naming `deecorp`; the game's log endpoint 404s on the lower-case spelling while `DeeCorp` answers 200 |
-| `add clan:DeeCorp channel:#vault` | `Clan vault on — #vault`, `The vault of DeeCorp posts in #vault.` — the existing subscription returned, no duplicate row |
-| Game unreachable (`/Clan/logs` 503) | covered by unit test only: the add goes through and `WARN clan check failed, subscribing anyway` is logged, because the poll can pick the clan up later |
-| Typing the clan | the option takes free text; Enter confirms `DeeCrop` with no choice list open, which is the point of dropping the picker |
+| Case                                | Observed                                                                                                                                                                  |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `add clan:DeeCrop channel:#vault`   | `The game has no vault log for a clan named **DeeCrop**. The name must match the capital letters exactly. Nothing was subscribed.` — `vault_channels` unchanged at 2 rows |
+| `add clan:deecorp channel:#vault`   | same refusal naming `deecorp`; the game's log endpoint 404s on the lower-case spelling while `DeeCorp` answers 200                                                        |
+| `add clan:DeeCorp channel:#vault`   | `Clan vault on — #vault`, `The vault of DeeCorp posts in #vault.` — the existing subscription returned, no duplicate row                                                  |
+| Game unreachable (`/Clan/logs` 503) | covered by unit test only: the add goes through and `WARN clan check failed, subscribing anyway` is logged, because the poll can pick the clan up later                   |
+| Typing the clan                     | the option takes free text; Enter confirms `DeeCrop` with no choice list open, which is the point of dropping the picker                                                  |
 
 The check costs one request per add to `/Clan/logs/clan/<name>?limit=1`. The game has no endpoint
 that lists clans, so "no vault log" and "no such clan" arrive as the same 404 and the message says
@@ -488,13 +485,13 @@ copy it introduced.
 
 Driven live on the dev guild after a rebuild (`npm run dev:stack -- --build`), one invocation each:
 
-| Surface | Observed |
-|---|---|
-| `/help` | garage: `/digest remove #channel`, `/insight remove #channel · /insight list`, `/insight interval <hours> — … 1, 2, 4, 6, 12 or 24 hours`, `/vault add <clan> #channel`, `Price alerts arrive by DM: enable DMs from this server.`, footer `5 uses per minute per command (except /help)`, `up to 5 channels per server` for the vault |
-| `/watchlist` (empty) | muted card `Your watchlist is empty`, `Use /watch to arm a price alert. It arrives in a DM when the sell price crosses your threshold.` |
-| `/digest list` | `Every 1 hour · 1 channel subscribed.`, `#digest — last digest 28 Nov, 11:45 UTC` (day and clock, not a bare clock) |
-| `/insight list` | `1 channel subscribed.`, `#todo — every 4 hours · no insight sent yet` (a `· N findings waiting` segment appears only when something is pending) |
-| `/vault list` | ` 1 of 5 channels subscribed · 2 clans.`, `#vault · DeeCorp — last post 28 Nov, 07:56 UTC`, `#vault · HRDDee — nothing posted yet` |
+| Surface              | Observed                                                                                                                                                                                                                                                                                                                               |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/help`              | garage: `/digest remove #channel`, `/insight remove #channel · /insight list`, `/insight interval <hours> — … 1, 2, 4, 6, 12 or 24 hours`, `/vault add <clan> #channel`, `Price alerts arrive by DM: enable DMs from this server.`, footer `5 uses per minute per command (except /help)`, `up to 5 channels per server` for the vault |
+| `/watchlist` (empty) | muted card `Your watchlist is empty`, `Use /watch to arm a price alert. It arrives in a DM when the sell price crosses your threshold.`                                                                                                                                                                                                |
+| `/digest list`       | `Every 1 hour · 1 channel subscribed.`, `#digest — last digest 28 Nov, 11:45 UTC` (day and clock, not a bare clock)                                                                                                                                                                                                                    |
+| `/insight list`      | `1 channel subscribed.`, `#todo — every 4 hours · no insight sent yet` (a `· N findings waiting` segment appears only when something is pending)                                                                                                                                                                                       |
+| `/vault list`        | ` 1 of 5 channels subscribed · 2 clans.`, `#vault · DeeCorp — last post 28 Nov, 07:56 UTC`, `#vault · HRDDee — nothing posted yet`                                                                                                                                                                                                     |
 
 Not driven live in this pass, because they need an event rather than a command: the digest post's
 row (now `avg 750g → now 812g  (+8.3%)`, so the arrow has two named ends and cannot be read as
@@ -511,14 +508,14 @@ A modal offers text inputs only, so asking for `below`/`above` in one meant a ty
 alert that never fires. The direction is now a command choice, and the price card carries one
 button per direction:
 
-| Case | Observed |
-|---|---|
-| `/price Teak log` | three buttons: `Watch below`, `Watch above`, `Post to channel` |
-| click `Watch above` | form titled `Watch Teak log` with exactly one field, `Alert when the sell price rises above`, prefilled `70` |
-| submitted `70` | `Alert armed — Teak log`, `A DM when the sell price rises above 70g.`, `Sell price now 70g` |
-| `/watch` | two options, `item` (autocomplete) and `direction`, whose choices read `falls below the threshold` / `rises above the threshold` |
-| `/watch item:Teak log direction:falls below the threshold` | same single-field form, label `Alert when the sell price falls below` |
-| `/unwatch item:Teak log` | `Alert removed — Teak log`, `No DM will fire for this item.` |
+| Case                                                       | Observed                                                                                                                         |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `/price Teak log`                                          | three buttons: `Watch below`, `Watch above`, `Post to channel`                                                                   |
+| click `Watch above`                                        | form titled `Watch Teak log` with exactly one field, `Alert when the sell price rises above`, prefilled `70`                     |
+| submitted `70`                                             | `Alert armed — Teak log`, `A DM when the sell price rises above 70g.`, `Sell price now 70g`                                      |
+| `/watch`                                                   | two options, `item` (autocomplete) and `direction`, whose choices read `falls below the threshold` / `rises above the threshold` |
+| `/watch item:Teak log direction:falls below the threshold` | same single-field form, label `Alert when the sell price falls below`                                                            |
+| `/unwatch item:Teak log`                                   | `Alert removed — Teak log`, `No DM will fire for this item.`                                                                     |
 
 A card drawn before this change keeps working: its button carries no direction, so the form opens
 with the old typed `Direction: below or above` row (`price.test.ts` pins both shapes).
@@ -529,16 +526,16 @@ The deploy at `88954e5` was driven in the HORDE server (`1150269874514440294`) a
 this pass checks the shipped build rather than a dev rebuild. Chart v4 draws the average line
 alone, and `/insight` has its own vocabulary.
 
-| Check | How | Observed |
-|---|---|---|
-| 30d chart | `/graph item: Coal ore`, range `30 days` | `Coal ore — average traded price, last 30 days`, legend line `Line: average traded price · Bars: units traded`, `-0.7% over 30 days · traded 142g to 151g`, fence `last 145g / low 142g / high 151g / volume 428.30m units`, `31 windows with trades · 2026-10-31 → 2026-11-30 UTC`, footer `Traded prices · one point per 1 day · last 2026-11-30 UTC`, PNG 512×148, alt text `Average traded price of Coal ore over the last 30 days; bars are units traded.` |
-| price card | `/price item: Coal ore` | `Sell price 147g · 9,461 units`, `Buy order 144g · 296,610 units`, `trade avg 1d 144g · 7d 145g · 30d 146g · 15,504,136 traded (1d)`, `Sell prices · snapshot 13:52 UTC`, buttons `Watch below` / `Watch above` / `Post to channel` |
-| help | `/help` | `/insight preview [item] — the insight cards of the latest built day, without posting them` is listed |
-| subscribe | `/insight add channel:#「💡」idle-market-insight` | `Insights on — #「💡」idle-market-insight`, `Insights post in #「💡」idle-market-insight, at most every 4 hours. They never push a notification.`, `Quiet days mean no claim was strong enough to post, or the cap or cooldown held them.`, `/insight list shows whether I can still post here.`, `A server can subscribe at most 1 channel.`; `insight_channels` gains one row, `interval_min 240`, `max_cards_per_day 2` |
-| list | `/insight list` | `1 channel subscribed.`, `#「💡」idle-market-insight — every 4 hours · no insight sent yet` |
-| cadence | `/insight interval hours:6`, then `4` | `Insights post at most every 6 hours in this server.`, then `… at most every 4 hours …`; the choice list is `1, 2, 4, 6, 12, 24`, so 5 is not offered |
-| preview on unbuilt features | `/insight preview` | `The features of 29 Nov are not built yet, so there is nothing to show.` — expected: `item_features` and `trade_buckets` were empty at release, since the trade pass runs 22:00–06:00 UTC only and production had been 72 commits behind |
-| stale gateway | any command | `The application did not respond` in the client, `WARN [REPLY] … {"error":"Unknown interaction"}` in the container log and `ERR_CONNECTION_CLOSED` in the tab; a page reload cleared it. Not a handler fault |
+| Check                       | How                                               | Observed                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| --------------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 30d chart                   | `/graph item: Coal ore`, range `30 days`          | `Coal ore — average traded price, last 30 days`, legend line `Line: average traded price · Bars: units traded`, `-0.7% over 30 days · traded 142g to 151g`, fence `last 145g / low 142g / high 151g / volume 428.30m units`, `31 windows with trades · 2026-10-31 → 2026-11-30 UTC`, footer `Traded prices · one point per 1 day · last 2026-11-30 UTC`, PNG 512×148, alt text `Average traded price of Coal ore over the last 30 days; bars are units traded.` |
+| price card                  | `/price item: Coal ore`                           | `Sell price 147g · 9,461 units`, `Buy order 144g · 296,610 units`, `trade avg 1d 144g · 7d 145g · 30d 146g · 15,504,136 traded (1d)`, `Sell prices · snapshot 13:52 UTC`, buttons `Watch below` / `Watch above` / `Post to channel`                                                                                                                                                                                                                             |
+| help                        | `/help`                                           | `/insight preview [item] — the insight cards of the latest built day, without posting them` is listed                                                                                                                                                                                                                                                                                                                                                           |
+| subscribe                   | `/insight add channel:#「💡」idle-market-insight` | `Insights on — #「💡」idle-market-insight`, `Insights post in #「💡」idle-market-insight, at most every 4 hours. They never push a notification.`, `Quiet days mean no claim was strong enough to post, or the cap or cooldown held them.`, `/insight list shows whether I can still post here.`, `A server can subscribe at most 1 channel.`; `insight_channels` gains one row, `interval_min 240`, `max_cards_per_day 2`                                      |
+| list                        | `/insight list`                                   | `1 channel subscribed.`, `#「💡」idle-market-insight — every 4 hours · no insight sent yet`                                                                                                                                                                                                                                                                                                                                                                     |
+| cadence                     | `/insight interval hours:6`, then `4`             | `Insights post at most every 6 hours in this server.`, then `… at most every 4 hours …`; the choice list is `1, 2, 4, 6, 12, 24`, so 5 is not offered                                                                                                                                                                                                                                                                                                           |
+| preview on unbuilt features | `/insight preview`                                | `The features of 29 Nov are not built yet, so there is nothing to show.` — expected: `item_features` and `trade_buckets` were empty at release, since the trade pass runs 22:00–06:00 UTC only and production had been 72 commits behind                                                                                                                                                                                                                        |
+| stale gateway               | any command                                       | `The application did not respond` in the client, `WARN [REPLY] … {"error":"Unknown interaction"}` in the container log and `ERR_CONNECTION_CLOSED` in the tab; a page reload cleared it. Not a handler fault                                                                                                                                                                                                                                                    |
 
 Two driver notes. A command with no options needs **two** Enters: the first completes the name into
 the composer, the second sends it. And an inline ephemeral reply stays in the transcript, so read
@@ -552,43 +549,43 @@ parameter order or row shape changed, so this pass proves the wiring survived; i
 It ran on the dev stack (`npm run dev:stack -- --build`, bot **DIH Dev**) against the 13:27 UTC
 snapshot, and every row below was observed live. No source file was changed during the pass.
 
-| # | Surface | How | Observed | Verdict |
-|---|---|---|---|---|
-| 1 | `/price` | `/price item:Teak log` | `Sell price 53g · 152,619 units`, `Buy order 50g · 571,286 units`, `trade avg 1d 51g · 7d 56g · 30d 62g · 232,153 traded (1d)`, `Sell prices · snapshot 13:27 UTC`, buttons `Watch below` / `Watch above` / `Post to channel` | pass |
-| 2 | `/price` off-market | `Elite Brush` (`ask=0`) | `No sell order right now.`, `Buy order 2,000,000g · 1 unit`, and the same three buttons | pass, see note 1 |
-| 3 | `/graph item` | `Teak log` at 24h, then the range select through 7d / 30d / 1y | one message (`1580579926224937132`) re-rendered in place, `(edited)`, one attachment per window: 24h `-1.9%`, 33 windows, 30 minutes; 7d `-13.6%`, 29 windows, 6 hours; 30d `-36.3%`, 31 windows, 1 day; 1y `+142.9%`, 54 windows, 1 week | pass, see note 2 |
-| 4 | `/watch` → `/watchlist` → `/unwatch` | `Pine log below 1g` | the row appears in `/watchlist`; `/unwatch` answers `Alert removed — Pine log` and `No DM will fire for this item.`; the list is empty again | pass |
-| 5 | `/digest list`, `/digest interval` | `#digest` subscribed | `1h` → `2h` (`guild_settings.digest_interval_min` 120) → `15m` → back to `1h`; the `digest_channels` row came through every change | pass |
-| 6 | `/insight list`, `/insight interval`, `/insight preview` | `#todo` subscribed | `1 channel subscribed.` and `#todo — every 4 hours · last post 10 Dec, 04:05 UTC · 148 findings waiting`; `6h` then `4h` written to `interval_min` 240; preview answers `No card today: no claim was strong enough, or the cap or cooldown held it.` | pass, see note 3 |
-| 7 | `/vault add`, `/vault list` | `DeeCorp`, then `GodsArmy` and `KwahrisDynasty`, all on `#todo` | stored and listed (`2 of 5 channels subscribed · 1 clan.`); one post after the poll: `Clan vault — GodsArmy`, `1 new entry`, `Vault 1 · +1 Wand of lifesteal`, `12-10 12:53 Cyeress added 1x Wand of lifesteal to vault 1`; the `vault_deliveries` row and `vault_channels.last_post_at` 12:59:39Z match | pass, see note 4 |
-| 8 | `@mention` | `@DIH Dev pine log` | showcase embed `Idle Clans market intel` with `Add to server` / `Community server` / `Source on GitHub`, no ping | pass |
-| 9 | digest job | one cadence | posted in `#digest`: `Market Watch — 05:54 UTC · 121 liquid items tracked · 5 notable moves since 05:01 UTC`; `digest_channels.last_sent_at` moved 05:01:16 → 05:54:16 (11:59:35Z later); no `job skipped` line | pass, see note 5 |
-| 10 | alert job | `Teak log` `below` alert with the threshold at `54`, against an ask of `53` | DM `Price Alert — Teak log · 53g … Fired once`; `[ALERT] alert dispatch run {"evaluated":1,"fired":1,"dmBlocked":0}`; `/watchlist` shows `Fired — re-arms when the price comes back` and `watchlists` row 3752 sits at `armed=f`; no `job skipped` line | pass, see note 6 |
-| 11 | catalogue sync | forced `ItemCatalogue.sync(true)` on the dev stack | `[CATALOGUE] catalogue sync started, interval 1800s` once; the sync answered `{"changed":true,"version":"1.6900","items":1059}`; `catalogue_meta.build_version` rewritten inside `BEGIN…COMMIT` (`xmin` 9411 → 12323); `items` stayed 1059 | pass, see note 7 |
-| 12 | lock contention | a second `node dist/index.js --lock-replica` against the same database, then a natural race | the second process logged `job skipped, another process holds the lock` for digest, alert, vault and insight at 10:04:04, the primary logged the same for digest at 10:04:49; the natural race added skips at 10:49:49, 10:50:49 and 10:51:49; no job ran twice | pass |
+| #   | Surface                                                  | How                                                                                         | Observed                                                                                                                                                                                                                                                                                                 | Verdict          |
+| --- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| 1   | `/price`                                                 | `/price item:Teak log`                                                                      | `Sell price 53g · 152,619 units`, `Buy order 50g · 571,286 units`, `trade avg 1d 51g · 7d 56g · 30d 62g · 232,153 traded (1d)`, `Sell prices · snapshot 13:27 UTC`, buttons `Watch below` / `Watch above` / `Post to channel`                                                                            | pass             |
+| 2   | `/price` off-market                                      | `Elite Brush` (`ask=0`)                                                                     | `No sell order right now.`, `Buy order 2,000,000g · 1 unit`, and the same three buttons                                                                                                                                                                                                                  | pass, see note 1 |
+| 3   | `/graph item`                                            | `Teak log` at 24h, then the range select through 7d / 30d / 1y                              | one message (`1580579926224937132`) re-rendered in place, `(edited)`, one attachment per window: 24h `-1.9%`, 33 windows, 30 minutes; 7d `-13.6%`, 29 windows, 6 hours; 30d `-36.3%`, 31 windows, 1 day; 1y `+142.9%`, 54 windows, 1 week                                                                | pass, see note 2 |
+| 4   | `/watch` → `/watchlist` → `/unwatch`                     | `Pine log below 1g`                                                                         | the row appears in `/watchlist`; `/unwatch` answers `Alert removed — Pine log` and `No DM will fire for this item.`; the list is empty again                                                                                                                                                             | pass             |
+| 5   | `/digest list`, `/digest interval`                       | `#digest` subscribed                                                                        | `1h` → `2h` (`guild_settings.digest_interval_min` 120) → `15m` → back to `1h`; the `digest_channels` row came through every change                                                                                                                                                                       | pass             |
+| 6   | `/insight list`, `/insight interval`, `/insight preview` | `#todo` subscribed                                                                          | `1 channel subscribed.` and `#todo — every 4 hours · last post 10 Dec, 04:05 UTC · 148 findings waiting`; `6h` then `4h` written to `interval_min` 240; preview answers `No card today: no claim was strong enough, or the cap or cooldown held it.`                                                     | pass, see note 3 |
+| 7   | `/vault add`, `/vault list`                              | `DeeCorp`, then `GodsArmy` and `KwahrisDynasty`, all on `#todo`                             | stored and listed (`2 of 5 channels subscribed · 1 clan.`); one post after the poll: `Clan vault — GodsArmy`, `1 new entry`, `Vault 1 · +1 Wand of lifesteal`, `12-10 12:53 Cyeress added 1x Wand of lifesteal to vault 1`; the `vault_deliveries` row and `vault_channels.last_post_at` 12:59:39Z match | pass, see note 4 |
+| 8   | `@mention`                                               | `@DIH Dev pine log`                                                                         | showcase embed `Idle Clans market intel` with `Add to server` / `Community server` / `Source on GitHub`, no ping                                                                                                                                                                                         | pass             |
+| 9   | digest job                                               | one cadence                                                                                 | posted in `#digest`: `Market Watch — 05:54 UTC · 121 liquid items tracked · 5 notable moves since 05:01 UTC`; `digest_channels.last_sent_at` moved 05:01:16 → 05:54:16 (11:59:35Z later); no `job skipped` line                                                                                          | pass, see note 5 |
+| 10  | alert job                                                | `Teak log` `below` alert with the threshold at `54`, against an ask of `53`                 | DM `Price Alert — Teak log · 53g … Fired once`; `[ALERT] alert dispatch run {"evaluated":1,"fired":1,"dmBlocked":0}`; `/watchlist` shows `Fired — re-arms when the price comes back` and `watchlists` row 3752 sits at `armed=f`; no `job skipped` line                                                  | pass, see note 6 |
+| 11  | catalogue sync                                           | forced `ItemCatalogue.sync(true)` on the dev stack                                          | `[CATALOGUE] catalogue sync started, interval 1800s` once; the sync answered `{"changed":true,"version":"1.6900","items":1059}`; `catalogue_meta.build_version` rewritten inside `BEGIN…COMMIT` (`xmin` 9411 → 12323); `items` stayed 1059                                                               | pass, see note 7 |
+| 12  | lock contention                                          | a second `node dist/index.js --lock-replica` against the same database, then a natural race | the second process logged `job skipped, another process holds the lock` for digest, alert, vault and insight at 10:04:04, the primary logged the same for digest at 10:04:49; the natural race added skips at 10:49:49, 10:50:49 and 10:51:49; no job ran twice                                          | pass             |
 
 Notes.
 
 1. Row 2: the checklist expected "no buttons" on an off-market item. That is wrong. `onMarket` is
    true whenever either side is quoted, so a `ask=0` item that still has a bid renders all three
    buttons. Only an item with **both** sides null gets the muted card `No sell order and no buy
-   order right now.` and an empty component row (`src/commands/price.ts`).
+order right now.` and an empty component row (`src/commands/price.ts`).
 2. Row 3: the checklist said "numbers match §7.8 for the same window". They cannot — §7.8 charted
    Coal ore on 2026-11-23, a different item on a different day, and the series is the upstream
    average traded price per bucket. What holds, and was checked, is the card shape (title, fence
    line, `last` / `low` / `high` / `volume`, the window count and the pacing footer) and the
    in-place re-render. The first 7d attempt answered `The game did not answer the history request.
-   Try again in a minute.` (`WARN [API] trade history unavailable {"itemId":8,"period":"7d",
-   "error":"fetch failed"}`) and a retry on the same card carried the numbers, so it was a
+Try again in a minute.` (`WARN [API] trade history unavailable {"itemId":8,"period":"7d",
+"error":"fetch failed"}`) and a retry on the same card carried the numbers, so it was a
    transient upstream failure, not the minute budget (that one logs `trade history skipped: the
-   minute budget is spent`).
+minute budget is spent`).
 3. Row 6: the checklist allowed the `not built yet` line "when `item_features` is empty". On this
    stack the tables are populated, so the preview answered with the cop-out line
    (`No card today: …`, `src/commands/insight.ts:334`). The `Not built yet` branch (`:287`) was not
    reachable here; that is data, not wiring.
 4. Row 7: a new subscription receives only tier events newer than its own `created_at`. `runClan`
    takes `since` from the oldest target, and each target reads `undeliveredFor(clan, channelId,
-   target.createdAt)`, so there is no backfill and a fresh add waits for the next real vault move.
+target.createdAt)`, so there is no backfill and a fresh add waits for the next real vault move.
    The GodsArmy event at 12:53:12Z landed because it came after that subscription's 12:02:57Z
    `created_at`. `#todo` followed three clans during the pass (three extra upstream clan-log
    requests per 300 s tick); those subscriptions were removed after it.
@@ -637,21 +634,34 @@ ROADMAP record #283) with `npm run dev:stack -- --build` and driven in `#digest`
 `DeeLY's test server` as HRD Dee. The 24h PNG attachment was downloaded from the ephemeral reply
 (without the resize params: the original 900×260) and measured byte for byte.
 
-| Check | How | Observed |
-|---|---|---|
-| 24h card | `/graph item: Teak log` | title `Teak log — average traded price, last 24 hours`; legend `Line: average traded price · Bars: units traded · Dashed: median of the 28 window averages`; `-6.2% over 24 hours · traded 47g to 72g`; fence `last 61g / median 50g / low 47g / high 72g / volume 189.3k units`; `28 windows with trades · 2026-12-11 11:00 → 2026-12-12 10:00 UTC`; footer `Traded prices · one point per 30 minutes · last 2026-12-12 UTC` |
-| 7d re-render | range select → `7 days` | same message edited in place: `last 7 days`, legend `Dashed: median of the 29 window averages`, `-13.3% over 7 days · traded 47g to 73g`, fence `last 52g / median 53g / low 47g / high 73g / volume 2.99m units` — the median recomputes per range |
-| PNG pixels | the 900×260 attachment, decoded | exactly one row of the rule colour `#96A6AF` (row 155), 424 dashed columns spanning 8–889 with gaps; the amber stroke spans rows 11–180, so the rule sits between the lowest and highest drawn price and the amber stays continuous over it |
-| log | `docker compose -p dih-dev logs` over the pass | 0 `ERROR` across both interactions |
+| Check        | How                                            | Observed                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------ | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 24h card     | `/graph item: Teak log`                        | title `Teak log — average traded price, last 24 hours`; legend `Line: average traded price · Bars: units traded · Dashed: median of the 28 window averages`; `-6.2% over 24 hours · traded 47g to 72g`; fence `last 61g / median 50g / low 47g / high 72g / volume 189.3k units`; `28 windows with trades · 2026-12-11 11:00 → 2026-12-12 10:00 UTC`; footer `Traded prices · one point per 30 minutes · last 2026-12-12 UTC` |
+| 7d re-render | range select → `7 days`                        | same message edited in place: `last 7 days`, legend `Dashed: median of the 29 window averages`, `-13.3% over 7 days · traded 47g to 73g`, fence `last 52g / median 53g / low 47g / high 73g / volume 2.99m units` — the median recomputes per range                                                                                                                                                                           |
+| PNG pixels   | the 900×260 attachment, decoded                | exactly one row of the rule colour `#96A6AF` (row 155), 424 dashed columns spanning 8–889 with gaps; the amber stroke spans rows 11–180, so the rule sits between the lowest and highest drawn price and the amber stays continuous over it                                                                                                                                                                                   |
+| log          | `docker compose -p dih-dev logs` over the pass | 0 `ERROR` across both interactions                                                                                                                                                                                                                                                                                                                                                                                            |
 
 ## 10. D33 boot notice + bot ping, checked live (2026-12-12)
 
 PR #289. Dev stack rebuilt from `feat/downtime-boot-notice` with temporary env knobs in the local
 (untracked) dev env file, then restored. No database row was touched to fake a gap.
 
-| Check | How | Observed |
-|---|---|---|
-| notice posts | `UPDATES_CHANNEL_ID=#digest`, `BOOT_NOTICE_MIN_GAP_MIN=0`, rebuild | `#digest` gains `Back online · offline 0 min · snapshot cuối 12:00Z`, posted silent; log `boot gap {"gapMinutes":0,"notified":true}` |
-| notice stays quiet | env restored (default threshold 10), bot recreated | log `boot gap {"gapMinutes":1,"notified":false}`; no second notice in the channel |
-| ping (b) | `BOT_HEALTHCHECK_URL` set to a 200 endpoint | `[HEARTBEAT] healthcheck pinged` at boot; absent after the env is removed |
-| log | `docker compose -p dih-dev logs` over the pass | 0 `ERROR` |
+| Check              | How                                                                | Observed                                                                                                                             |
+| ------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| notice posts       | `UPDATES_CHANNEL_ID=#digest`, `BOOT_NOTICE_MIN_GAP_MIN=0`, rebuild | `#digest` gains `Back online · offline 0 min · snapshot cuối 12:00Z`, posted silent; log `boot gap {"gapMinutes":0,"notified":true}` |
+| notice stays quiet | env restored (default threshold 10), bot recreated                 | log `boot gap {"gapMinutes":1,"notified":false}`; no second notice in the channel                                                    |
+| ping (b)           | `BOT_HEALTHCHECK_URL` set to a 200 endpoint                        | `[HEARTBEAT] healthcheck pinged` at boot; absent after the env is removed                                                            |
+| log                | `docker compose -p dih-dev logs` over the pass                     | 0 `ERROR`                                                                                                                            |
+
+## 11. Hot insight tier (procedure; observed filled after the pass)
+
+PR4 adds the hot tier (migration 022). On the dev stack rebuilt with `npm run dev:stack -- --build`:
+
+| Check             | How                                            | Observed                                                                                                                                |
+| ----------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| migration         | `schema_migrations` + `\d insights`            | `tier` column present, `022` recorded                                                                                                   |
+| hot scan runs     | bot logs over several ticks                    | `hot insights queued` when a move fires, silence otherwise; a stale-collector skip logs `hot insight scan skipped: snapshots are stale` |
+| preview shows hot | `/insight preview` in `#digest`                | daily cards plus at most one hot card titled `<item> — HH:MM UTC`                                                                       |
+| hot post          | observe the subscribed dev channel             | silent post (no ping), title minute is the newest snapshot minute; `hot insight posted` in the log                                      |
+| daily untouched   | bot logs + `/insight list`                     | daily posts still stamp the cadence; hot posts never do                                                                                 |
+| log               | `docker compose -p dih-dev logs` over the pass | 0 `ERROR`                                                                                                                               |

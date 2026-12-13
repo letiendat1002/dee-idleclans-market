@@ -10,7 +10,9 @@ const {
   markSentMock,
   canPostMock,
   pendingCountMock,
+  pendingHotCountMock,
   scanMock,
+  scanHotMock,
   hasFeatureDayMock,
   deliveryStateMock,
   produceMock,
@@ -33,7 +35,9 @@ const {
     markSentMock: vi.fn(),
     canPostMock: vi.fn(),
     pendingCountMock: vi.fn(),
+    pendingHotCountMock: vi.fn(),
     scanMock: vi.fn(),
+    scanHotMock: vi.fn(),
     hasFeatureDayMock: vi.fn(),
     deliveryStateMock: vi.fn(),
     produceMock: vi.fn(),
@@ -49,7 +53,9 @@ vi.mock('../ui/channel.js', () => ({ canPost: canPostMock }));
 vi.mock('../services/InsightStore.js', () => ({
   InsightStore: {
     pendingCount: pendingCountMock,
+    pendingHotCount: pendingHotCountMock,
     scan: scanMock,
+    scanHot: scanHotMock,
     hasFeatureDay: hasFeatureDayMock,
     deliveryState: deliveryStateMock,
     produce: produceMock,
@@ -193,8 +199,10 @@ beforeEach(() => {
   setIntervalMinutesMock.mockResolvedValue(360);
   markSentMock.mockResolvedValue(undefined);
   pendingCountMock.mockResolvedValue(0);
+  pendingHotCountMock.mockResolvedValue(0);
   hasFeatureDayMock.mockResolvedValue(true);
   scanMock.mockResolvedValue([]);
+  scanHotMock.mockResolvedValue([]);
   deliveryStateMock.mockResolvedValue({ lastSentByItem: new Map(), postedToday: 0 });
   searchMock.mockResolvedValue([]);
   getByIdMock.mockResolvedValue(null);
@@ -209,8 +217,10 @@ describe('/insight add', () => {
     expect(addChannelMock).toHaveBeenCalledWith('10', CHANNEL_ID, '30');
     const text = await repliedText(call);
     expect(text).toContain('Insights on');
-    expect(text).toContain('Insights post in #insights');
+    expect(text).toContain('Daily insights post in #insights');
     expect(text).toContain('at most every 4 hours');
+    expect(text).toContain('Hot moves post as they happen');
+    expect(text).toContain('rests at least 4 hours');
     expect(text).not.toContain('Book states');
     expect(text).not.toContain('create one first');
   });
@@ -321,6 +331,18 @@ describe('/insight list', () => {
     await handle(call);
 
     expect(await repliedText(call)).not.toContain('waiting');
+  });
+
+  it('reports hot findings waiting separately from daily ones', async () => {
+    listChannelsMock.mockResolvedValue([SUBSCRIBED]);
+    pendingHotCountMock.mockResolvedValue(2);
+    const call = interaction('list');
+
+    await handle(call);
+
+    const text = await repliedText(call);
+    expect(text).toContain('2 hot findings waiting');
+    expect(text).not.toContain('· 2 findings waiting');
   });
 
   it('says that nothing was posted yet', async () => {
@@ -435,6 +457,35 @@ describe('/insight preview', () => {
     await handle(call);
 
     expect(await repliedText(call)).toContain('I do not know this item');
+  });
+
+  it('shows a hot card after the daily cards', async () => {
+    listChannelsMock.mockResolvedValue([SUBSCRIBED]);
+    scanMock.mockResolvedValue([FINDING]);
+    scanHotMock.mockResolvedValue([
+      {
+        itemId: 12,
+        foundAt: new Date('2026-12-12T14:30:00Z'),
+        significance: 0.9,
+        claim: { kind: 'sell_move', ret: 0.08, robustZ: 5.4, crossZ: 6.1 },
+        subject: {
+          name: 'Teak log',
+          foundAt: new Date('2026-12-12T14:30:00Z'),
+          price: 115,
+          ret: 0.08,
+          robustZ: 5.4,
+          context: null,
+        },
+      },
+    ]);
+    const call = interaction('preview');
+
+    await handle(call);
+
+    const embeds = repliedEmbeds(call);
+    expect(embeds).toHaveLength(2);
+    expect(embeds[1].toJSON().title).toBe('Teak log — 14:30 UTC');
+    expect(embeds[1].toJSON().description).toContain('sell price');
   });
 });
 
