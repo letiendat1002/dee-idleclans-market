@@ -26,6 +26,7 @@ import { ICONS } from '../ui/theme.js';
 import type { ChatInputCommandInteraction } from 'discord.js';
 import { handle } from './help.js';
 import { ItemCatalogue } from '../services/ItemCatalogue.js';
+import { builder as vaultBuilder } from './vault.js';
 
 /** The options of the first safeReply call. */
 function sent(callIndex = 0): ReplyOptions {
@@ -126,5 +127,21 @@ describe('/help', () => {
 
     const text = (sent().embeds?.[0].toJSON().fields ?? []).map((field) => field.value).join(' ');
     expect(text).toContain('client_id=&scope=');
+  });
+
+  it('names every vault subcommand the builder registers', async () => {
+    const interaction = {
+      user: { id: 'user-1' },
+      client: { user: { displayAvatarURL: () => 'https://cdn.example/avatar.png' } },
+    } as unknown as ChatInputCommandInteraction;
+
+    await handle(interaction);
+
+    const text = (sent().embeds?.[0].toJSON().fields ?? []).map((field) => field.value).join(' ');
+    const names = (vaultBuilder.toJSON().options ?? []).map((option) => option.name);
+    expect(names.length).toBeGreaterThan(0);
+    for (const name of names) {
+      expect(text).toContain(`/vault ${name}`);
+    }
   });
 });

@@ -103,6 +103,11 @@ function bucketUnit(period: Period): string {
   return period === '1y' ? ' · weekly buckets' : '';
 }
 
+/** Exhaustiveness guard: a claim kind without a headline fails here, not as a blank line. */
+function assertNever(value: never): never {
+  throw new Error(`unhandled claim kind: ${String(value)}`);
+}
+
 /** Line 1: the fact, shaped by the claim. A state leads with its duration, an event with its move. */
 function headline(finding: Finding, subject: InsightSubject): string {
   const { kind } = finding.claim;
@@ -127,6 +132,8 @@ function headline(finding: Finding, subject: InsightSubject): string {
     case 'isolated':
     case 'volume':
       return `**Trade average ${direction(subject.ret)}**`;
+    default:
+      return assertNever(kind);
   }
 }
 
