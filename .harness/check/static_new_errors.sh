@@ -62,6 +62,9 @@ keys() {
     test) npx vitest run 2>&1 ;;
     *) return 1 ;;
   esac)" || true
+  case "$out" in
+    *"Missing script"*|*"command not found"*) harness_error "cannot run $tool in the $tree tree" ;;
+  esac
   out="$(printf '%s\n' "$out" | sed -E $'s/\x1b\\[[0-9;]*m//g')"
   case "$tool" in
     tsc)  printf '%s\n' "$out" | sed -nE 's/^((src|tests|scripts)\/[^(:]+)\([0-9]+,[0-9]+\): (error|warning) (.*)$/\1|\3 \4/p' ;;
