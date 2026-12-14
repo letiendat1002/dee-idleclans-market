@@ -1,0 +1,20 @@
+{
+  "project": "idle-clans",
+  "canonical": { "state": "docs/ROADMAP.md" },
+  "lifecycle": { "plan": "docs/ROADMAP.md", "approval": "progress.md" },
+  "convention": { "index": "docs/ROADMAP.md", "doc": "docs/ARCHITECTURE.md" },
+  "checks": [
+    {
+      "id": "static",
+      "run": "bash .harness/check/static_new_errors.sh . HEAD",
+      "required": false,
+      "negative": "! bash .harness/check/static_new_errors.sh /nonexistent-worktree HEAD"
+    },
+    {
+      "id": "harness-files",
+      "run": "test -f .harness/check/static_new_errors.sh -a -f .github/workflows/harness-static.yml",
+      "required": true,
+      "negative": "! test -f .harness/check/NO-SUCH-CHECK.sh"
+    }
+  ]
+}
