@@ -32,9 +32,9 @@ export interface AskPriceRow {
 
 /**
  * One row of the hot-move statistics query: the newest 15-minute bucket's ask
- * and return beside the trailing median and MAD of its returns. The bigint
- * and numeric columns come back as strings and are mapped to numbers below;
- * the percentile columns are doubles already.
+ * and return beside the trailing median and IQR half-width of its returns. The
+ * bigint and numeric columns come back as strings and are mapped to numbers
+ * below; the percentile columns are doubles already.
  */
 export interface HotMoveStatRow {
   item_id: number;
@@ -44,7 +44,7 @@ export interface HotMoveStatRow {
   prev_ask: string | number | null;
   samples: number;
   med: number;
-  mad: number;
+  iqr_half: number;
 }
 
 /** A grouped row of the ask aggregate query; the bigint columns come back as strings. */
@@ -146,11 +146,14 @@ export class SnapshotRepository {
    *
    * Snapshots collapse to the last ask of each 15-minute bucket, returns are
    * read between consecutive buckets a item actually has, and the newest
-   * bucket's return is reported beside the median and MAD of the trailing
-   * returns: one row per item, ready for the hot detector. An item with fewer
-   * than two buckets has no return and no row. The division is cast to double
-   * precision: bigint over bigint truncates to whole numbers in Postgres,
-   * which would flatten every return to -1 or 0.
+   * bucket's return is reported beside the median and IQR half-width of the
+   * trailing returns: one row per item, ready for the hot detector. The IQR
+   * replaces the MAD because a series that sits flat in most buckets has a
+   * zero MAD and could never claim, while its IQR is zero only when more than
+   * half its returns sit on one value. An item with fewer than two buckets has
+   * no return and no row. The division is cast to double precision: bigint
+   * over bigint truncates to whole numbers in Postgres, which would flatten
+   * every return to -1 or 0.
    */
   static async hotMoveStats(since: Date, until: Date): Promise<HotMoveStatRow[]> {
     const res = await query<HotMoveStatRow>(
@@ -171,27 +174,21 @@ export class SnapshotRepository {
        ), agg AS (
          SELECT item_id,
                 COUNT(ret)::int AS samples,
-                percentile_cont(0.5) WITHIN GROUP (ORDER BY ret) AS med
+                percentile_cont(0.5) WITHIN GROUP (ORDER BY ret) AS med,
+                percentile_cont(0.25) WITHIN GROUP (ORDER BY ret) AS p25,
+                percentile_cont(0.75) WITHIN GROUP (ORDER BY ret) AS p75
          FROM r
          WHERE ret IS NOT NULL
          GROUP BY item_id
-       ), mad_agg AS (
-         SELECT r.item_id,
-                percentile_cont(0.5) WITHIN GROUP (ORDER BY ABS(r.ret - a.med)) AS mad
-         FROM r
-         JOIN agg a ON a.item_id = r.item_id
-         WHERE r.ret IS NOT NULL
-         GROUP BY r.item_id
        ), last_b AS (
          SELECT DISTINCT ON (item_id) item_id, bk, ask, prev_ask, ret
          FROM r
          ORDER BY item_id, bk DESC
        )
        SELECT l.item_id, l.ask AS last_ask, l.bk AS last_at, l.ret AS last_ret,
-              l.prev_ask, a.samples, a.med, m.mad
+              l.prev_ask, a.samples, a.med, (a.p75 - a.p25) / 2 AS iqr_half
        FROM last_b l
        JOIN agg a ON a.item_id = l.item_id
-       JOIN mad_agg m ON m.item_id = l.item_id
        ORDER BY l.item_id`,
       [since, until],
     );
@@ -200,7 +197,7 @@ export class SnapshotRepository {
       ...row,
       last_ret: row.last_ret === null ? null : Number(row.last_ret),
       med: Number(row.med),
-      mad: Number(row.mad),
+      iqr_half: Number(row.iqr_half),
     }));
   }
 

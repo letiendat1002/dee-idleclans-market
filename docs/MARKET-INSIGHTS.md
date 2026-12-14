@@ -131,13 +131,20 @@ bucket, from `price_snapshots` — the listed ask, never mixed with trade averag
 ships: `sell_move`, and only when two lenses agree. The move must be unusual for the item
 (robust z against its trailing 48 hours of 15-minute returns) and unusual against the items
 moving in the same window (robust z over movers only — most items do not change their sell
-price in a quarter hour, and a scale over those zeros is zero). Measured by
-`scripts/insight-hot-measure.ts` over 28 days of dev snapshots at the shipped bars
-(move z ≥ 4, cross z ≥ 3): 114 firings (4.1/day), held@1 90%, lift@1 12.06×, median
-level-retention@1 1.00. A breakout cell measured the same way failed (lift 1.00× on 834
+price in a quarter hour, and a scale over those zeros is zero). The own scale is half the
+interquartile range of the trailing returns (×1.4826, as a sigma), not the MAD: measured
+2026-12-14 over 21 days of dev snapshots, the MAD read zero for 97.7% of mover observations
+(an item flat in most buckets has a zero MAD and can never claim), so the MAD bars (move z ≥ 4,
+cross z ≥ 3) fired only on event days — 89 sampled findings, 78 of them on 9–10 Dec. At the
+shipped IQR bars (move z ≥ 8, cross z ≥ 5) the same window reads 211 sampled firings
+(10.06/day), held@1 91.5%, lift@1 11.22×, median level-retention@1 1.00, spread over ordinary
+days as well. Scales over nonzero returns only were measured and rejected (21–134 firings/day:
+flood). A breakout cell measured the same way failed (lift 1.00× on 834
 firings, 30/day would flood the channel), so no breakout pattern ships. A flat cross-section
 (cross MAD = 0) claims nothing; measured 2026-12-13 on dev snapshots over 289 fifteen-minute
 windows, no window with at least ten movers had a zero cross MAD, so the guard stays as is.
+Every scan's rejections are counted (`insight.hot.*` in the perf summary), so a silent day
+says which guard held it.
 
 Hot claims queue in the same `insights` table with `tier = 'hot'` (migration 022) and expire
 after 30 minutes instead of a day: a fifteen-minute move posted hours later is no longer hot.

@@ -566,7 +566,7 @@ describe('InsightStore.produceHot', () => {
   /**
    * One hot-move statistics row, shaped as Postgres returns it.
    *
-   * The return, median and MAD arrive as numeric strings; the repository maps
+   * The return, median and IQR half-width arrive as numeric strings; the repository maps
    * them to numbers, and a flat item's zero return must stay a zero (not a
    * mover) or the cross-section scale collapses to nothing.
    */
@@ -579,7 +579,7 @@ describe('InsightStore.produceHot', () => {
       prev_ask: '106',
       samples: 192,
       med: '0',
-      mad: '0.01',
+      iqr_half: '0.002',
     };
   }
 
@@ -647,7 +647,7 @@ describe('InsightStore.produceHot', () => {
     route({
       hotStats: [
         0.072, 0.074, 0.076, 0.078, 0.08, 0.082, 0.084, 0.086, 0.088, 0.09, 0.081, 0.079,
-      ].map((ret, index) => ({ ...hotStat(11 + index, ret), mad: '0' })),
+      ].map((ret, index) => ({ ...hotStat(11 + index, ret), iqr_half: '0' })),
     });
 
     await expect(InsightStore.produceHot(new Date('2026-12-12T14:32:00.000Z'))).resolves.toEqual({

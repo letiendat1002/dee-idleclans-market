@@ -11,8 +11,8 @@
  *
  * The replay walks every 15-minute bucket boundary (sampled every second one)
  * and, at each tick, builds the same statistics the production detector reads:
- * the newest bucket's return beside the median and MAD of the trailing 48-hour
- * returns. A cell is judged by the floors fixed before this sweep ran (private
+ * the newest bucket's return beside the median and IQR half-width of the
+ * trailing 48-hour returns. A cell is judged by the floors fixed before this sweep ran (private
  * plan `tasks/market-insights-live`): at least 20 firings, lift@1 at least 2
  * against the base rate of all eligible item-ticks, and a median retention@1
  * of at least 0.5 (the price level kept at least half the claimed move one
@@ -21,7 +21,7 @@
  * firings), so it is not shipped; see the private plan outcome.
  */
 import { closePool, pool } from '../src/db/pool.js';
-import { mad, median } from '../src/domain/insight/stats.js';
+import { median } from '../src/domain/insight/stats.js';
 import { detectHotMoves, type HotMoveStat } from '../src/domain/insight/hotPatterns.js';
 
 /** One 15-minute bucket of one item: the last sell price of the bucket. */
@@ -44,17 +44,17 @@ const TICK_STRIDE = 2;
 /** The trailing baseline a move is read against, in milliseconds (48 hours). */
 const BASELINE_MS = 48 * 3_600_000;
 
-/** The move threshold combinations the sweep reads. */
+/** The move threshold combinations the sweep reads, around the shipped (8, 5). */
 const MOVE_COMBOS: Array<{ moveZMin: number; crossZMin: number }> = [
-  { moveZMin: 3, crossZMin: 2.5 },
-  { moveZMin: 3, crossZMin: 3 },
-  { moveZMin: 3, crossZMin: 3.5 },
-  { moveZMin: 4, crossZMin: 2.5 },
-  { moveZMin: 4, crossZMin: 3 },
-  { moveZMin: 4, crossZMin: 3.5 },
-  { moveZMin: 5, crossZMin: 2.5 },
-  { moveZMin: 5, crossZMin: 3 },
-  { moveZMin: 5, crossZMin: 3.5 },
+  { moveZMin: 6, crossZMin: 4 },
+  { moveZMin: 8, crossZMin: 4 },
+  { moveZMin: 8, crossZMin: 5 },
+  { moveZMin: 10, crossZMin: 5 },
+  { moveZMin: 6, crossZMin: 5 },
+  { moveZMin: 10, crossZMin: 4 },
+  { moveZMin: 8, crossZMin: 6 },
+  { moveZMin: 10, crossZMin: 6 },
+  { moveZMin: 12, crossZMin: 6 },
 ];
 
 /** What one threshold combination left behind. */
@@ -63,6 +63,18 @@ interface MoveAgg {
   held: [number, number, number];
   heldN: [number, number, number];
   retentions: number[];
+}
+
+/** Half the interquartile range, interpolated as Postgres `percentile_cont` does. */
+function iqrHalf(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const pct = (q: number): number => {
+    const rank = q * (sorted.length - 1);
+    const lo = Math.floor(rank);
+    const hi = Math.ceil(rank);
+    return sorted[lo] + (sorted[hi] - sorted[lo]) * (rank - lo);
+  };
+  return (pct(0.75) - pct(0.25)) / 2;
 }
 
 /** Ahead one observed bucket: does the claimed move keep half its size? */
@@ -201,7 +213,7 @@ async function main(): Promise<void> {
         lastRet: series.rets[pointer],
         samples: trailing.length,
         medianRet: measured ? median(trailing) : 0,
-        madRet: measured ? mad(trailing) : 0,
+        scaleHalf: measured ? iqrHalf(trailing) : 0,
       });
 
       if (measured && series.rets[pointer] !== null && pointer + 1 < series.points.length) {
