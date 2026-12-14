@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest';
 
-import { DEFAULT_HOT_THRESHOLDS, detectHotMoves, type HotMoveStat } from './hotPatterns.js';
+import {
+  DEFAULT_HOT_THRESHOLDS,
+  detectHotMoves,
+  evaluateHotMoves,
+  type HotMoveStat,
+} from './hotPatterns.js';
 
 /** The moment every stat claims to be read at. */
 const AT = new Date('2026-12-12T14:30:00.000Z');
@@ -78,6 +83,117 @@ describe('detectHotMoves', () => {
     const few = flatMarket().slice(0, 5);
 
     expect(detectHotMoves([target, ...few])).toEqual([]);
+  });
+});
+
+describe('evaluateHotMoves diagnostics', () => {
+  it('counts the movers and the move-bar rejections around a claim', () => {
+    const target = stat({ itemId: 1, lastRet: 0.08 });
+    const market = flatMarket();
+
+    const { findings, diagnostics } = evaluateHotMoves([target, ...market]);
+
+    expect(findings).toEqual(detectHotMoves([target, ...market]));
+    expect(findings).toHaveLength(1);
+    expect(diagnostics).toEqual({
+      movers: 10,
+      crossSectionUnreadable: false,
+      thinBaseline: 0,
+      flatBaseline: 0,
+      moveZFail: 9,
+      crossZFail: 0,
+      signMismatch: 0,
+    });
+  });
+
+  it('counts a mover with a flat own baseline under flatBaseline, not claimable', () => {
+    const target = stat({ itemId: 1, lastRet: 0.08, madRet: 0 });
+
+    const { findings, diagnostics } = evaluateHotMoves([target, ...flatMarket()]);
+
+    expect(findings).toEqual([]);
+    expect(diagnostics.flatBaseline).toBe(1);
+    expect(diagnostics.moveZFail).toBe(9);
+  });
+
+  it('counts a mover under the sample floor under thinBaseline', () => {
+    const target = stat({ itemId: 1, lastRet: 0.08, samples: 19 });
+
+    const { findings, diagnostics } = evaluateHotMoves([target, ...flatMarket()]);
+
+    expect(findings).toEqual([]);
+    expect(diagnostics.thinBaseline).toBe(1);
+  });
+
+  it('counts a market-wide move under crossZFail once moveZ passes', () => {
+    const rets = [0.072, 0.074, 0.076, 0.078, 0.08, 0.082, 0.084, 0.086, 0.088, 0.09];
+    const market = rets.map((ret, index) => stat({ itemId: index + 2, lastRet: ret }));
+    const target = stat({ itemId: 1, lastRet: 0.08 });
+
+    const { findings, diagnostics } = evaluateHotMoves([target, ...market]);
+
+    expect(findings).toEqual([]);
+    expect(diagnostics.movers).toBe(11);
+    expect(diagnostics.crossZFail).toBe(11);
+    expect(diagnostics.moveZFail).toBe(0);
+  });
+
+  it('counts opposite lenses under signMismatch', () => {
+    const market = flatMarket().map((entry) =>
+      stat({ itemId: entry.itemId, lastRet: -0.05 + entry.lastRet! * 0.1 }),
+    );
+    const target = stat({ itemId: 1, lastRet: 0.02, medianRet: 0.1, madRet: 0.005 });
+
+    const { findings, diagnostics } = evaluateHotMoves([target, ...market]);
+
+    expect(findings).toEqual([]);
+    expect(diagnostics.signMismatch).toBe(1);
+    expect(diagnostics.moveZFail).toBe(10);
+  });
+
+  it('counts only the movers when the cross-section is too thin to read', () => {
+    const target = stat({ itemId: 1, lastRet: 0.08 });
+
+    const { findings, diagnostics } = evaluateHotMoves([target, ...flatMarket().slice(0, 5)]);
+
+    expect(findings).toEqual([]);
+    expect(diagnostics).toEqual({
+      movers: 5,
+      crossSectionUnreadable: true,
+      thinBaseline: 0,
+      flatBaseline: 0,
+      moveZFail: 0,
+      crossZFail: 0,
+      signMismatch: 0,
+    });
+  });
+
+  it('counts only the movers when the cross-section is flat', () => {
+    const stats = Array.from({ length: 12 }, (_, index) =>
+      stat({ itemId: index + 1, lastRet: 0.08 }),
+    );
+
+    const { findings, diagnostics } = evaluateHotMoves(stats);
+
+    expect(findings).toEqual([]);
+    expect(diagnostics.movers).toBe(12);
+    expect(diagnostics.crossSectionUnreadable).toBe(true);
+    expect(diagnostics.moveZFail).toBe(0);
+    expect(diagnostics.crossZFail).toBe(0);
+  });
+
+  it('never claims a zero return, however far both baselines sit from it', () => {
+    const rets = [0.096, 0.097, 0.098, 0.099, 0.1, 0.101, 0.102, 0.103, 0.104, 0.105];
+    const market = rets.map((ret, index) => stat({ itemId: index + 2, lastRet: ret }));
+    const target = stat({ itemId: 1, lastRet: 0, medianRet: 0.1, madRet: 0.005 });
+
+    const { findings, diagnostics } = evaluateHotMoves([target, ...market]);
+
+    expect(findings).toEqual([]);
+    expect(diagnostics.movers).toBe(10);
+    expect(diagnostics.moveZFail).toBe(0);
+    expect(diagnostics.crossZFail).toBe(10);
+    expect(diagnostics.signMismatch).toBe(0);
   });
 });
 
