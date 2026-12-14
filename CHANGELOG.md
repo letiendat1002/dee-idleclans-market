@@ -26,6 +26,10 @@ referenced here; it keeps its own history.
 - Market insights: the daily job now builds the market index before the feature build, and each
   row's fluctuation is measured against its own day's market return (`method_version` v3), so
   `isolated_move` claims can post. A flat market day (median return 0) still leaves beta empty.
+- Hot insights: a move is now read against the interquartile range of its trailing returns
+  (bars moveZ 8 / crossZ 5) instead of the MAD, which was zero for items flat in most buckets
+  and silenced the tier on ordinary days. Detector rejections are counted in the perf summary
+  (`insight.hot.*`).
 
 ## [1.10.1] - 2026-12-12
 

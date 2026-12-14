@@ -39,11 +39,11 @@ export interface HotMoveStat {
   samples: number;
   /** The median trailing return. */
   medianRet: number;
-  /** The median absolute deviation of the trailing returns. */
-  madRet: number;
+  /** Half the interquartile range of the trailing returns; the detector scale is 1.4826 × this. */
+  scaleHalf: number;
 }
 
-/** The bars a hot claim is read against. Chosen by the backtest sweep, not by argument. */
+/** The bars a hot claim is read against. Chosen by the 21-day IQR sweep, not by argument. */
 export interface HotThresholds {
   /** The own-history robust z a move must reach. */
   moveZMin: number;
@@ -55,8 +55,8 @@ export interface HotThresholds {
 
 /** The bars the shipped detector reads every hot claim against. */
 export const DEFAULT_HOT_THRESHOLDS: HotThresholds = {
-  moveZMin: 4,
-  crossZMin: 3,
+  moveZMin: 8,
+  crossZMin: 5,
   minSamples: 20,
 };
 
@@ -91,7 +91,7 @@ export interface HotDiagnostics {
   crossSectionUnreadable: boolean;
   /** Movers dropped for too few trailing returns. */
   thinBaseline: number;
-  /** Movers dropped for a flat own baseline (zero MAD). */
+  /** Movers dropped for a flat own baseline (zero IQR). */
   flatBaseline: number;
   /** Movers dropped by the own-history bar. */
   moveZFail: number;
@@ -111,7 +111,7 @@ export interface HotEvaluation {
  * The moves that are unusual twice over: for the item and against the market.
  *
  * A stat with no return, too few baseline returns, or a flat baseline (zero
- * MAD, where any move divides by nothing) claims nothing. The two z-scores
+ * IQR, where any move divides by nothing) claims nothing. The two z-scores
  * must also point the same way: a price falling against its own habit while
  * rising against a falling market is two different facts, not one claim.
  */
@@ -151,12 +151,12 @@ export function evaluateHotMoves(
       diagnostics.thinBaseline += 1;
       continue;
     }
-    if (stat.madRet <= 0) {
+    if (stat.scaleHalf <= 0) {
       diagnostics.flatBaseline += 1;
       continue;
     }
 
-    const scale = MAD_TO_SIGMA * stat.madRet;
+    const scale = MAD_TO_SIGMA * stat.scaleHalf;
     const robustZ = (stat.lastRet - stat.medianRet) / scale;
     if (Math.abs(robustZ) < thresholds.moveZMin) {
       diagnostics.moveZFail += 1;

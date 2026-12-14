@@ -295,7 +295,7 @@ export class InsightStore {
       lastRet: row.last_ret,
       samples: row.samples,
       medianRet: row.med,
-      madRet: row.mad,
+      scaleHalf: row.iqr_half,
     }));
 
     const { findings, diagnostics } = evaluateHotMoves(stats);
