@@ -30,11 +30,13 @@ import type { FeatureRow } from '../domain/insight/features.js';
 import { cooldownMs } from '../domain/insight/select.js';
 import { SIGNIFICANCE_SCALE, type Claim, type PricePattern } from '../domain/insight/patterns.js';
 import {
-  detectHotMoves,
+  evaluateHotMoves,
   type HotClaim,
+  type HotDiagnostics,
   type HotFinding,
   type HotMoveStat,
 } from '../domain/insight/hotPatterns.js';
+import { recordCount } from '../utils/metrics.js';
 import type { HotSubject, InsightSubject } from '../domain/insight/types.js';
 import { SnapshotRepository } from '../repositories/snapshot.repository.js';
 import type { Period } from './TradeBuckets.js';
@@ -236,7 +238,8 @@ export class InsightStore {
     }
     InsightStore.lastHotCapture = captureKey;
 
-    const found = await InsightStore.hotFindings(now, latest);
+    const { found, diagnostics } = await InsightStore.hotFindings(now, latest);
+    InsightStore.recordHotDiagnostics(diagnostics);
     let queued = 0;
     for (const entry of found) {
       if (await InsightStore.insertHot(entry, now)) queued += 1;
@@ -254,7 +257,7 @@ export class InsightStore {
     const latest = await SnapshotRepository.latestSnapshotAt();
     if (latest === null || now.getTime() - latest.getTime() > HOT_STALE_MS) return [];
 
-    const found = await InsightStore.hotFindings(now, latest);
+    const { found } = await InsightStore.hotFindings(now, latest);
     return found
       .map((entry) => ({
         itemId: entry.finding.itemId,
@@ -276,7 +279,10 @@ export class InsightStore {
   private static async hotFindings(
     now: Date,
     latest: Date,
-  ): Promise<Array<{ finding: HotFinding; subject: HotSubject }>> {
+  ): Promise<{
+    found: Array<{ finding: HotFinding; subject: HotSubject }>;
+    diagnostics: HotDiagnostics;
+  }> {
     const rows = await SnapshotRepository.hotMoveStats(
       new Date(latest.getTime() - HOT_BASELINE_MS),
       latest,
@@ -292,8 +298,8 @@ export class InsightStore {
       madRet: row.mad,
     }));
 
-    const findings = detectHotMoves(stats);
-    if (findings.length === 0) return [];
+    const { findings, diagnostics } = evaluateHotMoves(stats);
+    if (findings.length === 0) return { found: [], diagnostics };
 
     const names = new Map(
       (await InsightRepository.itemNames(findings.map((finding) => finding.itemId))).map((row) => [
@@ -328,7 +334,23 @@ export class InsightStore {
         },
       });
     }
-    return found;
+    return { found, diagnostics };
+  }
+
+  /** Count one scan's movers by the guard that disposed of them, for the perf summary. */
+  private static recordHotDiagnostics(diagnostics: HotDiagnostics): void {
+    const counts: Array<[string, number]> = [
+      ['insight.hot.movers', diagnostics.movers],
+      ['insight.hot.rejected_thin_baseline', diagnostics.thinBaseline],
+      ['insight.hot.rejected_flat_baseline', diagnostics.flatBaseline],
+      ['insight.hot.rejected_move_z', diagnostics.moveZFail],
+      ['insight.hot.rejected_cross_z', diagnostics.crossZFail],
+      ['insight.hot.rejected_sign_mismatch', diagnostics.signMismatch],
+    ];
+    for (const [label, count] of counts) {
+      if (count > 0) recordCount(label, count);
+    }
+    if (diagnostics.crossSectionUnreadable) recordCount('insight.hot.cross_section_unreadable');
   }
 
   /** Queue one hot claim unless the item is still resting from its last hot card. */

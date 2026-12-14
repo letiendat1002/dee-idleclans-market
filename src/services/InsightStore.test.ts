@@ -5,6 +5,7 @@ const { queryMock } = vi.hoisted(() => ({ queryMock: vi.fn() }));
 vi.mock('../db/pool.js', () => ({ query: queryMock, pool: { connect: vi.fn() } }));
 
 import { InsightStore } from './InsightStore.js';
+import { resetWindow, summarize } from '../utils/metrics.js';
 import { renderPublic } from '../ui/insightCard.js';
 import { cooldownMs } from '../domain/insight/select.js';
 
@@ -638,6 +639,27 @@ describe('InsightStore.produceHot', () => {
     });
     expect(inserts()).toHaveLength(0);
     expect(sqlOf('date_bin')).toBe('');
+  });
+
+  it('counts the scan movers by the guard that dropped them', async () => {
+    (InsightStore as unknown as { lastHotCapture: string | null }).lastHotCapture = null;
+    resetWindow();
+    route({
+      hotStats: [
+        0.072, 0.074, 0.076, 0.078, 0.08, 0.082, 0.084, 0.086, 0.088, 0.09, 0.081, 0.079,
+      ].map((ret, index) => ({ ...hotStat(11 + index, ret), mad: '0' })),
+    });
+
+    await expect(InsightStore.produceHot(new Date('2026-12-12T14:32:00.000Z'))).resolves.toEqual({
+      scanned: true,
+      queued: 0,
+      stale: false,
+    });
+
+    const counters = summarize().counters;
+    expect(counters['insight.hot.movers']).toBe(12);
+    expect(counters['insight.hot.rejected_flat_baseline']).toBe(12);
+    expect(inserts()).toHaveLength(0);
   });
 
   it('keeps every spelling of a flat zero return out of the cross-section', async () => {

@@ -83,6 +83,30 @@ function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value));
 }
 
+/** How the movers of one scan were disposed of, guard by guard. */
+export interface HotDiagnostics {
+  /** Items whose newest return is neither missing nor zero. */
+  movers: number;
+  /** No cross-section scale could be read, so no mover was judged at all. */
+  crossSectionUnreadable: boolean;
+  /** Movers dropped for too few trailing returns. */
+  thinBaseline: number;
+  /** Movers dropped for a flat own baseline (zero MAD). */
+  flatBaseline: number;
+  /** Movers dropped by the own-history bar. */
+  moveZFail: number;
+  /** Movers dropped by the cross-sectional bar. */
+  crossZFail: number;
+  /** Movers dropped because the two lenses pointed opposite ways. */
+  signMismatch: number;
+}
+
+/** One scan's findings beside the counts that explain an empty one. */
+export interface HotEvaluation {
+  findings: HotFinding[];
+  diagnostics: HotDiagnostics;
+}
+
 /**
  * The moves that are unusual twice over: for the item and against the market.
  *
@@ -91,31 +115,63 @@ function clamp01(value: number): number {
  * must also point the same way: a price falling against its own habit while
  * rising against a falling market is two different facts, not one claim.
  */
-export function detectHotMoves(
+export function evaluateHotMoves(
   stats: HotMoveStat[],
   thresholds: HotThresholds = DEFAULT_HOT_THRESHOLDS,
-): HotFinding[] {
+): HotEvaluation {
+  const diagnostics: HotDiagnostics = {
+    movers: 0,
+    crossSectionUnreadable: false,
+    thinBaseline: 0,
+    flatBaseline: 0,
+    moveZFail: 0,
+    crossZFail: 0,
+    signMismatch: 0,
+  };
   const moverRets = stats
     .map((stat) => stat.lastRet)
     .filter((ret): ret is number => ret !== null && ret !== 0);
-  if (moverRets.length < 10) return [];
+  diagnostics.movers = moverRets.length;
+  if (moverRets.length < 10) {
+    diagnostics.crossSectionUnreadable = true;
+    return { findings: [], diagnostics };
+  }
 
   const crossMedian = median(moverRets);
   const crossScale = MAD_TO_SIGMA * mad(moverRets);
-  if (crossScale <= 0) return [];
+  if (crossScale <= 0) {
+    diagnostics.crossSectionUnreadable = true;
+    return { findings: [], diagnostics };
+  }
 
   const findings: HotFinding[] = [];
   for (const stat of stats) {
-    if (stat.lastRet === null || stat.samples < thresholds.minSamples) continue;
-    if (stat.madRet <= 0) continue;
+    if (stat.lastRet === null || stat.lastRet === 0) continue;
+    if (stat.samples < thresholds.minSamples) {
+      diagnostics.thinBaseline += 1;
+      continue;
+    }
+    if (stat.madRet <= 0) {
+      diagnostics.flatBaseline += 1;
+      continue;
+    }
 
     const scale = MAD_TO_SIGMA * stat.madRet;
     const robustZ = (stat.lastRet - stat.medianRet) / scale;
-    if (Math.abs(robustZ) < thresholds.moveZMin) continue;
+    if (Math.abs(robustZ) < thresholds.moveZMin) {
+      diagnostics.moveZFail += 1;
+      continue;
+    }
 
     const crossZ = (stat.lastRet - crossMedian) / crossScale;
-    if (Math.abs(crossZ) < thresholds.crossZMin) continue;
-    if (Math.sign(robustZ) !== Math.sign(crossZ)) continue;
+    if (Math.abs(crossZ) < thresholds.crossZMin) {
+      diagnostics.crossZFail += 1;
+      continue;
+    }
+    if (Math.sign(robustZ) !== Math.sign(crossZ)) {
+      diagnostics.signMismatch += 1;
+      continue;
+    }
 
     findings.push({
       itemId: stat.itemId,
@@ -126,5 +182,13 @@ export function detectHotMoves(
       lastAsk: stat.lastAsk,
     });
   }
-  return findings;
+  return { findings, diagnostics };
+}
+
+/** The claims of one scan; see {@link evaluateHotMoves} for the counts behind them. */
+export function detectHotMoves(
+  stats: HotMoveStat[],
+  thresholds: HotThresholds = DEFAULT_HOT_THRESHOLDS,
+): HotFinding[] {
+  return evaluateHotMoves(stats, thresholds).findings;
 }
