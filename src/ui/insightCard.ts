@@ -20,8 +20,11 @@ import type { HotSubject, InsightSubject } from '../domain/insight/types.js';
 /** Gold and counts, grouped the way the game writes them: `1,234.5`. */
 const NUMBER = new Intl.NumberFormat('en-GB');
 
-/** A multiple the reader reads as a multiple, not a division: `2.4`. */
+/** A percent size the reader reads at a glance: `2.4`, `8`. */
 const MULTIPLE = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 });
+
+/** A sub-1% move in two decimals, so a small move never rounds to a flat `0%`. */
+const PCT_SMALL = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 });
 
 /** Hours in a day, to turn an hourly rate into the daily rate line 2 prints. */
 const HOURS_PER_DAY = 24;
@@ -93,6 +96,63 @@ function direction(ret: number | null): 'rose' | 'fell' | 'moved' {
   return ret > 0 ? 'rose' : 'fell';
 }
 
+/** A return as the percent a reader compares moves by: `5`, `0.42`. */
+function pctText(ret: number): string {
+  const pct = Math.abs(ret * 100);
+  return (pct < 1 ? PCT_SMALL : MULTIPLE).format(pct);
+}
+
+/** The move's size in its own unit: `fell 5%`, or null when there was no move. */
+function moveClause(ret: number | null): string | null {
+  if (ret === null || ret === 0) return null;
+  return `${direction(ret)} ${pctText(ret)}%`;
+}
+
+/** Where an isolated-move multiple saturates into words: bands, never a printed ratio. */
+const FAR_MULTIPLE = 5;
+
+/** The band above {@link FAR_MULTIPLE}: a multiple past this is exceptional, however far past. */
+const EXCEPTIONAL_MULTIPLE = 15;
+
+/**
+ * How much larger than usual an isolated move was, in words.
+ *
+ * The multiple is sigmas of the item's own market-adjusted fluctuation, so
+ * printing it as `100×` reads as a price multiplied a hundredfold. The band
+ * saturates: the absolute move carries the magnitude, the words carry only
+ * that the move was unusual -- and for what, its usual daily move.
+ */
+function usualDailyMove(multiple: number, one: 'day' | 'week'): string {
+  const usual = one === 'day' ? 'daily' : 'weekly';
+  if (multiple >= EXCEPTIONAL_MULTIPLE) return `exceptionally larger than its usual ${usual} move`;
+  if (multiple >= FAR_MULTIPLE) return `far larger than its usual ${usual} move`;
+  return `larger than its usual ${usual} move`;
+}
+
+/** The hot bucket as a span: `15 minutes`, or `1 hour` for an hourly bucket. */
+function bucketSpan(minutes: number): string {
+  return minutes === 60 ? '1 hour' : `${minutes} minutes`;
+}
+
+/** The hot bucket as an adjective: `15-minute`, or `1-hour` for an hourly bucket. */
+function bucketWord(minutes: number): string {
+  return minutes === 60 ? '1-hour' : `${minutes}-minute`;
+}
+
+/**
+ * How much larger than usual a hot move was, in words.
+ *
+ * The robust z is sigmas against the item's trailing bucket returns, not a
+ * multiple of the price or of the move, so it is never printed as one. A hot
+ * card only exists once the detector's bar has passed, so the wording is the
+ * far band by construction -- no precision the baseline cannot support. The
+ * bucket width arrives on the subject from the detector's own constant, so
+ * the card prints the bucket the move was read on, never a re-typed one.
+ */
+function usualHotMove(minutes: number): string {
+  return `far larger than its usual ${bucketWord(minutes)} move`;
+}
+
 /**
  * The weekly-bucket note.
  *
@@ -115,11 +175,11 @@ function headline(finding: Finding, subject: InsightSubject): string {
 
   switch (kind) {
     case 'range_low':
-      return `**Lowest in ${countLabel(count, one, many)}**`;
+      return `**Lowest trade average in ${countLabel(count, one, many)}**`;
     case 'range_high':
-      return `**Highest in ${countLabel(count, one, many)}**`;
+      return `**Highest trade average in ${countLabel(count, one, many)}**`;
     case 'percentile':
-      return `**Lowest 10% in ${countLabel(count, one, many)}**`;
+      return `**Lowest 10% of its ${count}-${one} trade averages**`;
     case 'new_low':
       return `**Reached its ${count}-${one} low**`;
     case 'new_high':
@@ -138,38 +198,43 @@ function headline(finding: Finding, subject: InsightSubject): string {
 }
 
 /**
- * Line 2: the evidence behind the fact -- the price, then the share or
- * multiple, or the volume baseline an event was measured against.
+ * Line 2: the evidence behind the fact -- the price, then the move's size or
+ * the share, and the volume baseline an event was measured against.
  */
 function evidence(finding: Finding, subject: InsightSubject): string {
   const { kind } = finding.claim;
   const { count, one, many } = windowUnit(subject);
   const parts: string[] = [];
 
-  // The unit travels with the number: a bare 48g under "Lowest in 30 days" reads as an ask.
+  // The unit travels with the number: a bare 48g under "Lowest trade average" reads as an ask.
   if (subject.price !== null) parts.push(`**${gold(subject.price)}** trade average`);
 
   if (kind === 'volume') {
+    const moved = moveClause(subject.ret);
+    if (moved !== null) parts.push(moved);
     const rate =
       subject.unitsPerHour === null
         ? null
-        : `${NUMBER.format(subject.unitsPerHour * HOURS_PER_DAY)} a day`;
+        : `about ${NUMBER.format(Math.round(subject.unitsPerHour * HOURS_PER_DAY))} units a day`;
     const span = `over the previous ${numberWord(count)} ${count === 1 ? one : many}`;
     const baseline = [rate, span].filter((part): part is string => part !== null).join(' ');
     if (baseline.length > 0) parts.push(baseline);
   } else if (kind === 'percentile') {
     if (subject.pctRank !== null && subject.pctRank !== undefined) {
-      parts.push(`${percent(1 - subject.pctRank)}% of its ${count}-${one} prices were higher`);
+      parts.push(
+        `${percent(1 - subject.pctRank)}% of its ${count}-${one} trade averages were higher`,
+      );
     }
   } else if (kind === 'isolated') {
-    if (subject.multiple !== null)
-      parts.push(`${MULTIPLE.format(subject.multiple)}× its usual move`);
+    const moved = moveClause(subject.ret);
+    if (moved !== null) parts.push(moved);
+    if (subject.multiple !== null) parts.push(usualDailyMove(subject.multiple, one));
   } else if (kind === 'range_low' || kind === 'range_high') {
     if (subject.rangePos !== null && subject.rangePos !== undefined) {
       const position =
         subject.rangePos <= 0.5
-          ? `bottom ${percent(subject.rangePos)}% of its ${count}-${one} range`
-          : `top ${percent(1 - subject.rangePos)}% of its ${count}-${one} range`;
+          ? `in the bottom ${percent(subject.rangePos)}% of its ${count}-${one} price range`
+          : `in the top ${percent(1 - subject.rangePos)}% of its ${count}-${one} price range`;
       parts.push(position);
     }
   }
@@ -202,9 +267,7 @@ function utcClock(at: Date): string {
 function hotEvidence(subject: HotSubject): string {
   const icon = subject.ret >= 0 ? ICONS.up : ICONS.down;
   const move = subject.ret >= 0 ? 'up' : 'down';
-  const pct = MULTIPLE.format(Math.abs(subject.ret * 100));
-  const multiple = MULTIPLE.format(Math.abs(subject.robustZ));
-  return `${icon} **${formatMoney(subject.price)}** sell price · ${move} ${pct}% in 15 minutes · ${multiple}× its usual 15-minute move`;
+  return `${icon} **${formatMoney(subject.price)}** sell price · ${move} ${pctText(subject.ret)}% in ${bucketSpan(subject.windowMinutes)} · ${usualHotMove(subject.windowMinutes)}`;
 }
 
 /** The trade-average context line of a hot card, when a feature row exists. */
@@ -217,9 +280,9 @@ function hotContext(subject: HotSubject): string | null {
 
   const share =
     context.rangePos <= 0.5
-      ? `bottom ${percent(context.rangePos)}%`
-      : `top ${percent(1 - context.rangePos)}%`;
-  return `${head} · ${share} of its ${context.windowDays}-day range`;
+      ? `in the bottom ${percent(context.rangePos)}%`
+      : `in the top ${percent(1 - context.rangePos)}%`;
+  return `${head} · ${share} of its ${context.windowDays}-day price range`;
 }
 
 /** The hot finding as one public embed: item and minute as the title, fact, evidence, context. */

@@ -721,5 +721,7 @@ describe('InsightStore.produceHot', () => {
     expect(got[0].foundAt).toBeInstanceOf(Date);
     expect(got[0].subject.foundAt).toBeInstanceOf(Date);
     expect(got[0].subject.foundAt.getUTCHours()).toBe(14);
+    // A row queued before the subject carried its bucket width reads as today's bucket.
+    expect(got[0].subject.windowMinutes).toBe(15);
   });
 });

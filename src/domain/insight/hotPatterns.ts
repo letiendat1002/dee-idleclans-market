@@ -4,7 +4,7 @@
  * A hot pattern is a rule over one item's trailing sell-price behaviour and,
  * for a move, over every item's move in the same window. Two lenses must agree
  * before a move is claimed: the move is unusual for this item (robust z
- * against its own trailing 15-minute returns) and unusual against the items
+ * against its own trailing bucket returns) and unusual against the items
  * moving right now (robust z against the cross-section of movers). A
  * market-wide move passes the first lens and fails the second, so it claims
  * nothing. The cross-section reads movers only: most items do not change
@@ -59,6 +59,13 @@ export const DEFAULT_HOT_THRESHOLDS: HotThresholds = {
   crossZMin: 5,
   minSamples: 20,
 };
+
+/**
+ * The width of the bucket a hot move is read on, in minutes. The producer
+ * passes it to the statistics query and onto the card's subject, so the
+ * bucket is defined once here and printed from the data, never re-typed.
+ */
+export const HOT_BUCKET_MINUTES = 15;
 
 /** What the hot pattern claims about one item: the move, in both lenses. */
 export interface HotClaim {
