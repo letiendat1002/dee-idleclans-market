@@ -105,6 +105,28 @@ describe('choose', () => {
     expect(picked).toHaveLength(1);
   });
 
+  it('takes the global-best pattern finding at max one, not the first pattern in the order', () => {
+    const picked = choose(
+      [scored(1, 'history_position', 0.5), scored(2, 'timeline_event', 0.9)],
+      1,
+      new Map(),
+      NOW,
+    );
+
+    expect(picked.map((item) => item.pattern)).toEqual(['timeline_event']);
+  });
+
+  it('breaks an equal score at max one toward the earlier pattern in the order', () => {
+    const picked = choose(
+      [scored(2, 'timeline_event', 0.5), scored(1, 'history_position', 0.5)],
+      1,
+      new Map(),
+      NOW,
+    );
+
+    expect(picked.map((item) => item.pattern)).toEqual(['history_position']);
+  });
+
   it('takes one of each pattern before a second of either', () => {
     const history = Array.from({ length: 10 }, (_, index) =>
       scored(index + 1, 'history_position', 0.9),
