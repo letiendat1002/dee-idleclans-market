@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { pool, query } from '../db/pool.js';
+import { HOT_BUCKET_MINUTES } from '../domain/insight/hotPatterns.js';
 import { InsightRepository } from './insight.repository.js';
 import { SnapshotRepository } from './snapshot.repository.js';
 
@@ -108,6 +109,7 @@ describe('insight repositories against Postgres', () => {
     const rows = await SnapshotRepository.hotMoveStats(
       new Date('2026-01-14T00:00:00.000Z'),
       new Date('2026-01-15T03:00:00.000Z'),
+      HOT_BUCKET_MINUTES,
     );
 
     const mover = rows.find((row) => Number(row.item_id) === MOVER_ITEM);

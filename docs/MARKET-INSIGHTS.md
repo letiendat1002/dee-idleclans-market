@@ -105,6 +105,10 @@ How the numbers are printed (`insightCard.ts`, the format `VOICE.md` §State or 
   saturate instead: `larger` (multiple ≥ 2), `far larger` (≥ 5; every shipped hot card, whose bar is
   z ≥ 8), `exceptionally larger` (≥ 15) — always naming the referent, `its usual daily move` or
   `its usual 15-minute move`.
+- **The bucket is data, not copy.** The hot card prints `in 15 minutes` /
+  `its usual 15-minute move` from the subject's `windowMinutes`, which the producer sets from
+  `HOT_BUCKET_MINUTES` (`hotPatterns.ts`) -- the same value passed to the statistics query as its
+  bucket parameter. Change the bucket there and the card follows; no string in the card names a width.
 - **Every percent names what it is a percent of.** A range position is `in the bottom 4% of its
   30-day price range` (a share of the observed low-to-high span, `rangePos`); a percentile is
   `96% of its 30-day trade averages were higher`. A volume rate names its unit and its span:

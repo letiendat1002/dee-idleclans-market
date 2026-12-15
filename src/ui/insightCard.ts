@@ -129,15 +129,29 @@ function usualDailyMove(multiple: number, one: 'day' | 'week'): string {
   return `larger than its usual ${usual} move`;
 }
 
+/** The hot bucket as a span: `15 minutes`, or `1 hour` for an hourly bucket. */
+function bucketSpan(minutes: number): string {
+  return minutes === 60 ? '1 hour' : `${minutes} minutes`;
+}
+
+/** The hot bucket as an adjective: `15-minute`, or `1-hour` for an hourly bucket. */
+function bucketWord(minutes: number): string {
+  return minutes === 60 ? '1-hour' : `${minutes}-minute`;
+}
+
 /**
  * How much larger than usual a hot move was, in words.
  *
- * The robust z is sigmas against the item's trailing 15-minute returns, not a
+ * The robust z is sigmas against the item's trailing bucket returns, not a
  * multiple of the price or of the move, so it is never printed as one. A hot
  * card only exists once the detector's bar has passed, so the wording is the
- * far band by construction -- no precision the baseline cannot support.
+ * far band by construction -- no precision the baseline cannot support. The
+ * bucket width arrives on the subject from the detector's own constant, so
+ * the card prints the bucket the move was read on, never a re-typed one.
  */
-const FAR_HOT_MOVE = 'far larger than its usual 15-minute move';
+function usualHotMove(minutes: number): string {
+  return `far larger than its usual ${bucketWord(minutes)} move`;
+}
 
 /**
  * The weekly-bucket note.
@@ -253,7 +267,7 @@ function utcClock(at: Date): string {
 function hotEvidence(subject: HotSubject): string {
   const icon = subject.ret >= 0 ? ICONS.up : ICONS.down;
   const move = subject.ret >= 0 ? 'up' : 'down';
-  return `${icon} **${formatMoney(subject.price)}** sell price · ${move} ${pctText(subject.ret)}% in 15 minutes · ${FAR_HOT_MOVE}`;
+  return `${icon} **${formatMoney(subject.price)}** sell price · ${move} ${pctText(subject.ret)}% in ${bucketSpan(subject.windowMinutes)} · ${usualHotMove(subject.windowMinutes)}`;
 }
 
 /** The trade-average context line of a hot card, when a feature row exists. */

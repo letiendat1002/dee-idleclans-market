@@ -34,7 +34,8 @@ referenced here; it keeps its own history.
   daily move`) instead of a printed `×` multiple, which readers took for a price multiple — the
   daily multiple and the hot robust z are sigmas, not multiples of anything. Range positions now
   say `price range`, volume rates say `units a day`, and hot cards keep the same absolute-first
-  shape (`up 8% in 15 minutes · far larger than its usual 15-minute move`).
+  shape (`up 8% in 15 minutes · far larger than its usual 15-minute move`), with the bucket label
+  read from the detector's bucket width (`HOT_BUCKET_MINUTES`), never re-typed in the card.
 
 ## [1.10.1] - 2026-12-12
 

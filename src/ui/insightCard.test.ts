@@ -365,6 +365,7 @@ describe('renderHot', () => {
       price: 115,
       ret: 0.08,
       robustZ: 54,
+      windowMinutes: 15,
       context: { tradeAvg: 48, rangePos: 0.04, windowDays: 30 },
       ...overrides,
     };
@@ -391,6 +392,12 @@ describe('renderHot', () => {
     expect(data.description).toContain('far larger than its usual 15-minute move');
     expect(data.description).not.toContain('×');
     expect(data.description).not.toContain('100');
+  });
+
+  it('prints the bucket the subject was read on, never a re-typed width', () => {
+    const data = renderHot(hotSubject({ windowMinutes: 60 })).embeds[0].toJSON();
+
+    expect(data.description).toContain('up 8% in 1 hour · far larger than its usual 1-hour move');
   });
 
   it('reads a falling sell price in the past tense', () => {

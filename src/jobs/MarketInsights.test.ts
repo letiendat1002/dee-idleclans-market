@@ -122,6 +122,7 @@ function hotQueued(id: string, itemId: number, score = 0.58): HotQueuedInsight {
       price: 115,
       ret: 0.08,
       robustZ: 5.4,
+      windowMinutes: 15,
       context: null,
     },
   };
