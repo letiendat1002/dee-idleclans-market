@@ -210,7 +210,6 @@ export class InsightStore {
     const asOf = lastCompletedDay(now);
     const day = utcDay(asOf);
     if (InsightStore.scannedDay === day) return { scanned: false, queued: 0 };
-    InsightStore.scannedDay = day;
 
     const findings = await InsightStore.scan(asOf);
 
@@ -219,6 +218,7 @@ export class InsightStore {
       if (await InsightStore.insert(finding, now)) queued += 1;
     }
 
+    InsightStore.scannedDay = day;
     return { scanned: true, queued };
   }
 
@@ -242,7 +242,6 @@ export class InsightStore {
     if (InsightStore.lastHotCapture === captureKey) {
       return { scanned: false, queued: 0, stale: false };
     }
-    InsightStore.lastHotCapture = captureKey;
 
     const { found, diagnostics } = await InsightStore.hotFindings(now, latest);
     InsightStore.recordHotDiagnostics(diagnostics);
@@ -250,6 +249,7 @@ export class InsightStore {
     for (const entry of found) {
       if (await InsightStore.insertHot(entry, now)) queued += 1;
     }
+    InsightStore.lastHotCapture = captureKey;
     return { scanned: true, queued, stale: false };
   }
 
