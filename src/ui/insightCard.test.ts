@@ -8,13 +8,12 @@ import type { HotSubject, InsightSubject } from '../domain/insight/types.js';
 /** The moment the pinned range_low card was found. */
 const FOUND_AT = new Date('2026-11-08T12:00:00Z');
 
-/** Every claim kind the renderer must carry. */
+/** Every claim kind a posted card can carry. */
 const KINDS: Claim['kind'][] = [
   'range_low',
   'range_high',
   'percentile',
   'isolated',
-  'volume',
   'new_low',
   'new_high',
   'streak',
@@ -89,6 +88,22 @@ describe('the card text', () => {
     );
   });
 
+  it('says at the bottom when the price sits on the low edge', () => {
+    expect(textOf(finding('range_low'), subject({ rangePos: 0 }))).toBe(
+      'Iron ore — 8 Nov\n' +
+        '**Lowest trade average in 30 days**\n' +
+        '**48g** trade average · at the bottom of its 30-day price range',
+    );
+  });
+
+  it('says at the top when the price sits on the high edge', () => {
+    expect(textOf(finding('range_high'), subject({ rangePos: 1 }))).toBe(
+      'Iron ore — 8 Nov\n' +
+        '**Highest trade average in 30 days**\n' +
+        '**48g** trade average · at the top of its 30-day price range',
+    );
+  });
+
   it('names the top of the range when the price sits high in it', () => {
     expect(textOf(finding('range_high'), subject({ rangePos: 0.96 }))).toBe(
       'Iron ore — 8 Nov\n' +
@@ -101,21 +116,7 @@ describe('the card text', () => {
     expect(textOf(finding('percentile'), subject())).toBe(
       'Iron ore — 8 Nov\n' +
         '**Lowest 10% of its 30-day trade averages**\n' +
-        '**48g** trade average · 96% of its 30-day trade averages were higher',
-    );
-  });
-
-  it('renders the pinned volume card character for character', () => {
-    const volume = finding('volume', {
-      claim: { kind: 'volume', value: 130, windowBuckets: 6, windowDays: 6 },
-    });
-
-    expect(
-      textOf(volume, subject({ buckets: 6, windowDays: 6, ret: -0.2, unitsPerHour: 130 })),
-    ).toBe(
-      'Iron ore — 8 Nov\n' +
-        '**Trade average fell**\n' +
-        '**48g** trade average · fell 20% · about 3,120 units a day over the previous six days',
+        '**48g** trade average',
     );
   });
 
@@ -154,7 +155,7 @@ describe('the card text', () => {
 
   it('states a state claim with its duration and an event claim with its move', () => {
     const STATE: Claim['kind'][] = ['range_low', 'range_high', 'percentile'];
-    const EVENT: Claim['kind'][] = ['isolated', 'volume', 'new_low', 'new_high', 'streak'];
+    const EVENT: Claim['kind'][] = ['isolated', 'new_low', 'new_high', 'streak'];
 
     for (const kind of STATE) {
       const [, fact] = textOf(finding(kind), subject()).split('\n');
@@ -168,17 +169,6 @@ describe('the card text', () => {
     }
   });
 
-  it('says weekly, never daily, on a yearly window and never claims 90 days', () => {
-    const text = textOf(
-      finding('range_low'),
-      subject({ period: '1y', windowDays: 84, buckets: 13 }),
-    );
-
-    expect(text).toContain('weekly');
-    expect(text).not.toContain('daily');
-    expect(text).not.toContain('90');
-  });
-
   it('keeps the day in the title and off the evidence, without leaking a null', () => {
     const text = textOf(finding('range_low'), subject({ price: null }));
     const [, , evidence] = text.split('\n');
@@ -186,15 +176,6 @@ describe('the card text', () => {
     expect(text.split('\n')[0]).toBe('Iron ore — 8 Nov');
     expect(evidence).not.toContain('Nov');
     expect(text).not.toMatch(/null|NaN|undefined/);
-  });
-
-  it('leaves the percentile share out when the rank is unknown instead of inventing one', () => {
-    const text = textOf(finding('percentile'), subject({ pctRank: undefined }));
-    const [, , evidence] = text.split('\n');
-
-    expect(text.split('\n')).toHaveLength(3);
-    expect(evidence).not.toContain('%');
-    expect(text).not.toMatch(/null|undefined/);
   });
 
   it('writes a fractional price with its separator and a zero without a space', () => {
@@ -300,10 +281,6 @@ describe('the copy a published card ships', () => {
       name: 'isolated_move',
       claims: [[finding('isolated'), subject({ multiple: 2.6 })]],
     },
-    {
-      name: 'volume_regime',
-      claims: [[finding('volume'), subject({ ret: -0.2, unitsPerHour: 130 })]],
-    },
     { name: 'timeline_event, new_low', claims: [[finding('new_low'), subject()]] },
     { name: 'timeline_event, streak', claims: [[finding('streak'), subject()]] },
     {
@@ -405,6 +382,16 @@ describe('renderHot', () => {
 
     expect(data.description).toContain('**Sell price fell**');
     expect(data.description).toContain('down 5% in 15 minutes');
+  });
+
+  it('says at the bottom of the context range instead of a zero percent', () => {
+    const data = renderHot(
+      hotSubject({ context: { tradeAvg: 48, rangePos: 0, windowDays: 30 } }),
+    ).embeds[0].toJSON();
+
+    expect(data.description).toContain(
+      '-# trade avg 48g · at the bottom of its 30-day price range',
+    );
   });
 
   it('omits the context line when no daily feature row exists', () => {

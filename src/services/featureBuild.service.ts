@@ -16,11 +16,12 @@ import {
   type FeatureRowValues,
 } from '../repositories/feature.repository.js';
 import { utcDay } from '../utils/dates.js';
-import { INGEST_PERIODS, readBuckets, type Period, type TradeBucket } from './TradeBuckets.js';
+import { readBuckets, type Period, type TradeBucket } from './TradeBuckets.js';
 import { buildIndex, readIndex } from './MarketIndex.js';
 import { findIndexRange } from '../repositories/marketIndex.repository.js';
 import {
   DAY_MS,
+  WINDOW_BUCKETS,
   buildFeatures,
   windowEndingAt,
   type FeatureRow,
@@ -30,14 +31,24 @@ import { createLogger } from '../utils/logger.js';
 
 const logger = createLogger('FEATURE-BUILD');
 
-/** The periods that are built, in the order they are built. */
-const PERIODS: Period[] = INGEST_PERIODS;
+/**
+ * The periods that are built, in the order they are built.
+ *
+ * Only the daily window has a reader: the insight scan reads `PERIODS` from
+ * `domain/insight/scan.ts`, which is `30d`. The weekly `1y` rows had no reader,
+ * so they are not built; the ingest still stores the `1y` buckets, and the rows
+ * already in the table stay there.
+ */
+const PERIODS: Period[] = ['30d'];
 
 /** How many items one batch holds. */
 const ITEM_BATCH = 50;
 
 /** How many windows of one batch are read at the same time. */
 const READ_CONCURRENCY = 10;
+
+/** How far the bounded bucket read starts: the window plus slack for days without trades. */
+const READ_WINDOW_DAYS = WINDOW_BUCKETS + 20;
 
 /** One window of work: one item, one period. */
 interface ItemWindow {
@@ -90,6 +101,21 @@ function featureValues(row: FeatureRow): FeatureRowValues {
 }
 
 /**
+ * The buckets of the window that closed before `end`.
+ *
+ * The stored series is kept forever, so the read is bounded to the days the
+ * window can need. A window with gaps may reach further back than the bound:
+ * when the bounded read cannot fill the window, the whole history is read
+ * instead, so the answer is the same as an unbounded read every time.
+ */
+async function readWindow(itemId: number, period: Period, end: Date): Promise<TradeBucket[]> {
+  const from = new Date(end.getTime() - READ_WINDOW_DAYS * DAY_MS);
+  const bounded = windowEndingAt(await readBuckets(itemId, period, from), end);
+  if (bounded.length >= WINDOW_BUCKETS) return bounded;
+  return windowEndingAt(await readBuckets(itemId, period), end);
+}
+
+/**
  * The features of one item and period, or null when the window cannot carry them.
  *
  * The window is the buckets that closed before the day ended: a row stamped
@@ -112,7 +138,7 @@ async function buildWindow(
   let buckets: TradeBucket[];
   try {
     const end = new Date(asOf.getTime() + DAY_MS);
-    buckets = windowEndingAt(await readBuckets(unit.itemId, unit.period), end);
+    buckets = await readWindow(unit.itemId, unit.period, end);
   } catch (error) {
     logger.warn('trade buckets unavailable', {
       itemId: unit.itemId,

@@ -321,7 +321,8 @@ describe('InsightStore.produce', () => {
     const routed = queryMock.getMockImplementation()!;
     let failing = true;
     queryMock.mockImplementation((sql: string, params: unknown[] = []) => {
-      if (failing && String(sql).includes('JOIN items i')) return Promise.reject(new Error('db down'));
+      if (failing && String(sql).includes('JOIN items i'))
+        return Promise.reject(new Error('db down'));
       return routed(sql, params);
     });
 
@@ -709,9 +710,9 @@ describe('InsightStore.produceHot', () => {
       itemNames: names,
       hotLatest: new Date('2026-12-12T14:30:00.000Z'),
     });
-    await expect(InsightStore.produceHot(new Date('2026-12-12T14:32:00.000Z'))).resolves.toMatchObject(
-      { scanned: true },
-    );
+    await expect(
+      InsightStore.produceHot(new Date('2026-12-12T14:32:00.000Z')),
+    ).resolves.toMatchObject({ scanned: true });
 
     route({
       hotStats: stats,
@@ -729,9 +730,9 @@ describe('InsightStore.produceHot', () => {
       itemNames: names,
       hotLatest: new Date('2026-12-12T14:45:00.000Z'),
     });
-    await expect(InsightStore.produceHot(new Date('2026-12-12T14:46:00.000Z'))).resolves.toMatchObject(
-      { scanned: true },
-    );
+    await expect(
+      InsightStore.produceHot(new Date('2026-12-12T14:46:00.000Z')),
+    ).resolves.toMatchObject({ scanned: true });
 
     const untils = queryMock.mock.calls
       .filter(([sql]) => String(sql).includes('date_bin'))

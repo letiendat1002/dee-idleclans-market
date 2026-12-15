@@ -54,15 +54,15 @@ export function staleLimitMs(period: Period, thresholdMs: number): number {
 /**
  * The windows the ingest keeps fresh, and the only ones worth the vendor's budget.
  *
- * `FeatureBuild` is the only reader of `trade_buckets` and it builds `30d` and
- * `1y`; `/graph` asks the vendor directly. The `1d` window (30-minute buckets)
+ * The feature build reads the `30d` window only; `/graph` asks the vendor
+ * directly. The `1y` window stays ingested even though no feature row is built
+ * from it. The `1d` window (30-minute buckets)
  * joins only when `INGEST_1D=1`: no card reads it yet, and it exists so a
  * future hot traded-volume cell can be measured on accumulated buckets
  * instead of a fabricated history. Day buckets are pruned by
  * `pruneDayBucketsOlderThan`, so enabling the window cannot grow the table
  * without bound.
  */
-/** The windows `FeatureBuild` reads. `1d` never joins this list. */
 export const INGEST_PERIODS: Period[] = ['30d', '1y'];
 
 /** The windows the ingest keeps fresh: the feature windows, plus `1d` when enabled. */

@@ -48,13 +48,11 @@ return's own day market return (`method_version` `v3`); days with no stored inde
 residual, so `multiple` stays null until at least three covered days sit in the window. A day whose
 median return is exactly 0 leaves `beta` null by design (the beta ratio would divide by zero).
 
-`item_features` is built for `INGEST_PERIODS = ['30d', '1y']`, and a window below `MIN_BUCKETS_ANY = 14`
-stores no row. `scan.ts` names `PERIODS: Period[] = ['30d']` as the claim window, and the queue read
+`item_features` is built for `PERIODS = ['30d']` only, and a window below `MIN_BUCKETS_ANY = 14`
+stores no row. `scan.ts` names the same `PERIODS` as the claim window, and the queue read
 enforces it: `InsightStore.featuresFor`/`hasFeatureDay` take the periods as an argument and filter
-`period = ANY($2::text[])`, so a `1y` row can never reach the detector. A `1y` row also has no market
-return, so its `beta`, `residual`, `multiple` and `fluctuation` are null and `isolated_move` cannot
-fire from it. The `1y` render branch stays for rows queued before that filter landed, which expire
-with the queue.
+`period = ANY($2::text[])`. The weekly `1y` rows had no reader, so the build stopped making them;
+the ingest still stores the `1y` buckets and the rows already in the table stay there.
 
 ## The four patterns and the eight claim kinds
 
@@ -76,8 +74,8 @@ The card is a title and a two-line description, with no footer. `renderPublic` s
 item and the day its numbers describe (`Iron ore — 29 Nov`), so a channel preview names the card; the
 fact is bold on line one and the evidence on line two. The item name is not repeated in either line,
 and the day appears only in the title. `method_version` lives in the database, not on the card. A
-state claim leads with its duration; an event claim leads with the move. A `1y` window would print
-weeks (`windowUnit`) and append ` · weekly buckets` (`bucketUnit`); the gate covers `30d` only.
+state claim leads with its duration; an event claim leads with the move. The card reads the `30d`
+window only, so every duration is in days.
 
 State claim (`range_low`, `rangePos = 0.04`):
 
@@ -110,9 +108,10 @@ How the numbers are printed (`insightCard.ts`, the format `VOICE.md` §State or 
   `HOT_BUCKET_MINUTES` (`hotPatterns.ts`) -- the same value passed to the statistics query as its
   bucket parameter. Change the bucket there and the card follows; no string in the card names a width.
 - **Every percent names what it is a percent of.** A range position is `in the bottom 4% of its
-  30-day price range` (a share of the observed low-to-high span, `rangePos`); a percentile is
-  `96% of its 30-day trade averages were higher`. A volume rate names its unit and its span:
-  `about 3,120 units a day over the previous six days`.
+  30-day price range` (a share of the observed low-to-high span, `rangePos`), and a share that
+  rounds to zero prints as `at the bottom` / `at the top`, never `bottom 0%`. A percentile is
+  stated once, in the headline (`Lowest 10% of its 30-day trade averages`), never repeated as its
+  complement.
 
 ## Selection
 
@@ -121,7 +120,8 @@ How the numbers are printed (`insightCard.ts`, the format `VOICE.md` §State or 
   halves it; 10 times a day keeps 0.3. The live scan passes `firingsPerDay: 0`, so the shipped order
   is `significance × volumePercentile`.
 - **One card per item.** Cooldown survivors collapse to one finding per item (highest score, tie by
-  lower item id), then the picker takes one per pattern per round in `PATTERN_ORDER` until `max`.
+  lower item id), then each round offers the best remaining finding of every pattern, best first,
+  until `max`; an equal score is won by the earlier pattern in `PATTERN_ORDER`.
 - **Echo suppression.** `suppressEchoes` drops a finding the daily digest moved the same way on the
   same UTC day; `volume` carries no direction and is never dropped. The pass reads the guild's
   `alert_cooldowns` rows for the days the queue describes (`InsightStore.digestEchoes`) and filters
@@ -172,8 +172,9 @@ An item rests 4 hours between hot cards, the channel backstop is
 (`last_sent_at` stays the daily tier's alone), and hot claims are not digest-suppressed in v1 —
 a same-day digest move and a hot move are different windows and units, so an overlap is
 accepted and visible rather than hidden. The detector reads the database only (one aggregate
-query per 5-minute tick, ~103 ms measured on dev); when the newest snapshot is older than
-10 minutes the tick queues nothing. The card is `renderHot`: title `<item> — HH:MM UTC`, the
+query per completed 15-minute bucket, ~103 ms measured on dev): the newest completed bucket is
+the unit, the bucket still filling is excluded, and captures inside one bucket do not rescan it.
+When the newest snapshot is older than 10 minutes the tick queues nothing. The card is `renderHot`: title `<item> — HH:MM UTC`, the
 sell price and move against the item's usual 15-minute move, and a `-# trade avg` context
 line when the item has a daily feature row.
 

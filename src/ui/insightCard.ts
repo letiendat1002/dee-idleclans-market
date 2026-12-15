@@ -13,7 +13,6 @@
 import { EmbedBuilder } from 'discord.js';
 
 import { COLORS, ICONS, brandAuthor, formatMoney, formatUtcDayMonth } from './theme.js';
-import type { Period } from '../domain/market.js';
 import type { Finding } from '../domain/insight/patterns.js';
 import type { HotSubject, InsightSubject } from '../domain/insight/types.js';
 
@@ -25,32 +24,6 @@ const MULTIPLE = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 });
 
 /** A sub-1% move in two decimals, so a small move never rounds to a flat `0%`. */
 const PCT_SMALL = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 });
-
-/** Hours in a day, to turn an hourly rate into the daily rate line 2 prints. */
-const HOURS_PER_DAY = 24;
-
-/** Days in a week, to read a weekly window as weeks instead of days. */
-const DAYS_PER_WEEK = 7;
-
-const NUMBER_WORDS = [
-  'zero',
-  'one',
-  'two',
-  'three',
-  'four',
-  'five',
-  'six',
-  'seven',
-  'eight',
-  'nine',
-  'ten',
-] as const;
-
-/** `six days`, because the volume baseline reads as prose, not a figure. */
-function numberWord(value: number): string {
-  const rounded = Math.round(value);
-  return rounded >= 0 && rounded < NUMBER_WORDS.length ? NUMBER_WORDS[rounded] : String(rounded);
-}
 
 /**
  * A gold amount: `48g`, `1,234.5g`, never `0 g`.
@@ -68,26 +41,25 @@ function countLabel(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
-/**
- * The window in the unit its buckets are actually measured in.
- *
- * A `1y` window is weekly buckets, so it reads as weeks rather than as days that
- * could be mistaken for daily points (Review Focus 4).
- */
-function windowUnit(subject: InsightSubject): {
-  count: number;
-  one: 'day' | 'week';
-  many: 'days' | 'weeks';
-} {
-  if (subject.period === '1y') {
-    return { count: Math.round(subject.windowDays / DAYS_PER_WEEK), one: 'week', many: 'weeks' };
-  }
-  return { count: Math.round(subject.windowDays), one: 'day', many: 'days' };
-}
-
 /** A share of a range or a history, rounded to a whole percent. */
 function percent(share: number): number {
   return Math.round(share * 100);
+}
+
+/**
+ * Where the price sits in its range: `in the bottom 4%`, `at the bottom`,
+ * `in the top 4%`, `at the top`.
+ *
+ * A share that rounds to zero percent is printed as the edge it is: "bottom
+ * 0%" reads as a missing number, not as the lowest price.
+ */
+function rangeShare(rangePos: number): string {
+  if (rangePos <= 0.5) {
+    const pct = percent(rangePos);
+    return pct === 0 ? 'at the bottom' : `in the bottom ${pct}%`;
+  }
+  const pct = percent(1 - rangePos);
+  return pct === 0 ? 'at the top' : `in the top ${pct}%`;
 }
 
 /** The direction of the last move, as the past tense an event is written in. */
@@ -122,11 +94,10 @@ const EXCEPTIONAL_MULTIPLE = 15;
  * saturates: the absolute move carries the magnitude, the words carry only
  * that the move was unusual -- and for what, its usual daily move.
  */
-function usualDailyMove(multiple: number, one: 'day' | 'week'): string {
-  const usual = one === 'day' ? 'daily' : 'weekly';
-  if (multiple >= EXCEPTIONAL_MULTIPLE) return `exceptionally larger than its usual ${usual} move`;
-  if (multiple >= FAR_MULTIPLE) return `far larger than its usual ${usual} move`;
-  return `larger than its usual ${usual} move`;
+function usualDailyMove(multiple: number): string {
+  if (multiple >= EXCEPTIONAL_MULTIPLE) return 'exceptionally larger than its usual daily move';
+  if (multiple >= FAR_MULTIPLE) return 'far larger than its usual daily move';
+  return 'larger than its usual daily move';
 }
 
 /** The hot bucket as a span: `15 minutes`, or `1 hour` for an hourly bucket. */
@@ -153,16 +124,6 @@ function usualHotMove(minutes: number): string {
   return `far larger than its usual ${bucketWord(minutes)} move`;
 }
 
-/**
- * The weekly-bucket note.
- *
- * A `1y` window is weekly buckets, so the copy says weekly and never claims the
- * daily unit the buckets do not have (Review Focus 4).
- */
-function bucketUnit(period: Period): string {
-  return period === '1y' ? ' · weekly buckets' : '';
-}
-
 /** Exhaustiveness guard: a claim kind without a headline fails here, not as a blank line. */
 function assertNever(value: never): never {
   throw new Error(`unhandled claim kind: ${String(value)}`);
@@ -171,23 +132,23 @@ function assertNever(value: never): never {
 /** Line 1: the fact, shaped by the claim. A state leads with its duration, an event with its move. */
 function headline(finding: Finding, subject: InsightSubject): string {
   const { kind } = finding.claim;
-  const { count, one, many } = windowUnit(subject);
+  const days = Math.round(subject.windowDays);
 
   switch (kind) {
     case 'range_low':
-      return `**Lowest trade average in ${countLabel(count, one, many)}**`;
+      return `**Lowest trade average in ${countLabel(days, 'day', 'days')}**`;
     case 'range_high':
-      return `**Highest trade average in ${countLabel(count, one, many)}**`;
+      return `**Highest trade average in ${countLabel(days, 'day', 'days')}**`;
     case 'percentile':
-      return `**Lowest 10% of its ${count}-${one} trade averages**`;
+      return `**Lowest 10% of its ${days}-day trade averages**`;
     case 'new_low':
-      return `**Reached its ${count}-${one} low**`;
+      return `**Reached its ${days}-day low**`;
     case 'new_high':
-      return `**Reached its ${count}-${one} high**`;
+      return `**Reached its ${days}-day high**`;
     case 'streak': {
       const run = Math.abs(Math.round(finding.claim.value));
       const verb = finding.claim.value > 0 ? 'Rose' : 'Fell';
-      return `**${verb} ${countLabel(run, one, many)} in a row**`;
+      return `**${verb} ${countLabel(run, 'day', 'days')} in a row**`;
     }
     case 'isolated':
     case 'volume':
@@ -203,43 +164,23 @@ function headline(finding: Finding, subject: InsightSubject): string {
  */
 function evidence(finding: Finding, subject: InsightSubject): string {
   const { kind } = finding.claim;
-  const { count, one, many } = windowUnit(subject);
+  const days = Math.round(subject.windowDays);
   const parts: string[] = [];
 
   // The unit travels with the number: a bare 48g under "Lowest trade average" reads as an ask.
   if (subject.price !== null) parts.push(`**${gold(subject.price)}** trade average`);
 
-  if (kind === 'volume') {
+  if (kind === 'isolated') {
     const moved = moveClause(subject.ret);
     if (moved !== null) parts.push(moved);
-    const rate =
-      subject.unitsPerHour === null
-        ? null
-        : `about ${NUMBER.format(Math.round(subject.unitsPerHour * HOURS_PER_DAY))} units a day`;
-    const span = `over the previous ${numberWord(count)} ${count === 1 ? one : many}`;
-    const baseline = [rate, span].filter((part): part is string => part !== null).join(' ');
-    if (baseline.length > 0) parts.push(baseline);
-  } else if (kind === 'percentile') {
-    if (subject.pctRank !== null && subject.pctRank !== undefined) {
-      parts.push(
-        `${percent(1 - subject.pctRank)}% of its ${count}-${one} trade averages were higher`,
-      );
-    }
-  } else if (kind === 'isolated') {
-    const moved = moveClause(subject.ret);
-    if (moved !== null) parts.push(moved);
-    if (subject.multiple !== null) parts.push(usualDailyMove(subject.multiple, one));
+    if (subject.multiple !== null) parts.push(usualDailyMove(subject.multiple));
   } else if (kind === 'range_low' || kind === 'range_high') {
     if (subject.rangePos !== null && subject.rangePos !== undefined) {
-      const position =
-        subject.rangePos <= 0.5
-          ? `in the bottom ${percent(subject.rangePos)}% of its ${count}-${one} price range`
-          : `in the top ${percent(1 - subject.rangePos)}% of its ${count}-${one} price range`;
-      parts.push(position);
+      parts.push(`${rangeShare(subject.rangePos)} of its ${days}-day price range`);
     }
   }
 
-  return parts.join(' · ') + bucketUnit(subject.period);
+  return parts.join(' · ');
 }
 
 /** The finding as one public embed: the item and day as the title, the fact and its evidence below. */
@@ -278,11 +219,7 @@ function hotContext(subject: HotSubject): string | null {
   const head = `-# trade avg ${formatMoney(context.tradeAvg)}`;
   if (context.rangePos === null) return head;
 
-  const share =
-    context.rangePos <= 0.5
-      ? `in the bottom ${percent(context.rangePos)}%`
-      : `in the top ${percent(1 - context.rangePos)}%`;
-  return `${head} · ${share} of its ${context.windowDays}-day price range`;
+  return `${head} · ${rangeShare(context.rangePos)} of its ${context.windowDays}-day price range`;
 }
 
 /** The hot finding as one public embed: item and minute as the title, fact, evidence, context. */
