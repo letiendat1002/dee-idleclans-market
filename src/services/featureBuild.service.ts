@@ -12,6 +12,7 @@
  */
 import {
   insertFeatureRows,
+  pruneFeaturesOlderThan,
   tradeableItemIds,
   type FeatureRowValues,
 } from '../repositories/feature.repository.js';
@@ -40,6 +41,9 @@ const READ_CONCURRENCY = 10;
 
 /** How far the bounded bucket read starts: the window plus slack for days without trades. */
 const READ_WINDOW_DAYS = WINDOW_BUCKETS + 20;
+
+/** How many days of `item_features` rows are kept; older rows are pruned after each build. */
+const FEATURE_RETENTION_DAYS = 90;
 
 /** One window of work: one item, one period. */
 interface ItemWindow {
@@ -222,6 +226,18 @@ export async function buildAll(now: Date): Promise<{ rows: number; skipped: numb
       items: batch.length,
       rows: built.length,
       skipped: batchSkipped,
+    });
+  }
+
+  const cutoffDay = utcDay(new Date(asOf.getTime() - FEATURE_RETENTION_DAYS * DAY_MS));
+  try {
+    const deleted = await pruneFeaturesOlderThan(cutoffDay);
+    if (deleted > 0) {
+      logger.info('feature rows pruned', { deleted, retentionDays: FEATURE_RETENTION_DAYS });
+    }
+  } catch (error) {
+    logger.warn('feature prune failed', {
+      error: error instanceof Error ? error.message : String(error),
     });
   }
 

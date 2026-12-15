@@ -36,6 +36,9 @@ let store = new Map<string, TradeBucket[]>();
 /** The INSERT statements the build sent. */
 let inserts: Array<{ sql: string; params: unknown[] }> = [];
 
+/** The feature-prune statements the build sent. */
+let pruned: Array<{ sql: string; params: unknown[] }> = [];
+
 /**
  * One item's buckets of one period: a day of trade averages per bucket.
  *
@@ -96,10 +99,15 @@ beforeEach(() => {
   catalogue = [];
   store = new Map();
   inserts = [];
+  pruned = [];
 
   queryMock.mockImplementation(async (sql: string, params?: unknown[]) => {
     if (sql.includes('FROM items')) {
       return { rows: catalogue.map((item_id) => ({ item_id })), rowCount: catalogue.length };
+    }
+    if (sql.includes('DELETE FROM item_features')) {
+      pruned.push({ sql, params: params ?? [] });
+      return { rows: [], rowCount: 0 };
     }
     inserts.push({ sql, params: params ?? [] });
     return { rows: [], rowCount: 0 };
@@ -325,6 +333,36 @@ describe('buildAll', () => {
 
     expect(readBucketsMock).toHaveBeenCalledTimes(1);
     expect(result).toEqual({ rows: 1, skipped: 0 });
+  });
+
+  it('prunes feature rows older than ninety days after building the day', async () => {
+    catalogue = [11];
+    stock(11, '30d', 14);
+
+    await buildAll(NOW);
+
+    expect(pruned).toHaveLength(1);
+    expect(pruned[0].sql).toContain('DELETE FROM item_features');
+    expect(pruned[0].sql).toContain('WHERE as_of < $1');
+    expect(pruned[0].params).toEqual(['2026-09-01']);
+  });
+
+  it('keeps the built features when the feature prune fails', async () => {
+    catalogue = [11];
+    stock(11, '30d', 14);
+    const routed = queryMock.getMockImplementation()!;
+    queryMock.mockImplementation(async (sql: string, params?: unknown[]) => {
+      if (sql.includes('DELETE FROM item_features')) throw new Error('prune blew up');
+      return routed(sql, params);
+    });
+
+    const result = await buildAll(NOW);
+
+    expect(result).toEqual({ rows: 1, skipped: 0 });
+    expect(logger.warn).toHaveBeenCalledWith(
+      'feature prune failed',
+      expect.objectContaining({ error: 'prune blew up' }),
+    );
   });
 
   it('walks the catalogue in batches and reads ten windows at a time', async () => {

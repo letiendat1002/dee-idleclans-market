@@ -54,6 +54,11 @@ enforces it: `InsightStore.featuresFor`/`hasFeatureDay` take the periods as an a
 `period = ANY($2::text[])`. The weekly `1y` rows had no reader, so the build stopped making them;
 the ingest still stores the `1y` buckets and the rows already in the table stay there.
 
+`item_features` retains the newest 90 days: each daily feature build prunes rows whose `as_of` is
+older than `FEATURE_RETENTION_DAYS = 90` (`featureBuild.service.ts`), which also clears frozen
+legacy `1y` rows over time. `price_snapshots` keeps its existing 30-day prune, and `trade_buckets`
+stay for the charts.
+
 ## The four patterns and the eight claim kinds
 
 Every pattern is read only when `buckets >= MIN_BUCKETS_ANY` (`14`), `trust >= TRUST_MIN` (`0.5`)

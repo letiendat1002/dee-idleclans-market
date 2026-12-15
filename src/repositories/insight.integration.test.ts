@@ -3,6 +3,7 @@ import { pool, query } from '../db/pool.js';
 import { HOT_BUCKET_MINUTES } from '../domain/insight/hotPatterns.js';
 import { InsightRepository } from './insight.repository.js';
 import { SnapshotRepository } from './snapshot.repository.js';
+import { pruneFeaturesOlderThan } from './feature.repository.js';
 
 /**
  * The ids this suite owns. They sit far outside the catalogue and every row is
@@ -16,6 +17,7 @@ const HOT_ITEM = 999_102;
 const MIXED_ITEM = 999_103;
 const MOVER_ITEM = 999_201;
 const FLAT_ITEM = 999_202;
+const FEATURE_ITEM = 999_301;
 
 /** The UTC day every delivery assertion is read against. */
 const DAY_START = new Date('2026-01-15T00:00:00.000Z');
@@ -28,6 +30,17 @@ async function clearRows(): Promise<void> {
   await query('DELETE FROM price_snapshots WHERE item_id = ANY($1::int[])', [
     [MOVER_ITEM, FLAT_ITEM],
   ]);
+  await query('DELETE FROM item_features WHERE item_id = ANY($1::int[])', [[FEATURE_ITEM]]);
+}
+
+/** One feature row of the test item on the given UTC day. */
+async function seedFeature(itemId: number, asOf: string): Promise<void> {
+  await query(
+    `INSERT INTO item_features (item_id, period, as_of, buckets, trust, events, method_version)
+     VALUES ($1, '30d', $2::date, 30, 1, '{}'::jsonb, 'v3')
+     ON CONFLICT (item_id, period, as_of) DO NOTHING`,
+    [itemId, asOf],
+  );
 }
 
 /** One sent insight of the given tier, delivered to the test channel at the given moment. */
@@ -74,6 +87,9 @@ describe('insight repositories against Postgres', () => {
       '2026-01-15T00:00:00.000Z',
     );
     await seedSnapshots(FLAT_ITEM, [50, 50, 50, 50], '2026-01-15T00:00:00.000Z');
+    await seedFeature(FEATURE_ITEM, '1999-12-31');
+    await seedFeature(FEATURE_ITEM, '2000-01-02');
+    await seedFeature(FEATURE_ITEM, '2000-01-03');
   });
 
   afterAll(async () => {
@@ -135,5 +151,15 @@ describe('insight repositories against Postgres', () => {
     // newest closed bucket is 00:30, whose ask is 99 after 101.
     expect(mover.last_at).toEqual(new Date('2026-01-15T00:30:00.000Z'));
     expect(mover.last_ret).toBeCloseTo(99 / 101 - 1, 10);
+  });
+
+  it('deletes only the feature rows dated before the cutoff day', async () => {
+    await pruneFeaturesOlderThan('2000-01-02');
+
+    const rows = await query<{ as_of: string }>(
+      'SELECT as_of::text FROM item_features WHERE item_id = $1 ORDER BY as_of',
+      [FEATURE_ITEM],
+    );
+    expect(rows.rows.map((row) => row.as_of)).toEqual(['2000-01-02', '2000-01-03']);
   });
 });
