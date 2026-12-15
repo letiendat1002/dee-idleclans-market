@@ -18,7 +18,8 @@ import type { InsightSubject } from './types.js';
  *
  * The daily window is the one that carries claims: `InsightStore.featuresFor`
  * and `hasFeatureDay` read `period = ANY($2::text[])` with this list, so a `1y`
- * row is never read, whatever it holds.
+ * row is never read, whatever it holds. The feature build reads the same list,
+ * so it builds exactly the windows a claim may read.
  */
 export const PERIODS: Period[] = ['30d'];
 

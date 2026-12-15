@@ -121,4 +121,19 @@ describe('insight repositories against Postgres', () => {
     if (!flat) throw new Error('no hot stats for the flat item');
     expect(flat.last_ret).toBe(0);
   });
+
+  it('reads buckets that closed before the bound, never the one open at it', async () => {
+    const rows = await SnapshotRepository.hotMoveStats(
+      new Date('2026-01-14T00:00:00.000Z'),
+      new Date('2026-01-15T00:45:00.000Z'),
+      HOT_BUCKET_MINUTES,
+    );
+
+    const mover = rows.find((row) => Number(row.item_id) === MOVER_ITEM);
+    if (!mover) throw new Error('no hot stats for the mover item');
+    // The 00:45 capture opens a bucket at the bound and is not read: the
+    // newest closed bucket is 00:30, whose ask is 99 after 101.
+    expect(mover.last_at).toEqual(new Date('2026-01-15T00:30:00.000Z'));
+    expect(mover.last_ret).toBeCloseTo(99 / 101 - 1, 10);
+  });
 });

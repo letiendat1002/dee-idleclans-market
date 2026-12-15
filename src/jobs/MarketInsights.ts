@@ -59,13 +59,7 @@ export class MarketInsights {
   /** One pass: build, produce, expire, post. Never re-entered. */
   static async tick(client: Client, now = new Date()): Promise<void> {
     await runJob('insight', async () => {
-      try {
-        await MarketInsights.publish(client, now);
-      } catch (err) {
-        logger.error('market insights pass failed', {
-          error: errorMessage(err),
-        });
-      }
+      await MarketInsights.publish(client, now);
     });
   }
 

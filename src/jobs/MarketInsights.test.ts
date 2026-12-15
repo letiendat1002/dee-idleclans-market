@@ -64,6 +64,7 @@ vi.mock('../ui/channel.js', () => ({ canPost: canPostMock }));
 
 import { MarketInsights } from './MarketInsights.js';
 import type { HotQueuedInsight, QueuedInsight } from '../services/InsightStore.js';
+import { resetWindow, summarize } from '../utils/metrics.js';
 
 const NOW = new Date('2026-11-27T07:42:00Z');
 
@@ -392,10 +393,15 @@ describe('MarketInsights.tick', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it('swallows a failing phase so the scheduler survives', async () => {
+  it('reports a failing phase as a failed job instead of swallowing it', async () => {
+    resetWindow();
+    listSubscriptionsMock.mockResolvedValue([SUBSCRIPTION]);
     produceMock.mockRejectedValue(new Error('db down'));
 
     await expect(MarketInsights.tick(clientWith(vi.fn()), NOW)).resolves.toBeUndefined();
+
+    expect(summarize().counters['job.insight.failed']).toBe(1);
+    expect(summarize().counters['job.insight.ok']).toBeUndefined();
   });
 
   it('starts one immediate pass and stops cleanly', async () => {
