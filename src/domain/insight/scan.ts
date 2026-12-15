@@ -30,11 +30,10 @@ export const PERIODS: Period[] = ['30d'];
  * 30-day replay, not a live reading, so the answer is written here with the
  * numbers behind it (`docs/MARKET-INSIGHTS.md`, 2026-11-30): `history_position`
  * passes (lift 4.48x, held@3 63%) and `timeline_event` passes (5.45x, 58%),
- * while `isolated_move` passes on the per-day fluctuation (reversion@3 0.88
- * on 20 firings, rerun 2026-12-12) and
- * `volume_regime` is unmeasured on 3 firings. A pattern joins this set only on a
- * measured pass, and the test beside this file fails if the set and the
- * measurement disagree.
+ * while `isolated_move` passes on the per-day fluctuation (reversion@3 0.88 on
+ * 20 firings, rerun 2026-12-12) and `volume_regime` is unmeasured on 3 firings.
+ * A pattern joins this set only on a measured pass, and the test beside this
+ * file fails if the set and the measurement disagree.
  */
 export const POSTABLE_PATTERNS: ReadonlySet<PricePattern> = new Set<PricePattern>([
   'history_position',

@@ -668,6 +668,36 @@ describe('InsightStore.produceHot', () => {
     expect(body.claim.kind).toBe('sell_move');
   });
 
+  it('does not mark the bucket done when queueing a hot claim fails, so the next tick rescans it', async () => {
+    route({
+      hotStats: [
+        hotStat(11, 0.0849),
+        ...[-0.004, -0.003, -0.002, -0.001, 0.001, 0.002, 0.003, 0.004, 0.005, 0.006].map(
+          (ret, index) => hotStat(12 + index, ret),
+        ),
+      ],
+      itemNames: [{ item_id: 11, name: 'Iron ore' }],
+    });
+    const routed = queryMock.getMockImplementation()!;
+    let failing = true;
+    queryMock.mockImplementation((sql: string, params: unknown[] = []) => {
+      if (failing && String(sql).includes('INSERT INTO insights')) {
+        return Promise.reject(new Error('db down'));
+      }
+      return routed(sql, params);
+    });
+    const now = new Date('2026-12-12T14:32:00.000Z');
+
+    await expect(InsightStore.produceHot(now)).rejects.toThrow('db down');
+
+    failing = false;
+    await expect(InsightStore.produceHot(now)).resolves.toEqual({
+      scanned: true,
+      queued: 1,
+      stale: false,
+    });
+  });
+
   it('does not mark the capture done when the scan fails, so the next tick retries it', async () => {
     route({
       hotStats: [
