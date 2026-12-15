@@ -238,6 +238,29 @@ describe('buildIndex', () => {
     }
   });
 
+  it('reads only the buckets that closed before the day ended', async () => {
+    // Each item's last in-day pair rose 2%; the bucket after the day rose to
+    // 200. An index built from the newest two overall would read about +96%.
+    const dayBefore = new Date(DAY.getTime() - 2 * 86_400_000);
+    const lastDay = new Date(DAY.getTime() - 86_400_000);
+    const after = new Date(DAY.getTime() + 86_400_000);
+    for (let itemId = 1; itemId <= 12; itemId += 1) {
+      series.set(itemId, [
+        bucket({ itemId, bucketAt: dayBefore, avg: 100, units: 240 }),
+        bucket({ itemId, bucketAt: lastDay, avg: 102, units: 240 }),
+        bucket({ itemId, bucketAt: after, avg: 200, units: 240 }),
+      ]);
+    }
+
+    const result = await buildIndex(
+      DAY,
+      Array.from({ length: 12 }, (_, index) => index + 1),
+    );
+
+    expect(result?.itemsCount).toBe(12);
+    expect(result?.value).toBeCloseTo(0.02, 10);
+  });
+
   it('skips an item that cannot be read as two prices', async () => {
     seed([1, 2, 3, 4, 5, 6], -0.05);
     seed([7, 8, 9, 10, 11, 12], 0.05);

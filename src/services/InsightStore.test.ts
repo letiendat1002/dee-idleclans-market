@@ -5,6 +5,7 @@ const { queryMock } = vi.hoisted(() => ({ queryMock: vi.fn() }));
 vi.mock('../db/pool.js', () => ({ query: queryMock, pool: { connect: vi.fn() } }));
 
 import { InsightStore } from './InsightStore.js';
+import { resetWindow, summarize } from '../utils/metrics.js';
 import { renderPublic } from '../ui/insightCard.js';
 import { cooldownMs } from '../domain/insight/select.js';
 
@@ -19,6 +20,11 @@ const CHANNEL_CREATED_AT = new Date('2026-11-26T12:00:00Z');
 /** The private guard that keeps a five-minute tick from queueing one day twice. */
 function resetScanGuard(): void {
   (InsightStore as unknown as { scannedDay: string | null }).scannedDay = null;
+}
+
+/** The private guard that keeps a tick from rescanning a capture or bucket twice. */
+function resetHotGuard(): void {
+  (InsightStore as unknown as { lastHotBucket: string | null }).lastHotBucket = null;
 }
 
 /**
@@ -144,10 +150,18 @@ function route(
     features?: Array<Record<string, unknown>>;
     featureDays?: Array<Record<string, unknown>>;
     inserted?: number;
-    delivered?: Array<{ item_id: string; last_delivered: string; delivered_today: string }>;
+    delivered?: Array<{
+      item_id: string;
+      last_delivered: string | null;
+      delivered_today: string;
+      hot_posted_today?: string;
+    }>;
     expired?: number;
     queued?: Array<Record<string, unknown>>;
     signals?: Array<Record<string, unknown>>;
+    hotStats?: Array<Record<string, unknown>>;
+    hotLatest?: Date | null;
+    itemNames?: Array<{ item_id: number; name: string }>;
   } = {},
 ): void {
   const {
@@ -158,6 +172,9 @@ function route(
     expired = 0,
     signals = [],
     queued = receivable(),
+    hotStats = [],
+    hotLatest = new Date('2026-12-12T14:30:00.000Z'),
+    itemNames = [],
   } = options;
 
   queryMock.mockImplementation((sql: string, params: unknown[] = []) => {
@@ -187,6 +204,15 @@ function route(
     if (sql.includes('DELETE FROM insights')) {
       return Promise.resolve({ rows: [], rowCount: expired });
     }
+    if (sql.includes('MAX(captured_at) AS captured_at')) {
+      return Promise.resolve({ rows: [{ captured_at: hotLatest }], rowCount: 1 });
+    }
+    if (sql.includes('date_bin')) {
+      return Promise.resolve({ rows: hotStats, rowCount: hotStats.length });
+    }
+    if (sql.includes('SELECT item_id, name FROM items')) {
+      return Promise.resolve({ rows: itemNames, rowCount: itemNames.length });
+    }
     if (sql.includes('FROM alert_cooldowns')) {
       return Promise.resolve({ rows: signals, rowCount: signals.length });
     }
@@ -213,6 +239,7 @@ function sqlOf(text: string): string {
 beforeEach(() => {
   vi.clearAllMocks();
   resetScanGuard();
+  resetHotGuard();
 });
 
 describe('InsightStore.produce', () => {
@@ -223,7 +250,7 @@ describe('InsightStore.produce', () => {
 
     const featuresSql = sqlOf('JOIN items i');
     expect(featuresSql).toContain('FROM item_features f');
-    expect(featuresSql).toContain("f.method_version = 'v2'");
+    expect(featuresSql).toContain("f.method_version = 'v3'");
     expect(featuresSql).toContain('f.period = ANY($2::text[])');
     expect(queryMock.mock.calls.find(([sql]) => String(sql).includes('JOIN items i'))?.[1]).toEqual(
       [AS_OF, ['30d']],
@@ -287,6 +314,39 @@ describe('InsightStore.produce', () => {
 
     await expect(InsightStore.produce(NOW)).resolves.toEqual({ scanned: false, queued: 0 });
     expect(inserts()).toHaveLength(before);
+  });
+
+  it('does not mark the day done when the scan fails, so the next tick retries it', async () => {
+    route({ features: [featureRow(11)] });
+    const routed = queryMock.getMockImplementation()!;
+    let failing = true;
+    queryMock.mockImplementation((sql: string, params: unknown[] = []) => {
+      if (failing && String(sql).includes('JOIN items i'))
+        return Promise.reject(new Error('db down'));
+      return routed(sql, params);
+    });
+
+    await expect(InsightStore.produce(NOW)).rejects.toThrow('db down');
+
+    failing = false;
+    await expect(InsightStore.produce(NOW)).resolves.toEqual({ scanned: true, queued: 1 });
+  });
+
+  it('does not mark the day done when queueing it fails, so the next tick retries it', async () => {
+    route({ features: [featureRow(11)] });
+    const routed = queryMock.getMockImplementation()!;
+    let failing = true;
+    queryMock.mockImplementation((sql: string, params: unknown[] = []) => {
+      if (failing && String(sql).includes('INSERT INTO insights')) {
+        return Promise.reject(new Error('db down'));
+      }
+      return routed(sql, params);
+    });
+
+    await expect(InsightStore.produce(NOW)).rejects.toThrow('db down');
+
+    failing = false;
+    await expect(InsightStore.produce(NOW)).resolves.toEqual({ scanned: true, queued: 1 });
   });
 
   it('queues nothing when the day carries no features', async () => {
@@ -406,6 +466,47 @@ describe('InsightStore.deliveryState', () => {
     );
     expect(call?.[1]).toEqual(['20', new Date('2026-11-27T00:00:00.000Z')]);
   });
+
+  it('reads the quota and the cooldown from daily-tier deliveries only', async () => {
+    route({ delivered: [] });
+
+    await InsightStore.deliveryState('20', NOW);
+
+    const sql = sqlOf('FROM insight_deliveries d');
+    expect(sql).toContain("max(d.delivered_at) FILTER (WHERE i.tier = 'daily') AS last_delivered");
+    expect(sql).toContain(
+      "count(*) FILTER (WHERE d.delivered_at >= $2 AND i.tier = 'daily') AS delivered_today",
+    );
+    expect(sql).toContain("i.tier = 'hot') AS hot_posted_today");
+  });
+
+  it('stamps no daily cooldown for an item that only ever received hot cards', async () => {
+    route({
+      delivered: [
+        { item_id: '11', last_delivered: null, delivered_today: '0', hot_posted_today: '2' },
+      ],
+    });
+
+    const state = await InsightStore.deliveryState('20', NOW);
+
+    expect(state.lastSentByItem.has(11)).toBe(false);
+    expect(state.postedToday).toBe(0);
+    expect(state.hotPostedToday).toBe(2);
+  });
+
+  it('keeps every count finite when a count column is absent', async () => {
+    route({
+      delivered: [
+        { item_id: '11', last_delivered: '2026-11-26T18:00:00.000Z', delivered_today: '3' },
+      ],
+    });
+
+    const state = await InsightStore.deliveryState('20', NOW);
+
+    expect(Number.isFinite(state.postedToday)).toBe(true);
+    expect(Number.isFinite(state.hotPostedToday)).toBe(true);
+    expect(state.hotPostedToday).toBe(0);
+  });
 });
 
 describe('InsightStore.markDelivered', () => {
@@ -497,5 +598,273 @@ describe('InsightStore.digestEchoes', () => {
 
     await expect(InsightStore.digestEchoes('10', [])).resolves.toEqual([]);
     expect(queryMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('InsightStore.produceHot', () => {
+  /**
+   * One hot-move statistics row, shaped as Postgres returns it.
+   *
+   * The return, median and IQR half-width arrive as numeric strings; the repository maps
+   * them to numbers, and a flat item's zero return must stay a zero (not a
+   * mover) or the cross-section scale collapses to nothing.
+   */
+  function hotStat(itemId: number, lastRet: number): Record<string, unknown> {
+    return {
+      item_id: itemId,
+      last_ask: '115',
+      last_at: new Date('2026-12-12T14:30:00.000Z'),
+      last_ret: String(lastRet),
+      prev_ask: '106',
+      samples: 192,
+      med: '0',
+      iqr_half: '0.002',
+    };
+  }
+
+  it('queues the hot claim the newest snapshots make, once per capture', async () => {
+    route({
+      hotStats: [
+        hotStat(11, 0.0849),
+        ...[-0.004, -0.003, -0.002, -0.001, 0.001, 0.002, 0.003, 0.004, 0.005, 0.006].map(
+          (ret, index) => hotStat(12 + index, ret),
+        ),
+        // Fifteen flat items: their "0" returns are not moves and must not
+        // enter the cross-section scale.
+        ...Array.from({ length: 15 }, (_, index) => hotStat(30 + index, 0)),
+      ],
+      itemNames: [{ item_id: 11, name: 'Iron ore' }],
+    });
+    const now = new Date('2026-12-12T14:32:00.000Z');
+
+    await expect(InsightStore.produceHot(now)).resolves.toEqual({
+      scanned: true,
+      queued: 1,
+      stale: false,
+    });
+    await expect(InsightStore.produceHot(now)).resolves.toEqual({
+      scanned: false,
+      queued: 0,
+      stale: false,
+    });
+
+    const calls = inserts();
+    expect(calls).toHaveLength(1);
+    const params = calls[0][1] as unknown[];
+    expect(params[7]).toBe(4 * 3_600_000);
+    expect(params[8]).toBe('hot');
+    expect(sqlOf('date_bin').match(/::double precision/g) ?? []).toHaveLength(2);
+    const score = params[3] as number;
+    expect(score).toBeGreaterThan(0);
+    expect(score).toBeLessThanOrEqual(1);
+    const body = JSON.parse(String(params[4])) as {
+      tier: string;
+      subject: { name: string; context: unknown };
+      claim: { kind: string };
+    };
+    expect(body.tier).toBe('hot');
+    expect(body.subject.name).toBe('Iron ore');
+    expect(body.subject.context).toBeNull();
+    expect(body.claim.kind).toBe('sell_move');
+  });
+
+  it('does not mark the bucket done when queueing a hot claim fails, so the next tick rescans it', async () => {
+    route({
+      hotStats: [
+        hotStat(11, 0.0849),
+        ...[-0.004, -0.003, -0.002, -0.001, 0.001, 0.002, 0.003, 0.004, 0.005, 0.006].map(
+          (ret, index) => hotStat(12 + index, ret),
+        ),
+      ],
+      itemNames: [{ item_id: 11, name: 'Iron ore' }],
+    });
+    const routed = queryMock.getMockImplementation()!;
+    let failing = true;
+    queryMock.mockImplementation((sql: string, params: unknown[] = []) => {
+      if (failing && String(sql).includes('INSERT INTO insights')) {
+        return Promise.reject(new Error('db down'));
+      }
+      return routed(sql, params);
+    });
+    const now = new Date('2026-12-12T14:32:00.000Z');
+
+    await expect(InsightStore.produceHot(now)).rejects.toThrow('db down');
+
+    failing = false;
+    await expect(InsightStore.produceHot(now)).resolves.toEqual({
+      scanned: true,
+      queued: 1,
+      stale: false,
+    });
+  });
+
+  it('does not mark the capture done when the scan fails, so the next tick retries it', async () => {
+    route({
+      hotStats: [
+        hotStat(11, 0.0849),
+        ...[-0.004, -0.003, -0.002, -0.001, 0.001, 0.002, 0.003, 0.004, 0.005, 0.006].map(
+          (ret, index) => hotStat(12 + index, ret),
+        ),
+      ],
+      itemNames: [{ item_id: 11, name: 'Iron ore' }],
+    });
+    const routed = queryMock.getMockImplementation()!;
+    let failing = true;
+    queryMock.mockImplementation((sql: string, params: unknown[] = []) => {
+      if (failing && String(sql).includes('date_bin')) return Promise.reject(new Error('db down'));
+      return routed(sql, params);
+    });
+    const now = new Date('2026-12-12T14:32:00.000Z');
+
+    await expect(InsightStore.produceHot(now)).rejects.toThrow('db down');
+
+    failing = false;
+    await expect(InsightStore.produceHot(now)).resolves.toEqual({
+      scanned: true,
+      queued: 1,
+      stale: false,
+    });
+  });
+
+  it('scans a completed bucket once, however many captures land in it, and again when it rolls', async () => {
+    const stats = [
+      hotStat(11, 0.0849),
+      ...[-0.004, -0.003, -0.002, -0.001, 0.001, 0.002, 0.003, 0.004, 0.005, 0.006].map(
+        (ret, index) => hotStat(12 + index, ret),
+      ),
+    ];
+    const names = [{ item_id: 11, name: 'Iron ore' }];
+
+    route({
+      hotStats: stats,
+      itemNames: names,
+      hotLatest: new Date('2026-12-12T14:30:00.000Z'),
+    });
+    await expect(
+      InsightStore.produceHot(new Date('2026-12-12T14:32:00.000Z')),
+    ).resolves.toMatchObject({ scanned: true });
+
+    route({
+      hotStats: stats,
+      itemNames: names,
+      hotLatest: new Date('2026-12-12T14:36:00.000Z'),
+    });
+    await expect(InsightStore.produceHot(new Date('2026-12-12T14:38:00.000Z'))).resolves.toEqual({
+      scanned: false,
+      queued: 0,
+      stale: false,
+    });
+
+    route({
+      hotStats: stats,
+      itemNames: names,
+      hotLatest: new Date('2026-12-12T14:45:00.000Z'),
+    });
+    await expect(
+      InsightStore.produceHot(new Date('2026-12-12T14:46:00.000Z')),
+    ).resolves.toMatchObject({ scanned: true });
+
+    const untils = queryMock.mock.calls
+      .filter(([sql]) => String(sql).includes('date_bin'))
+      .map(([, params]) => (params as unknown[])[1]);
+    expect(untils).toEqual([
+      new Date('2026-12-12T14:30:00.000Z'),
+      new Date('2026-12-12T14:45:00.000Z'),
+    ]);
+  });
+
+  it('queues nothing when the newest snapshot is stale', async () => {
+    route({ hotLatest: new Date('2026-12-12T13:00:00.000Z') });
+
+    await expect(InsightStore.produceHot(new Date('2026-12-12T14:32:00.000Z'))).resolves.toEqual({
+      scanned: false,
+      queued: 0,
+      stale: true,
+    });
+    expect(inserts()).toHaveLength(0);
+    expect(sqlOf('date_bin')).toBe('');
+  });
+
+  it('counts the scan movers by the guard that dropped them', async () => {
+    resetWindow();
+    route({
+      hotStats: [
+        0.072, 0.074, 0.076, 0.078, 0.08, 0.082, 0.084, 0.086, 0.088, 0.09, 0.081, 0.079,
+      ].map((ret, index) => ({ ...hotStat(11 + index, ret), iqr_half: '0' })),
+    });
+
+    await expect(InsightStore.produceHot(new Date('2026-12-12T14:32:00.000Z'))).resolves.toEqual({
+      scanned: true,
+      queued: 0,
+      stale: false,
+    });
+
+    const counters = summarize().counters;
+    expect(counters['insight.hot.movers']).toBe(12);
+    expect(counters['insight.hot.rejected_flat_baseline']).toBe(12);
+    expect(inserts()).toHaveLength(0);
+  });
+
+  it('keeps every spelling of a flat zero return out of the cross-section', async () => {
+    for (const flat of ['0', '0.000', '-0', '0e3']) {
+      (InsightStore as unknown as { lastHotBucket: string | null }).lastHotBucket = null;
+      route({
+        hotStats: [
+          hotStat(11, 0.0849),
+          ...[-0.004, -0.003, -0.002, -0.001, 0.001, 0.002, 0.003, 0.004, 0.005, 0.006].map(
+            (ret, index) => hotStat(12 + index, ret),
+          ),
+          ...Array.from({ length: 15 }, (_, index) => ({
+            ...hotStat(30 + index, 0),
+            last_ret: flat,
+          })),
+        ],
+        itemNames: [{ item_id: 11, name: 'Iron ore' }],
+      });
+
+      await expect(InsightStore.produceHot(new Date('2026-12-12T14:32:00.000Z'))).resolves.toEqual({
+        scanned: true,
+        queued: 1,
+        stale: false,
+      });
+    }
+  });
+
+  it('revives the subject date when a queued hot row comes back from JSON', async () => {
+    route({
+      queued: [
+        {
+          id: '9',
+          item_id: 11,
+          pattern: 'sell_move',
+          tier: 'hot',
+          score: '0.58',
+          body: JSON.stringify({
+            tier: 'hot',
+            significance: 0.9,
+            claim: { kind: 'sell_move', ret: 0.08, robustZ: 5.4, crossZ: 6.1 },
+            subject: {
+              name: 'Iron ore',
+              foundAt: '2026-12-12T14:30:00.000Z',
+              price: 115,
+              ret: 0.08,
+              robustZ: 5.4,
+              context: null,
+            },
+          }),
+          fired_at: '2026-12-12T14:31:00.000Z',
+          window_end: '2026-12-12T14:30:00.000Z',
+        },
+      ],
+    });
+
+    const got = await InsightStore.undeliveredHotFor('20');
+
+    expect(got).toHaveLength(1);
+    expect(got[0].foundAt).toBeInstanceOf(Date);
+    expect(got[0].subject.foundAt).toBeInstanceOf(Date);
+    expect(got[0].subject.foundAt.getUTCHours()).toBe(14);
+    // A row queued before the subject carried its bucket width reads as today's bucket.
+    expect(got[0].subject.windowMinutes).toBe(15);
   });
 });

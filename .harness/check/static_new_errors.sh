@@ -55,26 +55,40 @@ git diff --quiet "$BASE" -- package-lock.json 2>/dev/null \
   || printf '%s: note: package-lock.json differs from %s; the base tree runs on the worktree node_modules\n' "$PROG" "$BASE" >&2
 
 keys() {
-  local tree="$1" tool="$2" out
+  # A tool that cannot run returns 4: the caller runs keys outside a pipeline, so
+  # harness_error exits the script instead of a subshell.
+  local tree="$1" tool="$2" out rc k
   out="$(cd "$tree" && case "$tool" in
     tsc)  npm run typecheck 2>&1 ;;
     lint) npm run lint 2>&1 ;;
     test) npx vitest run 2>&1 ;;
-    *) return 1 ;;
-  esac)" || true
+    *) return 4 ;;
+  esac)"; rc=$?
   out="$(printf '%s\n' "$out" | sed -E $'s/\x1b\\[[0-9;]*m//g')"
   case "$tool" in
-    tsc)  printf '%s\n' "$out" | sed -nE 's/^((src|tests|scripts)\/[^(:]+)\([0-9]+,[0-9]+\): (error|warning) (.*)$/\1|\3 \4/p' ;;
-    lint) printf '%s\n' "$out" | sed -nE 's/^((src|tests|scripts)\/[^:]+):[0-9]+:[0-9]+: (warning|error) (.*)$/\1|\3 \4/p' ;;
-    test) printf '%s\n' "$out" | sed -nE 's/^ *FAIL +([^ ]+) > (.+)$/\1|\2/p' | sed -E 's/ [0-9]+ms$//' ;;
-  esac | sed "s/^/$tool|/"
+    tsc)  k="$(printf '%s\n' "$out" | sed -nE 's/^((src|tests|scripts)\/[^(:]+)\([0-9]+,[0-9]+\): (error|warning) (.*)$/\1|\3 \4/p')" ;;
+    lint) k="$(printf '%s\n' "$out" | sed -nE 's/^((src|tests|scripts)\/[^:]+):[0-9]+:[0-9]+: (warning|error) (.*)$/\1|\3 \4/p')" ;;
+    test) k="$(printf '%s\n' "$out" | sed -nE 's/^ *FAIL +([^ ]+) > (.+)$/\1|\2/p' | sed -E 's/ [0-9]+ms$//')" ;;
+  esac
+  if [ "$rc" -ne 0 ] && [ -z "$k" ]; then
+    case "$out" in
+      *"npm ERR!"*|*"npm error"*|*"could not determine executable"*|"") return 4 ;;
+    esac
+    printf '%s\n' "$out" | sed "s/^/$tool?|/"
+    return 0
+  fi
+  [ -n "$k" ] && printf '%s\n' "$k" | sed "s/^/$tool|/"
+  return 0
 }
 
 for tree_label in base patch; do
   if [ "$tree_label" = base ]; then tree="$BASE_TREE"; else tree="$WT"; fi
+  : > "$TMP/$tree_label.keys"
   for tool in $TOOLS; do
-    keys "$tree" "$tool"
-  done | sort -u > "$TMP/$tree_label.keys" || harness_error "cannot run the checks in the $tree_label tree"
+    keys "$tree" "$tool" >> "$TMP/$tree_label.keys" \
+      || harness_error "cannot run $tool in the $tree_label tree"
+  done
+  sort -u -o "$TMP/$tree_label.keys" "$TMP/$tree_label.keys"
 done
 
 NEW="$(comm -13 "$TMP/base.keys" "$TMP/patch.keys")"

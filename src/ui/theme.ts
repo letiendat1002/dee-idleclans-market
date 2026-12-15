@@ -1,4 +1,4 @@
-import type { PriceAverages } from '../services/IdleClansApi.js';
+import type { PriceAverages } from '../domain/market.js';
 
 /**
  * The visual vocabulary shared by every embed.

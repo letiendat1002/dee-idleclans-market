@@ -14,9 +14,48 @@ referenced here; it keeps its own history.
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-15
+
+### Added
+
+- Hot insights: a sell-price move that is unusual for its item and against the items moving right
+  now posts within minutes, silent, at most twelve a day per channel and never twice for the same
+  item inside four hours. Daily insights keep their cadence and cap; `/insight preview` shows the
+  newest hot card beside the daily ones.
+
+### Changed
+
+- Market insights: the daily job now builds the market index before the feature build, and each
+  row's fluctuation is measured against its own day's market return (`method_version` v3), so
+  `isolated_move` claims can post. A flat market day (median return 0) still leaves beta empty.
+- Hot insights: a move is now read against the interquartile range of its trailing returns
+  (bars moveZ 8 / crossZ 5) instead of the MAD, which was zero for items flat in most buckets
+  and silenced the tier on ordinary days. Detector rejections are counted in the perf summary
+  (`insight.hot.*`).
+- Market insight cards: numbers lead with the absolute move (`fell 5% · far larger than its usual
+  daily move`) instead of a printed `×` multiple, which readers took for a price multiple — the
+  daily multiple and the hot robust z are sigmas, not multiples of anything. Range positions now
+  say `price range`, volume rates say `units a day`, and hot cards keep the same absolute-first
+  shape (`up 8% in 15 minutes · far larger than its usual 15-minute move`), with the bucket label
+  read from the detector's bucket width (`HOT_BUCKET_MINUTES`), never re-typed in the card.
+- Daily insights: the picker now takes the best finding of each pattern first, so
+  `timeline_event` and `isolated_move` can post — previously the first pattern in queue order
+  took the only daily slot.
+- Hot insights: scans run on the newest completed 15-minute bucket instead of every capture,
+  and moves under 3% do not post even when statistically unusual.
+
+### Fixed
+
+- Insight scans are marked done only after their work succeeds, and a failing tick is counted
+  as failed, so a transient error retries on the next tick instead of losing the day.
+
+Docs: `docs/MARKET-INSIGHTS.md` and `docs/DEFERRED.md` describe the hot tier, the picker and
+the retention rules; `docs/ROADMAP.md` records this release.
+
 ## [1.10.1] - 2026-12-12
 
 ### Added
+
 - Boot notice (D33a): when the bot starts after a silence of at least ten minutes since the newest
   snapshot, it posts one silent line to the updates channel naming the gap and the last snapshot
   clock. Configured by `UPDATES_CHANNEL_ID` and `BOOT_NOTICE_MIN_GAP_MIN`; unset, it only logs.
@@ -26,6 +65,7 @@ referenced here; it keeps its own history.
 ## [1.10.0] - 2026-12-12
 
 ### Added
+
 - `/graph item` prints a `median` row in the fence — the middle of the window averages,
   unweighted — and draws it as a dashed rule in the chart, named in the legend line. It is a
   median of bucket averages, never of individual sales: the vendor publishes aggregates only.
@@ -36,6 +76,7 @@ describe the new row and mark; `docs/ROADMAP.md` §0 records the decision.
 ## [1.9.5] - 2026-12-11
 
 ### Changed
+
 - Code layout only: every SQL statement now lives in `src/repositories/*.repository.ts`, the pure
   logic in `src/domain/`, and all four scheduled jobs run through `src/jobs/runner.ts` behind a
   Postgres advisory lock. Same statements, same numbers, same copy.
@@ -45,18 +86,21 @@ describe the new row and mark; `docs/ROADMAP.md` §0 records the decision.
 ## [1.9.4] - 2026-12-06
 
 ### Fixed
+
 - Alert fanout now separates transient Discord failures from permanent ones, claims each recipient
   once per run through Redis, records sent receipts, reuses the cached DM channel with a stale-channel
   fallback, and stops at a 110-second wall cap. Defaults remain 25 DMs per run at 1-second pacing;
   schema, dependencies and upstream traffic are unchanged.
 
 ### Added
+
 - Bounded fanout metrics cover DM send time, DM cache lookup time, claim conflicts, receipt recovery
   and fail-open state.
 
 ## [1.9.3] - 2026-12-06
 
 ### Changed
+
 - The digest now aggregates each item's 24-hour window in SQL (`count`, `sum`, `min`, `max`) instead
   of loading every snapshot row into the bot, and the alert dispatcher reads that window only for
   items that actually fire. Output, thresholds, schedule, upstream traffic and schema are unchanged.
@@ -65,6 +109,7 @@ describe the new row and mark; `docs/ROADMAP.md` §0 records the decision.
   poll, RSS, heap and event-loop p99. No new dependency or always-on infrastructure.
 
 ### Added
+
 - The verification harness covers exhaustive equivalence (634 items), 1,200 property cases, timeout
   failures, a live alert and digest, a 10,000-watch no-fire tick and an 8-hour soak.
 
@@ -75,6 +120,7 @@ on the post-soak spot check).
 ## [1.9.2] - 2026-12-04
 
 ### Changed
+
 - Display name is **Dee IdleClans Market** (was Dee IdleClans Helper). Body copy keeps the game's
   spelling `Idle Clans` (two words) for the search phrase.
 - The repository is now `dee-idleclans-market`, so the Pages URL is
@@ -92,6 +138,7 @@ on the post-soak spot check).
 ## [1.9.1] - 2026-12-03
 
 ### Security
+
 - `ws` 8.22.2 → 8.23.1 (transitive through `discord.js → @discordjs/ws`), closing
   GHSA-37g9-w4hg-h9qr: a peer could exhaust the bot's memory with unbounded automatic pong
   responses on the gateway socket. `npm audit` reports 0 vulnerabilities.
@@ -99,15 +146,18 @@ on the post-soak spot check).
 ## [1.9.0] - 2026-12-03
 
 ### Fixed
+
 - The off-site backup no longer retries a failed upload every 60 seconds: `Restart=no` with the
   failure handed to a new `dee-idleclans-backup-alert.service` that messages the owner. Between
   2026-12-02 08:00 and 2026-12-03 a storage-cap failure re-dumped the database 292 times in silence.
 
 ### Changed
+
 - Off-site retention is three daily dumps plus the monthly archive, configurable with
   `RCLONE_RETENTION_DAYS`, instead of 30 dumps of a full database.
 
 ### Added
+
 - A `bot_daily` table (migration `021`) stores the guild count and the number of slash commands
   per UTC day, so growth and usage have a number to compare. No user or guild identifier is kept.
 - A weekly metrics report (`scripts/metrics-report.sh`, `dee-idleclans-metrics.timer`) posts pipeline
@@ -120,10 +170,12 @@ aggregate daily counters.
 ## [1.8.4] - 2026-12-02
 
 ### Added
+
 - `/help` now links the site and the source: `Website · commands and FAQ` and `Source on GitHub`
   sit in the Links field next to Add to server, Community server and Ko-fi.
 
 ### Changed
+
 - The public site is the rebuilt landing page: dark desk, cream sheet, indigo and brass, Libre
   Bodoni and Public Sans self-hosted, no framework or CDN. The hero quote uses data read from the
   live market that morning (Cursed flax 128g bid / 121g ask, volumes 372,068 / 109,770, averages
@@ -135,17 +187,20 @@ aggregate daily counters.
   commands at v1.8.3 and names `/insight preview`.
 
 ### Fixed
+
 - The long description on top.gg linked an invite without `Attach Files`, so `/graph` failed for
   anyone who joined through it; the link now asks `2147535872`, the same set `/help` uses.
 - `privacy.md` "Last updated" is 2026-12-01, the day the insight tables were described.
 
 ### Docs
+
 - `docs/UI-DESIGN.md` gains §The landing page; `docs/ROADMAP.md` §5 records the design, the polish
   pass and the copy reconciliation.
 
 ## [1.8.3] - 2026-12-01
 
 ### Fixed
+
 - A reboot that starts the bot before its DNS answers no longer leaves it online-less: the login
   retries five times with a growing pause, then exits so `unless-stopped` tries again. Measured after
   the host lost power on 2026-12-01: containers were up at 14:54, the bot had no gateway session
@@ -154,6 +209,7 @@ aggregate daily counters.
 ## [1.8.2] - 2026-12-01
 
 ### Changed
+
 - `scripts/deploy.sh` takes `ROLLBACK_DRILL=1` to rehearse the rollback on the release already
   deployed: the rebuild and the compose swap run for real, the version cannot change, no notice is
   posted, and the drill refuses when the branch has moved so it can never downgrade a host. The

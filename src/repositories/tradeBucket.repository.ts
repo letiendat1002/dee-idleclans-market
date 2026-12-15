@@ -142,3 +142,23 @@ export async function listBuckets(
 
   return res.rows;
 }
+
+/**
+ * Delete one batch of day buckets past the cutoff and return how many went.
+ *
+ * Day buckets (`1d`) are the only period that grows without bound — every day
+ * adds a fresh set of 30-minute buckets — so they are the only ones pruned.
+ */
+export async function deleteDayBucketsBatch(cutoff: Date, batch: number): Promise<number> {
+  const res = await query(
+    `DELETE FROM trade_buckets
+     WHERE ctid IN (
+       SELECT b.ctid FROM trade_buckets b
+       WHERE b.period = '1d' AND b.bucket_at < $1
+       LIMIT $2
+     )`,
+    [cutoff, batch],
+  );
+
+  return res.rowCount ?? 0;
+}

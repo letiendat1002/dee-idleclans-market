@@ -8,6 +8,7 @@
 import { numOrNull } from '../domain/mappers.js';
 import type { Period, TradeBucket } from '../domain/market.js';
 import {
+  deleteDayBucketsBatch,
   listBuckets,
   listStalePairs,
   writeBuckets,
@@ -53,11 +54,21 @@ export function staleLimitMs(period: Period, thresholdMs: number): number {
 /**
  * The windows the ingest keeps fresh, and the only ones worth the vendor's budget.
  *
- * `FeatureBuild` is the only reader of `trade_buckets` and it builds `30d` and
- * `1y`; `/graph` asks the vendor directly. Fetching `1d` and `7d` as well wrote
- * rows nothing reads and starved the window that feeds the cards.
+ * The feature build reads the `30d` window only; `/graph` asks the vendor
+ * directly. The `1y` window stays ingested even though no feature row is built
+ * from it. The `1d` window (30-minute buckets)
+ * joins only when `INGEST_1D=1`: no card reads it yet, and it exists so a
+ * future hot traded-volume cell can be measured on accumulated buckets
+ * instead of a fabricated history. Day buckets are pruned by
+ * `pruneDayBucketsOlderThan`, so enabling the window cannot grow the table
+ * without bound.
  */
 export const INGEST_PERIODS: Period[] = ['30d', '1y'];
+
+/** The windows the ingest keeps fresh: the feature windows, plus `1d` when enabled. */
+export function ingestPeriods(env: { INGEST_1D?: string } = process.env): Period[] {
+  return env.INGEST_1D === '1' ? ['1d', ...INGEST_PERIODS] : [...INGEST_PERIODS];
+}
 
 /** One pair of item and period that needs work: the cursor of an ingest run. */
 export interface StalePair {
@@ -81,7 +92,7 @@ export async function stalePairs(
   thresholdMs: number,
   limit: number,
 ): Promise<StalePair[]> {
-  const rows = await listStalePairs(now, INGEST_PERIODS, limit, thresholdMs);
+  const rows = await listStalePairs(now, ingestPeriods(), limit, thresholdMs);
 
   return rows.map((row) => ({ itemId: Number(row.item_id), period: row.period as Period }));
 }
@@ -101,4 +112,25 @@ export async function readBuckets(
   const rows = await listBuckets(itemId, period, from);
 
   return rows.map(toBucket);
+}
+
+/** Rows deleted per statement while pruning day buckets. */
+const PRUNE_BATCH = 1000;
+
+/**
+ * Drop day buckets (`1d`) past the retention window, in batches, and report
+ * how many went. The batch loop keeps one statement from holding locks over
+ * the whole backlog the first time the prune runs.
+ */
+export async function pruneDayBucketsOlderThan(
+  days: number,
+  now: Date = new Date(),
+): Promise<number> {
+  const cutoff = new Date(now.getTime() - days * 86_400_000);
+  let deleted = 0;
+  for (;;) {
+    const removed = await deleteDayBucketsBatch(cutoff, PRUNE_BATCH);
+    deleted += removed;
+    if (removed < PRUNE_BATCH) return deleted;
+  }
 }

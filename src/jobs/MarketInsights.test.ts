@@ -1,10 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { Client } from 'discord.js';
+import { MessageFlags, type Client } from 'discord.js';
 
 const {
   produceMock,
+  produceHotMock,
   expireMock,
   undeliveredMock,
+  undeliveredHotMock,
   digestEchoesMock,
   deliveryStateMock,
   hasFeatureDayMock,
@@ -13,11 +15,14 @@ const {
   markDeliveredMock,
   removeChannelMock,
   buildAllMock,
+  buildIndexForDayMock,
   canPostMock,
 } = vi.hoisted(() => ({
   produceMock: vi.fn(),
+  produceHotMock: vi.fn(),
   expireMock: vi.fn(),
   undeliveredMock: vi.fn(),
+  undeliveredHotMock: vi.fn(),
   digestEchoesMock: vi.fn(),
   deliveryStateMock: vi.fn(),
   hasFeatureDayMock: vi.fn(),
@@ -26,14 +31,17 @@ const {
   markDeliveredMock: vi.fn(),
   removeChannelMock: vi.fn(),
   buildAllMock: vi.fn(),
+  buildIndexForDayMock: vi.fn(),
   canPostMock: vi.fn(),
 }));
 
 vi.mock('../services/InsightStore.js', () => ({
   InsightStore: {
     produce: produceMock,
+    produceHot: produceHotMock,
     expire: expireMock,
     undeliveredFor: undeliveredMock,
+    undeliveredHotFor: undeliveredHotMock,
     digestEchoes: digestEchoesMock,
     deliveryState: deliveryStateMock,
     hasFeatureDay: hasFeatureDayMock,
@@ -41,17 +49,22 @@ vi.mock('../services/InsightStore.js', () => ({
   },
 }));
 vi.mock('../services/InsightSettings.js', () => ({
+  HOT_MAX_CARDS_PER_DAY: 12,
   InsightSettings: {
     listSubscriptions: listSubscriptionsMock,
     markSent: markSentMock,
     removeChannel: removeChannelMock,
   },
 }));
-vi.mock('../services/featureBuild.service.js', () => ({ buildAll: buildAllMock }));
+vi.mock('../services/featureBuild.service.js', () => ({
+  buildAll: buildAllMock,
+  buildIndexForDay: buildIndexForDayMock,
+}));
 vi.mock('../ui/channel.js', () => ({ canPost: canPostMock }));
 
 import { MarketInsights } from './MarketInsights.js';
-import type { QueuedInsight } from '../services/InsightStore.js';
+import type { HotQueuedInsight, QueuedInsight } from '../services/InsightStore.js';
+import { resetWindow, summarize } from '../utils/metrics.js';
 
 const NOW = new Date('2026-11-27T07:42:00Z');
 
@@ -93,6 +106,29 @@ function queued(id: string, itemId: number, score = 0.5): QueuedInsight {
   };
 }
 
+/** A queued hot claim, with the numbers its card prints. */
+function hotQueued(id: string, itemId: number, score = 0.58): HotQueuedInsight {
+  return {
+    id,
+    itemId,
+    pattern: 'sell_move',
+    tier: 'hot',
+    significance: 0.9,
+    claim: { kind: 'sell_move', ret: 0.08, robustZ: 5.4, crossZ: 6.1 },
+    foundAt: NOW,
+    score,
+    subject: {
+      name: `Item ${itemId}`,
+      foundAt: NOW,
+      price: 115,
+      ret: 0.08,
+      robustZ: 5.4,
+      windowMinutes: 15,
+      context: null,
+    },
+  };
+}
+
 /** A client whose one guild has one text channel the bot may post in. */
 function clientWith(
   send: ReturnType<typeof vi.fn>,
@@ -127,16 +163,23 @@ beforeEach(() => {
   vi.clearAllMocks();
   canPostMock.mockReturnValue(true);
   produceMock.mockResolvedValue({ scanned: true, queued: 0 });
+  produceHotMock.mockResolvedValue({ scanned: true, queued: 0, stale: false });
   expireMock.mockResolvedValue(0);
   hasFeatureDayMock.mockResolvedValue(true);
   undeliveredMock.mockResolvedValue([]);
+  undeliveredHotMock.mockResolvedValue([]);
   digestEchoesMock.mockResolvedValue([]);
-  deliveryStateMock.mockResolvedValue({ lastSentByItem: new Map(), postedToday: 0 });
+  deliveryStateMock.mockResolvedValue({
+    lastSentByItem: new Map(),
+    postedToday: 0,
+    hotPostedToday: 0,
+  });
   listSubscriptionsMock.mockResolvedValue([]);
   markSentMock.mockResolvedValue(undefined);
   markDeliveredMock.mockResolvedValue(undefined);
   removeChannelMock.mockResolvedValue(1);
   buildAllMock.mockResolvedValue({ rows: 4, skipped: 0 });
+  buildIndexForDayMock.mockResolvedValue(null);
 });
 
 describe('MarketInsights.tick', () => {
@@ -225,7 +268,7 @@ describe('MarketInsights.tick', () => {
     const payload = sentPayload(send);
     expect(payload.flags).toBe(4096);
     expect(payload.embeds[0].toJSON().title).toBe('Item 1 — 26 Nov');
-    expect(payload.embeds[0].toJSON().description).toContain('**Lowest in 29 days**');
+    expect(payload.embeds[0].toJSON().description).toContain('**Lowest trade average in 29 days**');
   });
 
   it('posts nothing on a second tick of the same day', async () => {
@@ -350,10 +393,15 @@ describe('MarketInsights.tick', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it('swallows a failing phase so the scheduler survives', async () => {
+  it('reports a failing phase as a failed job instead of swallowing it', async () => {
+    resetWindow();
+    listSubscriptionsMock.mockResolvedValue([SUBSCRIPTION]);
     produceMock.mockRejectedValue(new Error('db down'));
 
     await expect(MarketInsights.tick(clientWith(vi.fn()), NOW)).resolves.toBeUndefined();
+
+    expect(summarize().counters['job.insight.failed']).toBe(1);
+    expect(summarize().counters['job.insight.ok']).toBeUndefined();
   });
 
   it('starts one immediate pass and stops cleanly', async () => {
@@ -377,5 +425,98 @@ describe('MarketInsights retention', () => {
 
     expect(expireMock).toHaveBeenCalledTimes(1);
     expect(produceMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('MarketInsights.tick hot tier', () => {
+  it('posts the strongest hot claim silently and never stamps the daily cadence', async () => {
+    const send = vi.fn().mockResolvedValue(undefined);
+    listSubscriptionsMock.mockResolvedValue([SUBSCRIPTION]);
+    undeliveredHotMock.mockResolvedValue([hotQueued('h1', 7, 0.9), hotQueued('h2', 8, 0.5)]);
+
+    await MarketInsights.tick(clientWith(send, new Map([['20', { send }]])), NOW);
+
+    expect(send).toHaveBeenCalledTimes(1);
+    const payload = sentPayload(send);
+    expect(payload.flags).toBe(MessageFlags.SuppressNotifications);
+    expect(payload.embeds[0].toJSON().title).toBe('Item 7 — 07:42 UTC');
+    expect(markDeliveredMock).toHaveBeenCalledWith('20', ['h1']);
+    expect(markSentMock).not.toHaveBeenCalled();
+  });
+
+  it('posts hot even while the daily rate cap has not elapsed', async () => {
+    const send = vi.fn().mockResolvedValue(undefined);
+    listSubscriptionsMock.mockResolvedValue([{ ...SUBSCRIPTION, lastSentAt: NOW }]);
+    undeliveredHotMock.mockResolvedValue([hotQueued('h1', 7)]);
+
+    await MarketInsights.tick(clientWith(send, new Map([['20', { send }]])), NOW);
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(sentPayload(send).embeds[0].toJSON().title).toContain('07:42 UTC');
+  });
+
+  it('holds hot claims back once the daily backstop is spent', async () => {
+    const send = vi.fn().mockResolvedValue(undefined);
+    listSubscriptionsMock.mockResolvedValue([SUBSCRIPTION]);
+    deliveryStateMock.mockResolvedValue({
+      lastSentByItem: new Map(),
+      postedToday: 0,
+      hotPostedToday: 12,
+    });
+    undeliveredHotMock.mockResolvedValue([hotQueued('h1', 7)]);
+
+    await MarketInsights.tick(clientWith(send, new Map([['20', { send }]])), NOW);
+
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('isolates a hot render failure so later channels still post', async () => {
+    const sendBad = vi.fn().mockResolvedValue(undefined);
+    const sendGood = vi.fn().mockResolvedValue(undefined);
+    listSubscriptionsMock.mockResolvedValue([SUBSCRIPTION, { ...SUBSCRIPTION, channelId: '30' }]);
+    const bad = hotQueued('h1', 7);
+    undeliveredHotMock.mockImplementation(async (channelId: string) =>
+      channelId === '20'
+        ? [
+            {
+              ...bad,
+              subject: { ...bad.subject, foundAt: '2026-12-12T07:42:00.000Z' as unknown as Date },
+            },
+          ]
+        : [hotQueued('h2', 8)],
+    );
+
+    await MarketInsights.tick(
+      clientWith(
+        sendBad,
+        new Map([
+          ['20', { send: sendBad }],
+          ['30', { send: sendGood }],
+        ]),
+      ),
+      NOW,
+    );
+
+    expect(sendBad).not.toHaveBeenCalled();
+    expect(sendGood).toHaveBeenCalledTimes(1);
+    expect(markDeliveredMock).toHaveBeenCalledWith('30', ['h2']);
+    expect(markDeliveredMock).not.toHaveBeenCalledWith('20', ['h1']);
+  });
+
+  it('posts hot claims even when the daily features cannot be built', async () => {
+    const send = vi.fn().mockResolvedValue(undefined);
+    hasFeatureDayMock.mockResolvedValue(false);
+    buildAllMock.mockRejectedValue(new Error('db down'));
+    listSubscriptionsMock.mockResolvedValue([SUBSCRIPTION]);
+    undeliveredMock.mockResolvedValue([queued('d1', 3, 0.9)]);
+    undeliveredHotMock.mockResolvedValue([hotQueued('h1', 7)]);
+
+    await MarketInsights.tick(clientWith(send, new Map([['20', { send }]])), NOW);
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(sentPayload(send).flags).toBe(MessageFlags.SuppressNotifications);
+    expect(produceMock).not.toHaveBeenCalled();
+    expect(markSentMock).not.toHaveBeenCalled();
+    expect(markDeliveredMock).toHaveBeenCalledWith('20', ['h1']);
   });
 });

@@ -89,6 +89,11 @@ jobs:
       - name: Metrics report renders its message
         run: bash scripts/metrics-report.test.sh
 
+      # The watchdog decides restarts and backup alarms unattended; its firing
+      # paths are stubbed here because nothing else exercises them.
+      - name: Watchdog alarm paths behave
+        run: bash scripts/watchdog.test.sh
+
       - run: npm ci
 
       # Before the database work: a leaked credential or an operator path must
@@ -106,6 +111,7 @@ jobs:
         run: psql -h localhost -U idleclans -d idleclans -c "INSERT INTO items (item_id, name, tradeable) VALUES (8, 'Teak log', true) ON CONFLICT (item_id) DO NOTHING"
 
       - run: npm run typecheck
+      - run: npm run typecheck:scripts
       - run: npm run lint
       - run: npm run format:check
       - run: npm test

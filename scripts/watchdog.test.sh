@@ -32,22 +32,32 @@ STUB
 # itself, which is what the cases assert on.
 cat >"$work/bin/curl" <<'STUB'
 #!/usr/bin/env bash
+printf '%s\n' "$*" >>"${STUB_HOOK:?}.calls"
 for arg in "$@"; do
   case "$arg" in
     @*) if [ -f "${arg#@}" ]; then cat "${arg#@}" >>"${STUB_HOOK:?}"; printf '\n' >>"${STUB_HOOK:?}"; fi ;;
   esac
 done
+case "$*" in *"/users/@me/channels"*) printf '{"id":"12345"}\n' ;; esac
 exit 0
+STUB
+
+cat >"$work/bin/rclone" <<'STUB'
+#!/usr/bin/env bash
+printf '[]\n'
 STUB
 chmod +x "$work/bin"/*
 
 hook="$work/hook.log"
 state="$work/watchdog-state"
 : >"$hook"
+: >"$hook.calls"
+printf 'ALERT_DISCORD_USER=42\n' >"$work/alert.env"
 
 run() { # <health>
   ( cd "$work/repo" && env PATH="$work/bin:$PATH" REPO_DIR="$work/repo" STATE_FILE="$state" \
       BACKUP_DIR="$work/backups" SERVICES=bot STUB_HEALTH="$1" STUB_HOOK="$hook" \
+      ALERT_ENV="$work/alert.env" ALERT_COOLDOWN_S=0 \
       bash scripts/watchdog.sh ) >"$work/last.log" 2>&1
 }
 count() { grep -c '^{' "$hook" 2>/dev/null || true; }
@@ -76,4 +86,26 @@ grep -q '^unhealthy ' "$state" || fail "state after a silent outage is '$(cat "$
 run healthy
 [ "$(count)" = 2 ] || fail "a recovery of a silent outage posted $(count) total, expected 2"
 
-echo 'watchdog: 5 cases ok'
+# Alarm paths: the cases above keep the dump fresh, so none of these fired yet.
+# A dump five hours old breaches the 3h limit and must DM the owner.
+touch -d '5 hours ago' "$work/backups/idleclans-test.sql.gz"
+run healthy
+grep -q 'BACKUP STALE' "$hook.calls" || fail 'a stale local dump raised no backup alarm'
+grep -q 'alert sent to 42' "$work/last.log" || fail 'the stale-backup alarm was not sent'
+
+# An empty off-site listing must raise the off-site alarm on its own.
+: >"$hook.calls"
+( cd "$work/repo" && env PATH="$work/bin:$PATH" REPO_DIR="$work/repo" STATE_FILE="$state" \
+    BACKUP_DIR="$work/backups" SERVICES=bot STUB_HEALTH=healthy STUB_HOOK="$hook" \
+    ALERT_ENV="$work/alert.env" ALERT_COOLDOWN_S=0 RCLONE_REMOTE=b2:bucket \
+    bash scripts/watchdog.sh ) >"$work/last.log" 2>&1
+grep -q 'OFF-SITE BACKUP EMPTY' "$hook.calls" || fail 'an empty off-site listing raised no alarm'
+
+# A drill stamp older than the limit must raise the drill alarm.
+: >"$hook.calls"
+touch "$work/backups/idleclans-test.sql.gz"
+touch -d '46 days ago' "$work/backups/.last-drill"
+run healthy
+grep -q 'RESTORE DRILL OVERDUE' "$hook.calls" || fail 'an overdue drill raised no alarm'
+
+echo 'watchdog: 8 cases ok'

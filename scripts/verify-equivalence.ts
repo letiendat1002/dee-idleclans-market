@@ -17,7 +17,7 @@ import {
   detectSignals,
   type AskAggregate,
   type PriceSignal,
-} from '../src/services/AlertEngine.js';
+} from '../src/domain/AlertEngine.js';
 import { SnapshotStore } from '../src/services/SnapshotStore.js';
 import { createLogger } from '../src/utils/logger.js';
 

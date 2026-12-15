@@ -9,13 +9,17 @@
 import { MessageFlags, type Client, SendableChannels } from 'discord.js';
 import { createLogger } from '../utils/logger.js';
 import { canPost } from '../ui/channel.js';
-import { InsightSettings, type InsightChannel } from '../services/InsightSettings.js';
+import {
+  HOT_MAX_CARDS_PER_DAY,
+  InsightSettings,
+  type InsightChannel,
+} from '../services/InsightSettings.js';
 import { InsightStore, type QueuedInsight } from '../services/InsightStore.js';
 import { choose, suppressEchoes } from '../domain/insight/select.js';
-import { renderPublic } from '../ui/insightCard.js';
+import { renderHot, renderPublic } from '../ui/insightCard.js';
 import { lastCompletedDay } from '../domain/insight/scan.js';
 import { utcDay } from '../utils/dates.js';
-import { buildAll } from '../services/featureBuild.service.js';
+import { buildAll, buildIndexForDay } from '../services/featureBuild.service.js';
 import { runJob } from './runner.js';
 import { errorMessage } from '../utils/errors.js';
 
@@ -55,13 +59,7 @@ export class MarketInsights {
   /** One pass: build, produce, expire, post. Never re-entered. */
   static async tick(client: Client, now = new Date()): Promise<void> {
     await runJob('insight', async () => {
-      try {
-        await MarketInsights.publish(client, now);
-      } catch (err) {
-        logger.error('market insights pass failed', {
-          error: errorMessage(err),
-        });
-      }
+      await MarketInsights.publish(client, now);
     });
   }
 
@@ -74,31 +72,56 @@ export class MarketInsights {
     if (subscriptions.length === 0) return;
 
     const asOf = lastCompletedDay(now);
-    if (!(await MarketInsights.ensureFeatures(asOf))) return;
+    // The daily tier reads the feature rows; the hot tier does not, so a failed
+    // daily build stops only the daily half of the pass.
+    const featuresReady = await MarketInsights.ensureFeatures(asOf);
+    if (featuresReady) {
+      const produced = await InsightStore.produce(now);
+      if (produced.queued > 0) {
+        logger.info('insights queued', { queued: produced.queued, day: utcDay(asOf) });
+      }
+    }
 
-    const produced = await InsightStore.produce(now);
-    if (produced.queued > 0) {
-      logger.info('insights queued', { queued: produced.queued, day: utcDay(asOf) });
+    const hot = await InsightStore.produceHot(now);
+    if (hot.stale) {
+      logger.info('hot insight scan skipped: snapshots are stale');
+    } else if (hot.queued > 0) {
+      logger.info('hot insights queued', { queued: hot.queued });
     }
 
     for (const subscription of subscriptions) {
-      await MarketInsights.postToChannel(client, subscription, now);
+      if (featuresReady) {
+        await MarketInsights.postToChannel(client, subscription, now);
+      }
+      await MarketInsights.postHotToChannel(client, subscription, now);
     }
   }
 
   /**
    * Make sure the features of the day exist.
    *
-   * The claims are read from the stored features, so a day that was never built
-   * has no claims to make. The build is the one the feature job runs, so there
-   * is one method and one set of numbers. A build that fails leaves the day
-   * without claims: the job logs it and posts nothing rather than posting half
-   * a day.
+   * The daily claims are read from the stored features, so a day that was never
+   * built has no daily claims to make. The build is the one the feature job
+   * runs, so there is one method and one set of numbers. A failed build leaves
+   * the day without daily claims — the job logs it and the pass posts no daily
+   * card rather than posting half a day. The hot tier never reads this build
+   * (its context line is optional), so it is not held back by the failure.
    */
   private static async ensureFeatures(asOf: Date): Promise<boolean> {
     if (await InsightStore.hasFeatureDay(asOf)) return true;
 
     try {
+      // The index first: the day's feature rows read it (beta, residual,
+      // multiple). A failed index build leaves those null for the day but must
+      // not stop the level patterns, which never read it.
+      try {
+        await buildIndexForDay(asOf);
+      } catch (indexError) {
+        logger.error('insight market index could not be built', {
+          day: utcDay(asOf),
+          error: errorMessage(indexError),
+        });
+      }
       const built = await buildAll(asOf);
       logger.info('insight features built', {
         day: utcDay(asOf),
@@ -173,6 +196,46 @@ export class MarketInsights {
     if (posted === 0) return;
     await InsightSettings.markSent(subscription.guildId, subscription.channelId);
     logger.info('insight posted', { channelId: subscription.channelId, posted });
+  }
+
+  /**
+   * Post the strongest queued hot claim to one channel.
+   *
+   * Hot posts have their own backstop and never touch the daily cadence
+   * stamp: the daily interval stays a promise about daily cards only.
+   */
+  private static async postHotToChannel(
+    client: Client,
+    subscription: InsightChannel,
+    now: Date,
+  ): Promise<void> {
+    const channel = await MarketInsights.postableChannel(client, subscription);
+    if (!channel) return;
+
+    const state = await InsightStore.deliveryState(subscription.channelId, now);
+    if (state.hotPostedToday >= HOT_MAX_CARDS_PER_DAY) {
+      logger.info('hot insight cards of the day are spent', {
+        channelId: subscription.channelId,
+      });
+      return;
+    }
+
+    const picked = (await InsightStore.undeliveredHotFor(subscription.channelId))[0];
+    if (!picked) return;
+
+    try {
+      const { embeds } = renderHot(picked.subject);
+      await channel.send({ embeds, flags: MessageFlags.SuppressNotifications });
+    } catch (err) {
+      logger.error('hot insight post failed for a channel', {
+        channelId: subscription.channelId,
+        itemId: picked.itemId,
+        error: errorMessage(err),
+      });
+      return;
+    }
+    await InsightStore.markDelivered(subscription.channelId, [picked.id]);
+    logger.info('hot insight posted', { channelId: subscription.channelId, itemId: picked.itemId });
   }
 
   /**

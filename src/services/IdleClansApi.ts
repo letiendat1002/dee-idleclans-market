@@ -2,6 +2,9 @@ import { createLogger } from '../utils/logger.js';
 import { cacheService } from '../cache/CacheService.js';
 import { pathLabel, recordCount, recordDuration } from '../utils/metrics.js';
 import { errorMessage } from '../utils/errors.js';
+import type { PriceAverages } from '../domain/market.js';
+
+export type { PriceAverages };
 
 const BASE = process.env.IDLECLANS_API_BASE ?? 'https://query.idleclans.com/api';
 const CLIENT_ID = process.env.IDLECLANS_CLIENT_ID;
@@ -159,14 +162,6 @@ export async function getBuildVersions(): Promise<{
   configVersion: number;
 }> {
   return get('/Configuration/build-versions');
-}
-
-/** The game's own trade-price averages for one item, over its own windows. */
-export interface PriceAverages {
-  avg1d: number | null;
-  avg7d: number | null;
-  avg30d: number | null;
-  tradeVolume1d: number | null;
 }
 
 /** Read a numeric field, treating anything else as absent. */

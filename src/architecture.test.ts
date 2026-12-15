@@ -119,6 +119,11 @@ const LAYER_RULES: LayerRule[] = [
     to: ['repositories'],
   },
   {
+    // A view reads domain shapes, never an application service.
+    from: ['ui'],
+    to: ['services'],
+  },
+  {
     // The domain decides on values it is handed: no database, no adapter, no view.
     from: ['domain'],
     to: [

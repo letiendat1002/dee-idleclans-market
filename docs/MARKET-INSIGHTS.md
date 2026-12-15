@@ -14,7 +14,7 @@ completed UTC day.
 - A bucket with no average is **no trade**, not a zero. Gaps stay gaps: every return is measured
   between two observed buckets, so a week without trades cannot become a 100% drop.
 - A card states a fact about a named item and a completed day. It carries no advice, no forecast and
-  no undisclosed formula. Every derived row is `method_version = 'v2'`, so two methods cannot mix.
+  no undisclosed formula. Every derived row is `method_version = 'v3'`, so two methods cannot mix.
 
 ## Where the numbers come from
 
@@ -22,7 +22,7 @@ completed UTC day.
 | -------------------- | ----------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------ |
 | `trade_buckets`      | one average, low, high and unit count per item, period and bucket | `TradeIngest.ingestSlice` → `upsertBuckets` | `readBuckets` → `buildFeatures`, `MarketIndex`                     |
 | `market_index_daily` | the median return of trusted items for one UTC day                | nothing yet -- `buildIndex` has no caller   | `featureBuild.service.buildAll` (always reads null)                |
-| `item_features`      | one feature row per item, period and day (`v2`)                   | `featureBuild.service.buildAll`             | `InsightStore.featuresFor`, `/insight preview`, the measure script |
+| `item_features`      | one feature row per item, period and day (`v3`)                   | `featureBuild.service.buildAll`             | `InsightStore.featuresFor`, `/insight preview`, the measure script |
 
 `trade_buckets` columns are nullable on purpose: a null `avg`, `low`, `high` or `units` means the
 bucket traded nothing. `upsertBuckets` writes only a changed row (`IS DISTINCT FROM`), so a second
@@ -41,19 +41,23 @@ dropping a missing or non-positive price and anything with `trust < MIN_TRUST = 
 `MIN_CONTRIBUTORS = 10` contributors and writes `method_version = 'v2'`. `featureBuild.service` reads it for
 `30d` only: `marketReturnFor` returns `null` for `1y`.
 
-The index is **not built today**: `MarketIndex.buildIndex` has no caller, `market_index_daily` is
-empty, and every `30d` row therefore carries a null `beta`, `residual` and `multiple`. `isolated_move`
-cannot fire in production; the code and the columns stay for the day the index is wired, and wiring it
-means cutting the window with `windowEndingAt` and fixing `fluctuation` first (the market term is
-inert while the residual is a single day's reading) -- `docs/DEFERRED.md` D32.
+The index is built by the insight job: `ensureFeatures` calls `buildIndexForDay` before `buildAll`,
+and `buildIndex` cuts each item's window with `windowEndingAt` at the day's end, so an old day's
+index never reads a newer bucket (D32, closed 2026-12-12). `fluctuation` is measured against each
+return's own day market return (`method_version` `v3`); days with no stored index contribute no
+residual, so `multiple` stays null until at least three covered days sit in the window. A day whose
+median return is exactly 0 leaves `beta` null by design (the beta ratio would divide by zero).
 
-`item_features` is built for `INGEST_PERIODS = ['30d', '1y']`, and a window below `MIN_BUCKETS_ANY = 14`
-stores no row. `scan.ts` names `PERIODS: Period[] = ['30d']` as the claim window, and the queue read
+`item_features` is built for `PERIODS = ['30d']` only, and a window below `MIN_BUCKETS_ANY = 14`
+stores no row. `scan.ts` names the same `PERIODS` as the claim window, and the queue read
 enforces it: `InsightStore.featuresFor`/`hasFeatureDay` take the periods as an argument and filter
-`period = ANY($2::text[])`, so a `1y` row can never reach the detector. A `1y` row also has no market
-return, so its `beta`, `residual`, `multiple` and `fluctuation` are null and `isolated_move` cannot
-fire from it. The `1y` render branch stays for rows queued before that filter landed, which expire
-with the queue.
+`period = ANY($2::text[])`. The weekly `1y` rows had no reader, so the build stopped making them;
+the ingest still stores the `1y` buckets and the rows already in the table stay there.
+
+`item_features` retains the newest 90 days: each daily feature build prunes rows whose `as_of` is
+older than `FEATURE_RETENTION_DAYS = 90` (`featureBuild.service.ts`), which also clears frozen
+legacy `1y` rows over time. `price_snapshots` keeps its existing 30-day prune, and `trade_buckets`
+stay for the charts.
 
 ## The four patterns and the eight claim kinds
 
@@ -75,24 +79,44 @@ The card is a title and a two-line description, with no footer. `renderPublic` s
 item and the day its numbers describe (`Iron ore — 29 Nov`), so a channel preview names the card; the
 fact is bold on line one and the evidence on line two. The item name is not repeated in either line,
 and the day appears only in the title. `method_version` lives in the database, not on the card. A
-state claim leads with its duration; an event claim leads with the move. A `1y` window would print
-weeks (`windowUnit`) and append ` · weekly buckets` (`bucketUnit`); the gate covers `30d` only.
+state claim leads with its duration; an event claim leads with the move. The card reads the `30d`
+window only, so every duration is in days.
 
 State claim (`range_low`, `rangePos = 0.04`):
 
 ```text
 Iron ore — 29 Nov
-**Lowest in 30 days**
-**48g** trade average · bottom 4% of its 30-day range
+**Lowest trade average in 30 days**
+**48g** trade average · in the bottom 4% of its 30-day price range
 ```
 
-Event claim (`isolated`, `multiple = 2.4`, `ret < 0`):
+Event claim (`isolated`, `multiple = 2.4`, `ret = -0.05`):
 
 ```text
 Iron ore — 29 Nov
 **Trade average fell**
-**48g** trade average · 2.4× its usual move
+**48g** trade average · fell 5% · larger than its usual daily move
 ```
+
+How the numbers are printed (`insightCard.ts`, the format `VOICE.md` §State or event states):
+
+- **Absolute before relative.** An event leads with the move's own size (`fell 5%`, two decimals
+  under 1% so a small move never reads as `0%`); the comparison to usual comes second, in words.
+- **No printed ratio, no `×`, no sigma.** `multiple` is sigmas of the item's market-adjusted
+  fluctuation (`features.ts`) and the hot `robustZ` is sigmas against trailing 15-minute returns
+  (`hotPatterns.ts`); printing either as `100×` read as a price multiplied a hundredfold. The words
+  saturate instead: `larger` (multiple ≥ 2), `far larger` (≥ 5; every shipped hot card, whose bar is
+  z ≥ 8), `exceptionally larger` (≥ 15) — always naming the referent, `its usual daily move` or
+  `its usual 15-minute move`.
+- **The bucket is data, not copy.** The hot card prints `in 15 minutes` /
+  `its usual 15-minute move` from the subject's `windowMinutes`, which the producer sets from
+  `HOT_BUCKET_MINUTES` (`hotPatterns.ts`) -- the same value passed to the statistics query as its
+  bucket parameter. Change the bucket there and the card follows; no string in the card names a width.
+- **Every percent names what it is a percent of.** A range position is `in the bottom 4% of its
+  30-day price range` (a share of the observed low-to-high span, `rangePos`), and a share that
+  rounds to zero prints as `at the bottom` / `at the top`, never `bottom 0%`. A percentile is
+  stated once, in the headline (`Lowest 10% of its 30-day trade averages`), never repeated as its
+  complement.
 
 ## Selection
 
@@ -101,7 +125,8 @@ Iron ore — 29 Nov
   halves it; 10 times a day keeps 0.3. The live scan passes `firingsPerDay: 0`, so the shipped order
   is `significance × volumePercentile`.
 - **One card per item.** Cooldown survivors collapse to one finding per item (highest score, tie by
-  lower item id), then the picker takes one per pattern per round in `PATTERN_ORDER` until `max`.
+  lower item id), then each round offers the best remaining finding of every pattern, best first,
+  until `max`; an equal score is won by the earlier pattern in `PATTERN_ORDER`.
 - **Echo suppression.** `suppressEchoes` drops a finding the daily digest moved the same way on the
   same UTC day; `volume` carries no direction and is never dropped. The pass reads the guild's
   `alert_cooldowns` rows for the days the queue describes (`InsightStore.digestEchoes`) and filters
@@ -111,15 +136,56 @@ Iron ore — 29 Nov
   in the `cooldown_ms` the insert stores. `InsightStore` imports the same `cooldownMs(pattern)`, so
   the picker and the queue cannot drift.
 - **Daily cap** is `max_cards_per_day`, default `DEFAULT_MAX_CARDS_PER_DAY = 2`, bounds
-  `MIN_CARDS_PER_DAY = 0` to `MAX_CARDS_PER_DAY = 5` (migration 018). `deliveryState` counts deliveries
-  since 00:00 UTC, and `quota = cap - postedToday`. No `/insight` subcommand sets the cap today; the
-  cap is the default 2, and the column is what the pass reads.
+  `MIN_CARDS_PER_DAY = 0` to `MAX_CARDS_PER_DAY = 5` (migration 018). `deliveryState` counts the
+  day's daily-tier deliveries since 00:00 UTC, and `quota = cap - postedToday`; the item cooldown
+  reads those same daily-tier deliveries, so a hot card neither spends the daily quota nor stamps
+  the item cooldown (hot cards carry their own backstop count). No `/insight` subcommand sets the
+  cap today; the cap is the default 2, and the column is what the pass reads.
 - **Rate cap** is `interval_min`, `DEFAULT_INTERVAL_MIN = 240`, `MIN_INTERVAL_MIN = 60`,
   `MAX_INTERVAL_MIN = 1440`. A channel is due when `lastSentAt` is null or elapsed time is at least
   `intervalMin × 60_000`.
 - **Zero cards is a valid day.** `choose` returns `[]` at `max <= 0`; an empty list posts nothing.
 - Queued claims older than `QUEUE_TTL = '24 hours'` expire; sent rows older than the 72 h state
   cooldown expire with their deliveries.
+
+## The hot tier (2026-12-12)
+
+Daily claims describe a completed day. The hot tier claims about the newest 15-minute sell-price
+bucket, from `price_snapshots` — the listed ask, never mixed with trade averages. One pattern
+ships: `sell_move`, and only when two lenses agree. The move must be unusual for the item
+(robust z against its trailing 48 hours of 15-minute returns) and unusual against the items
+moving in the same window (robust z over movers only — most items do not change their sell
+price in a quarter hour, and a scale over those zeros is zero). The own scale is half the
+interquartile range of the trailing returns (×1.4826, as a sigma), not the MAD: measured
+2026-12-14 over 21 days of dev snapshots, the MAD read zero for 97.7% of mover observations
+(an item flat in most buckets has a zero MAD and can never claim), so the MAD bars (move z ≥ 4,
+cross z ≥ 3) fired only on event days — 89 sampled findings, 78 of them on 9–10 Dec. At the
+shipped IQR bars (move z ≥ 8, cross z ≥ 5) the same window reads 211 sampled firings
+(10.06/day), held@1 91.5%, lift@1 11.22×, median level-retention@1 1.00, spread over ordinary
+days as well. Scales over nonzero returns only were measured and rejected (21–134 firings/day:
+flood). A breakout cell measured the same way failed (lift 1.00× on 834
+firings, 30/day would flood the channel), so no breakout pattern ships. A flat cross-section
+(cross MAD = 0) claims nothing; measured 2026-12-13 on dev snapshots over 289 fifteen-minute
+windows, no window with at least ten movers had a zero cross MAD, so the guard stays as is.
+Every scan's rejections are counted (`insight.hot.*` in the perf summary), so a silent day
+says which guard held it.
+
+Hot moves under 3% do not post even when statistically unusual (`HOT_MIN_MOVE = 0.03` in
+`hotPatterns.ts`); measured on the 2026-12-15 probe, this removes ~4% of would-be findings and
+leaves the shipped z bars unchanged.
+
+Hot claims queue in the same `insights` table with `tier = 'hot'` (migration 022) and expire
+after 30 minutes instead of a day: a fifteen-minute move posted hours later is no longer hot.
+An item rests 4 hours between hot cards, the channel backstop is
+`HOT_MAX_CARDS_PER_DAY = 12`, posts are silent and never stamp the daily cadence
+(`last_sent_at` stays the daily tier's alone), and hot claims are not digest-suppressed in v1 —
+a same-day digest move and a hot move are different windows and units, so an overlap is
+accepted and visible rather than hidden. The detector reads the database only (one aggregate
+query per completed 15-minute bucket, ~103 ms measured on dev): the newest completed bucket is
+the unit, the bucket still filling is excluded, and captures inside one bucket do not rescan it.
+When the newest snapshot is older than 10 minutes the tick queues nothing. The card is `renderHot`: title `<item> — HH:MM UTC`, the
+sell price and move against the item's usual 15-minute move, and a `-# trade avg` context
+line when the item has a daily feature row.
 
 ## The commands
 
@@ -129,7 +195,7 @@ Iron ore — 29 Nov
 | `/insight remove channel` | unsubscribe; succeeds only for a channel that has a row                                                                                 |
 | `/insight list`           | per channel: cadence, last post or `no insight sent yet`, `· N findings waiting`, or the off line                                       |
 | `/insight interval hours` | set the rate cap; choices 1, 2, 4, 6, 12, 24                                                                                            |
-| `/insight preview [item]` | show the insight cards of the latest built day; reads only                                                                             |
+| `/insight preview [item]` | show the insight cards of the latest built day; reads only                                                                              |
 
 `preview` shows the cards the latest built day produced: `InsightStore.scan` → `choose` →
 `renderPublic` against `lastCompletedDay(now)`. It inserts no row, writes no delivery and does not
@@ -146,7 +212,7 @@ channel. The job deletes a row only when the channel is missing from the guild c
 | State                   | Behaviour                                                                                                                                                          |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Empty day               | no candidate, no post; zero cards is valid                                                                                                                         |
-| Features missing        | `ensureFeatures` calls `buildAll`; a thrown build logs and `publish` returns before producing or posting                                                           |
+| Features missing        | `ensureFeatures` calls `buildAll`; a thrown build logs and skips only the daily produce/post — the hot tier, which never reads the feature rows, still scans and posts |
 | No channel              | `listSubscriptions()` is empty, so `publish` returns before any feature work                                                                                       |
 | Permission lost or gone | lost permission keeps the row and shows `off`; a channel missing from the cache is removed                                                                         |
 | Cold member cache       | `guild.members.me` is null, so one pass is skipped; the row stays                                                                                                  |
@@ -158,6 +224,9 @@ channel. The job deletes a row only when the channel is missing from the guild c
 Measured 2026-11-30 on dev `idleclans_dev`, `30d`, 30 days, read-only: one `SELECT`, no transaction,
 no lock, no write. `scripts/insight-measure.ts` replays the days exactly as the job would
 (`buildFeatures` → `detect` → `choose`) and prints what each pattern would have produced.
+Rerun 2026-12-12 (42-day window 2026-10-30..2026-12-10, 29 measurable days) after repairing the
+script's stale imports; the replay computes each day's market return in memory, so its
+`isolated_move` reading is not the production path (the stored index is still empty — D32).
 
 ### What each column asks
 
@@ -201,27 +270,33 @@ gate failed every pattern while saying nothing about whether the claim was true,
 ### The shipped bar (`EXTREME = 0.1`)
 
 ```text
-extreme 0.1 · history_position 88.1 f/day
-  cards/day median 2 · max 2 · 12 of 30 days produced 0 cards
+extreme 0.1 · history_position 83.2 f/day
+  cards/day median 2 · max 2 · 13 of 42 days produced 0 cards
 
 pattern             fires/day fires/item/month  held@1  held@3  held@7   lift@1 median retention median reversion@3  gate
 ------------------------------------------------------------------------------------------------------------------------
-history_position        88.06             5.21     63%     53%     48%    3.64x             1.00               0.45  PASS (lift 3.6x, held@3 53%)
-isolated_move            1.94             0.12     30%      0%     17%   78.22x             0.26               0.35  FAIL (rev@3 0.35, ret 0.26)
-volume_regime            0.11             0.01    100%    100%     n/a 4563.00x             1.04               0.01  too few firings (2<20)
-timeline_event          65.50             3.88     55%     48%     46%    4.27x             1.00               0.67  PASS (lift 4.3x, held@3 48%)
+history_position        83.24             4.79     72%     63%     57%    4.48x             1.00               0.00  PASS (lift 4.5x, held@3 63%)
+isolated_move            0.69             0.04     13%     20%     25%   94.45x             0.47               0.88  PASS (rev@3 0.88, ret 0.47)
+volume_regime            0.10             0.01    100%    100%    100% 5037.33x             1.04               0.24  too few firings (3<20)
+timeline_event          61.03             3.51     64%     58%     52%    5.45x             1.00               0.16  PASS (lift 5.5x, held@3 58%)
 ```
 
-- **A price at the bottom or top tenth of its 30-day range is 3.6× more likely to still be there
-  tomorrow than a random item-day**, and half of those claims still hold three days later (48% at
+- **A price at the bottom or top tenth of its 30-day range is 4.5× more likely to still be there
+  tomorrow than a random item-day**, and 63% of those claims still hold three days later (57% at
   seven). That is a real, checkable statement, and it is what the card prints.
-- **`isolated_move` does not ship.** Its size does not survive (retention 0.26) and it does not come
-  back either (35% given back in three days): the reader would be told about a move with nothing
-  behind it. The old gate reported the same 9%; the new one says _why_.
-- **`volume_regime` has 2 firings in 30 days on dev** — too few to judge. It stays unmeasured, which
+- **`isolated_move` passes on the corrected fluctuation and now ships.** Measured against each
+  return's own day, it fires 0.69 times a day (20 firings, exactly the judging floor) and gives
+  back 88% of its move within three observations. The evidence is thin — twenty firings is the
+  smallest sample the gate judges at all — so the pattern earns its place narrowly. In production
+  it can only fire once three index days cover its fluctuation window; until the stored index
+  history accumulates, `multiple` stays null and the pattern stays silent. The hot returns are
+  computed in double precision in SQL: bigint division truncates to whole numbers in Postgres,
+  which flattened every return to -1/0 until the cast landed (found by the live check, 2026-12-13).
+- **`volume_regime` has 3 firings in 42 days on dev** — too few to judge. It stays unmeasured, which
   is not a pass.
-- **The cap is what controls the channel, not the pattern.** 88 findings a day against a cap of 2
-  means selection is by score; the card is the top of a ranked list, not a random draw.
+- **The cap is what controls the channel, not the pattern.** 83 history_position findings a day
+  against a cap of 2 means selection is by score; the card is the top of a ranked list, not a
+  random draw.
 
 ### The sweep: the bar is not the lever
 
@@ -245,9 +320,10 @@ extreme   history_position f/day   fires/item/month   held@3   lift@1   reversio
 - **Decision: `EXTREME` stays 0.10.** It clears the floors with the most coverage and needs no copy
   change. The gate was the broken part, not the bar.
 
-Posting is still **not enabled anywhere**; the owner decides at Task 13. What the code now says is
-which patterns _may_ post (`verdict` = `pass`): `history_position` and `timeline_event`. `isolated_move`
-fails and `volume_regime` is unmeasured, so neither may ship as things stand.
+Posting has been live since 2026-12-01 under the cap and cooldown above. What the code says is
+which patterns _may_ post (`verdict` = `pass` through the production path): `history_position`,
+`isolated_move` and `timeline_event`. `volume_regime` is unmeasured and is not in
+`POSTABLE_PATTERNS`.
 
 That is not advice in a doc: `POSTABLE_PATTERNS` in `src/domain/insight/scan.ts` is the filter
 `findingsOf` applies, so a claim from a pattern the measurement did not pass never reaches the

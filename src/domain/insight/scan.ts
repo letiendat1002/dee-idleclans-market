@@ -18,7 +18,8 @@ import type { InsightSubject } from './types.js';
  *
  * The daily window is the one that carries claims: `InsightStore.featuresFor`
  * and `hasFeatureDay` read `period = ANY($2::text[])` with this list, so a `1y`
- * row is never read, whatever it holds.
+ * row is never read, whatever it holds. The feature build reads the same list,
+ * so it builds exactly the windows a claim may read.
  */
 export const PERIODS: Period[] = ['30d'];
 
@@ -28,14 +29,15 @@ export const PERIODS: Period[] = ['30d'];
  * `verdict()` in `measure.ts` holds each pattern to the floors, but it judges a
  * 30-day replay, not a live reading, so the answer is written here with the
  * numbers behind it (`docs/MARKET-INSIGHTS.md`, 2026-11-30): `history_position`
- * passes (lift 3.64x, held@3 53%) and `timeline_event` passes (4.27x, 48%),
- * while `isolated_move` fails (reversion@3 0.35, retention 0.26) and
- * `volume_regime` is unmeasured on 2 firings. A pattern joins this set only on a
- * measured pass, and the test beside this file fails if the set and the
- * measurement disagree.
+ * passes (lift 4.48x, held@3 63%) and `timeline_event` passes (5.45x, 58%),
+ * while `isolated_move` passes on the per-day fluctuation (reversion@3 0.88 on
+ * 20 firings, rerun 2026-12-12) and `volume_regime` is unmeasured on 3 firings.
+ * A pattern joins this set only on a measured pass, and the test beside this
+ * file fails if the set and the measurement disagree.
  */
 export const POSTABLE_PATTERNS: ReadonlySet<PricePattern> = new Set<PricePattern>([
   'history_position',
+  'isolated_move',
   'timeline_event',
 ]);
 
