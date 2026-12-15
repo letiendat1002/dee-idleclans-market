@@ -165,6 +165,10 @@ windows, no window with at least ten movers had a zero cross MAD, so the guard s
 Every scan's rejections are counted (`insight.hot.*` in the perf summary), so a silent day
 says which guard held it.
 
+Hot moves under 3% do not post even when statistically unusual (`HOT_MIN_MOVE = 0.03` in
+`hotPatterns.ts`); measured on the 2026-12-15 probe, this removes ~4% of would-be findings and
+leaves the shipped z bars unchanged.
+
 Hot claims queue in the same `insights` table with `tier = 'hot'` (migration 022) and expire
 after 30 minutes instead of a day: a fifteen-minute move posted hours later is no longer hot.
 An item rests 4 hours between hot cards, the channel backstop is
