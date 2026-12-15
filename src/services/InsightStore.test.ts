@@ -24,7 +24,7 @@ function resetScanGuard(): void {
 
 /** The private guard that keeps a tick from rescanning a capture or bucket twice. */
 function resetHotGuard(): void {
-  (InsightStore as unknown as { lastHotCapture: string | null }).lastHotCapture = null;
+  (InsightStore as unknown as { lastHotBucket: string | null }).lastHotBucket = null;
 }
 
 /**
@@ -695,6 +695,53 @@ describe('InsightStore.produceHot', () => {
     });
   });
 
+  it('scans a completed bucket once, however many captures land in it, and again when it rolls', async () => {
+    const stats = [
+      hotStat(11, 0.0849),
+      ...[-0.004, -0.003, -0.002, -0.001, 0.001, 0.002, 0.003, 0.004, 0.005, 0.006].map(
+        (ret, index) => hotStat(12 + index, ret),
+      ),
+    ];
+    const names = [{ item_id: 11, name: 'Iron ore' }];
+
+    route({
+      hotStats: stats,
+      itemNames: names,
+      hotLatest: new Date('2026-12-12T14:30:00.000Z'),
+    });
+    await expect(InsightStore.produceHot(new Date('2026-12-12T14:32:00.000Z'))).resolves.toMatchObject(
+      { scanned: true },
+    );
+
+    route({
+      hotStats: stats,
+      itemNames: names,
+      hotLatest: new Date('2026-12-12T14:36:00.000Z'),
+    });
+    await expect(InsightStore.produceHot(new Date('2026-12-12T14:38:00.000Z'))).resolves.toEqual({
+      scanned: false,
+      queued: 0,
+      stale: false,
+    });
+
+    route({
+      hotStats: stats,
+      itemNames: names,
+      hotLatest: new Date('2026-12-12T14:45:00.000Z'),
+    });
+    await expect(InsightStore.produceHot(new Date('2026-12-12T14:46:00.000Z'))).resolves.toMatchObject(
+      { scanned: true },
+    );
+
+    const untils = queryMock.mock.calls
+      .filter(([sql]) => String(sql).includes('date_bin'))
+      .map(([, params]) => (params as unknown[])[1]);
+    expect(untils).toEqual([
+      new Date('2026-12-12T14:30:00.000Z'),
+      new Date('2026-12-12T14:45:00.000Z'),
+    ]);
+  });
+
   it('queues nothing when the newest snapshot is stale', async () => {
     route({ hotLatest: new Date('2026-12-12T13:00:00.000Z') });
 
@@ -708,7 +755,6 @@ describe('InsightStore.produceHot', () => {
   });
 
   it('counts the scan movers by the guard that dropped them', async () => {
-    (InsightStore as unknown as { lastHotCapture: string | null }).lastHotCapture = null;
     resetWindow();
     route({
       hotStats: [
@@ -730,7 +776,7 @@ describe('InsightStore.produceHot', () => {
 
   it('keeps every spelling of a flat zero return out of the cross-section', async () => {
     for (const flat of ['0', '0.000', '-0', '0e3']) {
-      (InsightStore as unknown as { lastHotCapture: string | null }).lastHotCapture = null;
+      (InsightStore as unknown as { lastHotBucket: string | null }).lastHotBucket = null;
       route({
         hotStats: [
           hotStat(11, 0.0849),

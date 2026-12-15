@@ -147,7 +147,9 @@ export class SnapshotRepository {
    * Snapshots collapse to the last ask of each `bucketMinutes`-wide bucket, returns are
    * read between consecutive buckets a item actually has, and the newest
    * bucket's return is reported beside the median and IQR half-width of the
-   * trailing returns: one row per item, ready for the hot detector. The IQR
+   * trailing returns: one row per item, ready for the hot detector. The window
+   * is half-open, `[since, until)`: a capture at `until` belongs to the bucket
+   * that is still filling, which is not a finished fact. The IQR
    * replaces the MAD because a series that sits flat in most buckets has a
    * zero MAD and could never claim, while its IQR is zero only when more than
    * half its returns sit on one value. An item with fewer than two buckets has
@@ -167,7 +169,7 @@ export class SnapshotRepository {
                 date_bin(make_interval(secs => $3 * 60), captured_at, TIMESTAMPTZ '2000-01-01') AS bk,
                 ask
          FROM price_snapshots
-         WHERE captured_at >= $1 AND captured_at <= $2 AND ask > 0
+         WHERE captured_at >= $1 AND captured_at < $2 AND ask > 0
          ORDER BY item_id, bk, captured_at DESC
        ), r AS (
          SELECT item_id, bk, ask,

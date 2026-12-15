@@ -189,12 +189,24 @@ function startOfUtcDay(now: Date): Date {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
 }
 
+/**
+ * The end of the newest hot bucket that has closed, which is the start of the
+ * one still filling.
+ *
+ * The detector reads whole buckets, so a bucket that is still open is not a
+ * fact yet: it holds one or more captures of a move that may still change.
+ */
+function completedBucketEnd(now: Date): Date {
+  const bucketMs = HOT_BUCKET_MINUTES * 60_000;
+  return new Date(Math.floor(now.getTime() / bucketMs) * bucketMs);
+}
+
 export class InsightStore {
   /** The newest day this process has already queued, so a tick does not queue it twice. */
   private static scannedDay: string | null = null;
 
-  /** The newest snapshot capture already scanned hot, so a tick does not rescan it. */
-  private static lastHotCapture: string | null = null;
+  /** The newest completed bucket already scanned hot, so a tick does not rescan it. */
+  private static lastHotBucket: string | null = null;
 
   /**
    * Queue the claims the features of the last completed day make.
@@ -223,12 +235,14 @@ export class InsightStore {
   }
 
   /**
-   * Queue the hot claims the newest snapshots make.
+   * Queue the hot claims the newest completed bucket makes.
    *
    * A stale newest snapshot (the collector is down) queues nothing and says
-   * so, and a capture this process already scanned is skipped. The queue's
-   * own checks do the rest: one pending row per item and pattern, and a sent
-   * row inside the hot cooldown keeps the item out.
+   * so, and a completed bucket this process already scanned is skipped: the
+   * captures inside one bucket are the same quarter hour, so rescanning on
+   * each of them would only repeat the same answer. The queue's own checks do
+   * the rest: one pending row per item and pattern, and a sent row inside the
+   * hot cooldown keeps the item out.
    */
   static async produceHot(
     now = new Date(),
@@ -238,18 +252,19 @@ export class InsightStore {
       return { scanned: false, queued: 0, stale: true };
     }
 
-    const captureKey = latest.toISOString();
-    if (InsightStore.lastHotCapture === captureKey) {
+    const until = completedBucketEnd(now);
+    const bucketKey = until.toISOString();
+    if (InsightStore.lastHotBucket === bucketKey) {
       return { scanned: false, queued: 0, stale: false };
     }
 
-    const { found, diagnostics } = await InsightStore.hotFindings(now, latest);
+    const { found, diagnostics } = await InsightStore.hotFindings(now, until);
     InsightStore.recordHotDiagnostics(diagnostics);
     let queued = 0;
     for (const entry of found) {
       if (await InsightStore.insertHot(entry, now)) queued += 1;
     }
-    InsightStore.lastHotCapture = captureKey;
+    InsightStore.lastHotBucket = bucketKey;
     return { scanned: true, queued, stale: false };
   }
 
@@ -263,7 +278,7 @@ export class InsightStore {
     const latest = await SnapshotRepository.latestSnapshotAt();
     if (latest === null || now.getTime() - latest.getTime() > HOT_STALE_MS) return [];
 
-    const { found } = await InsightStore.hotFindings(now, latest);
+    const { found } = await InsightStore.hotFindings(now, completedBucketEnd(now));
     return found
       .map((entry) => ({
         itemId: entry.finding.itemId,
@@ -284,14 +299,14 @@ export class InsightStore {
    */
   private static async hotFindings(
     now: Date,
-    latest: Date,
+    until: Date,
   ): Promise<{
     found: Array<{ finding: HotFinding; subject: HotSubject }>;
     diagnostics: HotDiagnostics;
   }> {
     const rows = await SnapshotRepository.hotMoveStats(
-      new Date(latest.getTime() - HOT_BASELINE_MS),
-      latest,
+      new Date(until.getTime() - HOT_BASELINE_MS),
+      until,
       HOT_BUCKET_MINUTES,
     );
     const stats: HotMoveStat[] = rows.map((row) => ({
