@@ -14,6 +14,8 @@ referenced here; it keeps its own history.
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-15
+
 ### Added
 
 - Hot insights: a sell-price move that is unusual for its item and against the items moving right
@@ -36,6 +38,19 @@ referenced here; it keeps its own history.
   say `price range`, volume rates say `units a day`, and hot cards keep the same absolute-first
   shape (`up 8% in 15 minutes · far larger than its usual 15-minute move`), with the bucket label
   read from the detector's bucket width (`HOT_BUCKET_MINUTES`), never re-typed in the card.
+- Daily insights: the picker now takes the best finding of each pattern first, so
+  `timeline_event` and `isolated_move` can post — previously the first pattern in queue order
+  took the only daily slot.
+- Hot insights: scans run on the newest completed 15-minute bucket instead of every capture,
+  and moves under 3% do not post even when statistically unusual.
+
+### Fixed
+
+- Insight scans are marked done only after their work succeeds, and a failing tick is counted
+  as failed, so a transient error retries on the next tick instead of losing the day.
+
+Docs: `docs/MARKET-INSIGHTS.md` and `docs/DEFERRED.md` describe the hot tier, the picker and
+the retention rules; `docs/ROADMAP.md` records this release.
 
 ## [1.10.1] - 2026-12-12
 
