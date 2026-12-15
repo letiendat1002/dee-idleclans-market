@@ -102,7 +102,7 @@ PROJECT-RULES: idle-clans (this file loaded the project rules)
   (the ledger). ROADMAP wins over a restored todo list. Open the session *in this repo*,
   otherwise this file never loads.
 - **Checker:**
-  `bash /home/letiendat1002/workspace/personal/opencode-manage-knowledge/scripts/check-knowledge.sh --root . --declaration .omo-project.json --profile /home/letiendat1002/workspace/personal/opencode-manage-knowledge/profiles/idle-clans-repo.txt --declares 'if it disagrees with this file' --baseline 'progress.md'`
+  `bash "$KB/scripts/check-knowledge.sh" --root . --declaration .omo-project.json --profile "$KB/profiles/idle-clans-repo.txt" --declares 'if it disagrees with this file' --baseline 'progress.md'` (set `KB` to your opencode-manage-knowledge checkout)
 - **Baseline / pre-existing red:** write it to `internal/BASELINE-<branch>.md`, never only in chat.
 - **Permission grants:** record them in `internal/USER-TASKS.md` - a grant is session state and dies with the process.
 - **Discord:** use the `discord-cli` skill (global, stdlib REST script) instead of the discord MCP server, which is disabled.
