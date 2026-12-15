@@ -32,10 +32,12 @@ export interface HotSubject {
   foundAt: Date;
   /** The newest sell price, in whole gold. */
   price: number;
-  /** The newest 15-minute sell-price return. */
+  /** The newest bucket's sell-price return. */
   ret: number;
   /** The move against the item's own trailing returns, in robust z. */
   robustZ: number;
+  /** The width of the bucket the move was read on, in minutes. */
+  windowMinutes: number;
   /** The daily trade-average context, or null when no feature row exists. */
   context: { tradeAvg: number; rangePos: number | null; windowDays: number } | null;
 }

@@ -5,7 +5,7 @@
  *
  *   npx tsx scripts/insight-hot-measure.ts [--days 28]
  *
- * Read-only by construction: one `SELECT` of the 15-minute bucketed ask series,
+ * Read-only by construction: one `SELECT` of the bucketed ask series,
  * no transaction, no lock, no write. The repo `.env` points at production, so
  * `DATABASE_URL` must be exported by the caller before this runs.
  *
@@ -22,7 +22,11 @@
  */
 import { closePool, pool } from '../src/db/pool.js';
 import { median } from '../src/domain/insight/stats.js';
-import { detectHotMoves, type HotMoveStat } from '../src/domain/insight/hotPatterns.js';
+import {
+  HOT_BUCKET_MINUTES,
+  detectHotMoves,
+  type HotMoveStat,
+} from '../src/domain/insight/hotPatterns.js';
 
 /** One 15-minute bucket of one item: the last sell price of the bucket. */
 interface BucketPoint {
@@ -104,16 +108,16 @@ async function loadSeries(days: number): Promise<Series[]> {
     await client.query("SET statement_timeout = '600s'");
     res = await client.query<{ item_id: number; bk: Date | string; ask: string | number }>(
       `SELECT item_id, bk, ask FROM (
-         SELECT DISTINCT ON (item_id, date_bin('15 minutes', captured_at, TIMESTAMPTZ '2000-01-01'))
+         SELECT DISTINCT ON (item_id, date_bin(make_interval(secs => $2 * 60), captured_at, TIMESTAMPTZ '2000-01-01'))
                 item_id,
-                date_bin('15 minutes', captured_at, TIMESTAMPTZ '2000-01-01') AS bk,
+                date_bin(make_interval(secs => $2 * 60), captured_at, TIMESTAMPTZ '2000-01-01') AS bk,
                 ask
          FROM price_snapshots
          WHERE captured_at >= NOW() - ($1 * INTERVAL '1 day') AND ask > 0
          ORDER BY item_id, bk, captured_at DESC
        ) s
        ORDER BY item_id, bk`,
-      [days],
+      [days, HOT_BUCKET_MINUTES],
     );
   } finally {
     client.release();

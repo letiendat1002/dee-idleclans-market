@@ -30,6 +30,7 @@ import type { FeatureRow } from '../domain/insight/features.js';
 import { cooldownMs } from '../domain/insight/select.js';
 import { SIGNIFICANCE_SCALE, type Claim, type PricePattern } from '../domain/insight/patterns.js';
 import {
+  HOT_BUCKET_MINUTES,
   evaluateHotMoves,
   type HotClaim,
   type HotDiagnostics,
@@ -173,8 +174,13 @@ function toHotQueued(row: InsightDbRow): HotQueuedInsight {
     claim: body.claim,
     foundAt: new Date(row.window_end as string | Date),
     score: Number(row.score),
-    // The body round-trips through JSON, so its dates arrive as strings.
-    subject: { ...body.subject, foundAt: new Date(body.subject.foundAt) },
+    // The body round-trips through JSON, so its dates arrive as strings; a
+    // row queued before the subject carried its bucket width reads as today's.
+    subject: {
+      ...body.subject,
+      foundAt: new Date(body.subject.foundAt),
+      windowMinutes: body.subject.windowMinutes ?? HOT_BUCKET_MINUTES,
+    },
   };
 }
 
@@ -286,6 +292,7 @@ export class InsightStore {
     const rows = await SnapshotRepository.hotMoveStats(
       new Date(latest.getTime() - HOT_BASELINE_MS),
       latest,
+      HOT_BUCKET_MINUTES,
     );
     const stats: HotMoveStat[] = rows.map((row) => ({
       itemId: Number(row.item_id),
@@ -323,6 +330,7 @@ export class InsightStore {
           price: finding.lastAsk,
           ret: finding.claim.ret,
           robustZ: finding.claim.robustZ,
+          windowMinutes: HOT_BUCKET_MINUTES,
           context:
             feature && feature.price !== null
               ? {

@@ -78,8 +78,8 @@ describe('the card text', () => {
   it('renders the pinned range_low card character for character', () => {
     expect(textOf(finding('range_low'), subject())).toBe(
       'Iron ore — 8 Nov\n' +
-        '**Lowest in 30 days**\n' +
-        '**48g** trade average · bottom 4% of its 30-day range',
+        '**Lowest trade average in 30 days**\n' +
+        '**48g** trade average · in the bottom 4% of its 30-day price range',
     );
   });
 
@@ -92,16 +92,16 @@ describe('the card text', () => {
   it('names the top of the range when the price sits high in it', () => {
     expect(textOf(finding('range_high'), subject({ rangePos: 0.96 }))).toBe(
       'Iron ore — 8 Nov\n' +
-        '**Highest in 30 days**\n' +
-        '**48g** trade average · top 4% of its 30-day range',
+        '**Highest trade average in 30 days**\n' +
+        '**48g** trade average · in the top 4% of its 30-day price range',
     );
   });
 
   it('renders the pinned percentile card character for character', () => {
     expect(textOf(finding('percentile'), subject())).toBe(
       'Iron ore — 8 Nov\n' +
-        '**Lowest 10% in 30 days**\n' +
-        '**48g** trade average · 96% of its 30-day prices were higher',
+        '**Lowest 10% of its 30-day trade averages**\n' +
+        '**48g** trade average · 96% of its 30-day trade averages were higher',
     );
   });
 
@@ -115,8 +115,31 @@ describe('the card text', () => {
     ).toBe(
       'Iron ore — 8 Nov\n' +
         '**Trade average fell**\n' +
-        '**48g** trade average · 3,120 a day over the previous six days',
+        '**48g** trade average · fell 20% · about 3,120 units a day over the previous six days',
     );
+  });
+
+  it('leads an isolated move with its absolute size, never a printed multiple', () => {
+    const cases: Array<[number, string]> = [
+      [2.6, 'larger than its usual daily move'],
+      [8, 'far larger than its usual daily move'],
+      [100, 'exceptionally larger than its usual daily move'],
+    ];
+
+    for (const [multiple, words] of cases) {
+      const text = textOf(finding('isolated'), subject({ multiple, ret: -0.05 }));
+
+      expect(text, `multiple ${multiple}`).toContain(`fell 5% · ${words}`);
+      expect(text, `multiple ${multiple}`).not.toContain('×');
+      expect(text, `multiple ${multiple}`).not.toContain(`${multiple}×`);
+    }
+  });
+
+  it('keeps two decimals on a sub-1% isolated move instead of rounding it to zero', () => {
+    const text = textOf(finding('isolated'), subject({ multiple: 50, ret: -0.0042 }));
+
+    expect(text).toContain('fell 0.42%');
+    expect(text).not.toContain('fell 0%');
   });
 
   it('renders three non-empty lines and no footer for every claim kind', () => {
@@ -341,7 +364,8 @@ describe('renderHot', () => {
       foundAt: FOUND_AT,
       price: 115,
       ret: 0.08,
-      robustZ: 5.4,
+      robustZ: 54,
+      windowMinutes: 15,
       context: { tradeAvg: 48, rangePos: 0.04, windowDays: 30 },
       ...overrides,
     };
@@ -353,11 +377,27 @@ describe('renderHot', () => {
     expect(data.title).toBe('Iron ore — 12:00 UTC');
     expect(data.description).toContain('**Sell price rose**');
     expect(data.description).toContain(
-      '**115g** sell price · up 8% in 15 minutes · 5.4× its usual 15-minute move',
+      '**115g** sell price · up 8% in 15 minutes · far larger than its usual 15-minute move',
     );
     expect(data.description).toContain('<:');
-    expect(data.description).toContain('-# trade avg 48g · bottom 4% of its 30-day range');
+    expect(data.description).toContain(
+      '-# trade avg 48g · in the bottom 4% of its 30-day price range',
+    );
     expect(data.description).not.toMatch(/\bask\b|\bbid\b/i);
+  });
+
+  it('never prints the robust z as a price multiple, however large it is', () => {
+    const data = renderHot(hotSubject({ robustZ: 100 })).embeds[0].toJSON();
+
+    expect(data.description).toContain('far larger than its usual 15-minute move');
+    expect(data.description).not.toContain('×');
+    expect(data.description).not.toContain('100');
+  });
+
+  it('prints the bucket the subject was read on, never a re-typed width', () => {
+    const data = renderHot(hotSubject({ windowMinutes: 60 })).embeds[0].toJSON();
+
+    expect(data.description).toContain('up 8% in 1 hour · far larger than its usual 1-hour move');
   });
 
   it('reads a falling sell price in the past tense', () => {

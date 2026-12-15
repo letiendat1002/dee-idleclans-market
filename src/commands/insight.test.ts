@@ -399,7 +399,7 @@ describe('/insight preview', () => {
     const embeds = repliedEmbeds(call);
     expect(embeds).toHaveLength(1);
     expect(embeds[0].toJSON().title).toBe('Iron ore — 26 Nov');
-    expect(embeds[0].toJSON().description).toContain('**Lowest in 29 days**');
+    expect(embeds[0].toJSON().description).toContain('**Lowest trade average in 29 days**');
     expect(await repliedText(call)).toBe('1 item eligible · 1 card today.');
   });
 
