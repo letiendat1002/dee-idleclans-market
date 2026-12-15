@@ -92,3 +92,17 @@ Refresh recipe (verified 2026-11-17 at 940 nodes / 2116 edges / 76 communities):
 - `graph.html` only regenerates on `graphify update` or `graphify export html`; after a manual label
   fix, run the export or the visual index disagrees with `graph.json`.
 - `manifest.json` is flat -- every top-level key is a file path. Do not add metadata keys.
+
+## Agent workflow rules (moved out of the global AGENTS.md, 2026-12-15)
+
+PROJECT-RULES: idle-clans (this file loaded the project rules)
+
+- **Resume after a compaction:** read `docs/ROADMAP.md` §4 first - it points on to
+  `docs/ARCHITECTURE.md` and the active track doc - plus `.superpowers/sdd/*/progress.md`
+  (the ledger). ROADMAP wins over a restored todo list. Open the session *in this repo*,
+  otherwise this file never loads.
+- **Checker:**
+  `bash "$KB/scripts/check-knowledge.sh" --root . --declaration .omo-project.json --profile "$KB/profiles/idle-clans-repo.txt" --declares 'if it disagrees with this file' --baseline 'progress.md'` (set `KB` to your opencode-manage-knowledge checkout)
+- **Baseline / pre-existing red:** write it to `internal/BASELINE-<branch>.md`, never only in chat.
+- **Permission grants:** record them in `internal/USER-TASKS.md` - a grant is session state and dies with the process.
+- **Discord:** use the `discord-cli` skill (global, stdlib REST script) instead of the discord MCP server, which is disabled.
