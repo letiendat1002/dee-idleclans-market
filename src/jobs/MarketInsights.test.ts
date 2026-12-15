@@ -266,7 +266,7 @@ describe('MarketInsights.tick', () => {
     const payload = sentPayload(send);
     expect(payload.flags).toBe(4096);
     expect(payload.embeds[0].toJSON().title).toBe('Item 1 — 26 Nov');
-    expect(payload.embeds[0].toJSON().description).toContain('**Lowest in 29 days**');
+    expect(payload.embeds[0].toJSON().description).toContain('**Lowest trade average in 29 days**');
   });
 
   it('posts nothing on a second tick of the same day', async () => {

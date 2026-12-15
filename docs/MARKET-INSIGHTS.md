@@ -83,17 +83,32 @@ State claim (`range_low`, `rangePos = 0.04`):
 
 ```text
 Iron ore — 29 Nov
-**Lowest in 30 days**
-**48g** trade average · bottom 4% of its 30-day range
+**Lowest trade average in 30 days**
+**48g** trade average · in the bottom 4% of its 30-day price range
 ```
 
-Event claim (`isolated`, `multiple = 2.4`, `ret < 0`):
+Event claim (`isolated`, `multiple = 2.4`, `ret = -0.05`):
 
 ```text
 Iron ore — 29 Nov
 **Trade average fell**
-**48g** trade average · 2.4× its usual move
+**48g** trade average · fell 5% · larger than its usual daily move
 ```
+
+How the numbers are printed (`insightCard.ts`, the format `VOICE.md` §State or event states):
+
+- **Absolute before relative.** An event leads with the move's own size (`fell 5%`, two decimals
+  under 1% so a small move never reads as `0%`); the comparison to usual comes second, in words.
+- **No printed ratio, no `×`, no sigma.** `multiple` is sigmas of the item's market-adjusted
+  fluctuation (`features.ts`) and the hot `robustZ` is sigmas against trailing 15-minute returns
+  (`hotPatterns.ts`); printing either as `100×` read as a price multiplied a hundredfold. The words
+  saturate instead: `larger` (multiple ≥ 2), `far larger` (≥ 5; every shipped hot card, whose bar is
+  z ≥ 8), `exceptionally larger` (≥ 15) — always naming the referent, `its usual daily move` or
+  `its usual 15-minute move`.
+- **Every percent names what it is a percent of.** A range position is `in the bottom 4% of its
+  30-day price range` (a share of the observed low-to-high span, `rangePos`); a percentile is
+  `96% of its 30-day trade averages were higher`. A volume rate names its unit and its span:
+  `about 3,120 units a day over the previous six days`.
 
 ## Selection
 

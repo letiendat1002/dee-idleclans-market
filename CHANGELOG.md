@@ -30,6 +30,11 @@ referenced here; it keeps its own history.
   (bars moveZ 8 / crossZ 5) instead of the MAD, which was zero for items flat in most buckets
   and silenced the tier on ordinary days. Detector rejections are counted in the perf summary
   (`insight.hot.*`).
+- Market insight cards: numbers lead with the absolute move (`fell 5% · far larger than its usual
+  daily move`) instead of a printed `×` multiple, which readers took for a price multiple — the
+  daily multiple and the hot robust z are sigmas, not multiples of anything. Range positions now
+  say `price range`, volume rates say `units a day`, and hot cards keep the same absolute-first
+  shape (`up 8% in 15 minutes · far larger than its usual 15-minute move`).
 
 ## [1.10.1] - 2026-12-12
 

@@ -31,12 +31,14 @@ this vocabulary: it reads trade averages and its title is the item and the day i
 ## State or event
 
 Two kinds of fact, two shapes, and the item never repeats in the body. A **state** is still true
-now: line one is how long it has been true (`**Lowest in 30 days**`), line two the evidence
-(`**48g** trade average · bottom 4% of its 30-day range`).
-An **event** is a statement about a closed window: past tense, the move and its size against the
-item's own normal (`**Trade average fell**` / `**48g** trade average · 2.6× its usual move`). The day
-is the title's, printed once. Never print a ratio the reader has to divide, and never dress an event
-as a state.
+now: line one is how long it has been true (`**Lowest trade average in 30 days**`), line two the
+evidence (`**48g** trade average · in the bottom 4% of its 30-day price range`).
+An **event** is a statement about a closed window: past tense, the move's absolute size first, then
+its size against the item's own normal in words (`**Trade average fell**` /
+`**48g** trade average · fell 5% · larger than its usual daily move`). The day
+is the title's, printed once. Never print a ratio: no `×`, no sigma, because `100×` beside a price
+reads as the price multiplied a hundredfold, and the reader should never have to divide. Never
+dress an event as a state.
 
 **Listed depth is not trade.** `1,000 units for sale` is the depth at the lowest sell price;
 `traded` means units that changed hands, a different unit. Never say "trades" or "traded" about a
