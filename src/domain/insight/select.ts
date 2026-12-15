@@ -24,7 +24,7 @@ const HOUR_MS = 3_600_000;
  */
 const COOLDOWN_MS = { state: 72 * HOUR_MS, event: 24 * HOUR_MS };
 
-/** The patterns in the order the picker takes one from each. */
+/** The patterns in queue order: the tie-break of a round and the order of its heads. */
 const PATTERN_ORDER: PricePattern[] = [
   'history_position',
   'isolated_move',

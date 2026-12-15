@@ -160,7 +160,7 @@ function headline(finding: Finding, subject: InsightSubject): string {
 
 /**
  * Line 2: the evidence behind the fact -- the price, then the move's size or
- * the share, and the volume baseline an event was measured against.
+ * the share.
  */
 function evidence(finding: Finding, subject: InsightSubject): string {
   const { kind } = finding.claim;

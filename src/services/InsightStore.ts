@@ -195,6 +195,10 @@ function startOfUtcDay(now: Date): Date {
  *
  * The detector reads whole buckets, so a bucket that is still open is not a
  * fact yet: it holds one or more captures of a move that may still change.
+ *
+ * The floor is on the Unix epoch grid, which agrees with SQL `date_bin`'s
+ * 2000-01-01 origin only while the bucket width divides a UTC day; at
+ * `HOT_BUCKET_MINUTES = 15` it does.
  */
 function completedBucketEnd(now: Date): Date {
   const bucketMs = HOT_BUCKET_MINUTES * 60_000;

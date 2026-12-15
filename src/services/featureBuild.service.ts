@@ -26,20 +26,11 @@ import {
   windowEndingAt,
   type FeatureRow,
 } from '../domain/insight/features.js';
+import { PERIODS } from '../domain/insight/scan.js';
 import { MIN_BUCKETS_ANY } from '../domain/insight/patterns.js';
 import { createLogger } from '../utils/logger.js';
 
 const logger = createLogger('FEATURE-BUILD');
-
-/**
- * The periods that are built, in the order they are built.
- *
- * Only the daily window has a reader: the insight scan reads `PERIODS` from
- * `domain/insight/scan.ts`, which is `30d`. The weekly `1y` rows had no reader,
- * so they are not built; the ingest still stores the `1y` buckets, and the rows
- * already in the table stay there.
- */
-const PERIODS: Period[] = ['30d'];
 
 /** How many items one batch holds. */
 const ITEM_BATCH = 50;
