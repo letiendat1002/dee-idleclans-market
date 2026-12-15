@@ -371,6 +371,7 @@ export class InsightStore {
       ['insight.hot.rejected_thin_baseline', diagnostics.thinBaseline],
       ['insight.hot.rejected_flat_baseline', diagnostics.flatBaseline],
       ['insight.hot.rejected_move_z', diagnostics.moveZFail],
+      ['insight.hot.rejected_move_floor', diagnostics.moveFloorFail],
       ['insight.hot.rejected_cross_z', diagnostics.crossZFail],
       ['insight.hot.rejected_sign_mismatch', diagnostics.signMismatch],
     ];
