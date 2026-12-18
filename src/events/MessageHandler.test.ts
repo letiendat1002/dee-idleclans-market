@@ -1,12 +1,19 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { MessageCreateOptions } from 'discord.js';
 
-const { logger } = vi.hoisted(() => ({
+const { logger, latestQuote, latestQuoteAt, recentlySeenItemIds } = vi.hoisted(() => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+  latestQuote: vi.fn(),
+  latestQuoteAt: vi.fn(),
+  recentlySeenItemIds: vi.fn(),
 }));
 
 vi.mock('../utils/logger.js', () => ({
   createLogger: () => logger,
+}));
+
+vi.mock('../services/SnapshotStore.js', () => ({
+  SnapshotStore: { latestQuote, latestQuoteAt, recentlySeenItemIds },
 }));
 
 import {
@@ -16,6 +23,11 @@ import {
   type MentionClient,
   type MentionSource,
 } from './MessageHandler.js';
+
+interface ShowcaseEmbed {
+  description?: string;
+  footer?: { text?: string };
+}
 
 /** The bot account the handler compares mentions against. */
 const BOT_USER = { id: 'bot-1' };
@@ -51,9 +63,27 @@ function fakeMessage(options: MessageOptions = {}): {
   };
 }
 
+/** The embed of the last showcase reply. */
+function lastShowcaseEmbed(reply: ReturnType<typeof fakeMessage>['reply']): ShowcaseEmbed {
+  const payload = reply.mock.calls.at(-1)?.[0] as MessageCreateOptions | undefined;
+  const embed = payload?.embeds?.[0] as unknown as { toJSON(): ShowcaseEmbed } | undefined;
+  if (!embed) throw new Error('no embed in the showcase reply');
+  return embed.toJSON();
+}
+
 describe('MessageHandler', () => {
   beforeEach(() => {
+    vi.clearAllMocks();
     process.env.DISCORD_CLIENT_ID = '1234567890';
+    latestQuote.mockResolvedValue({
+      itemId: 275,
+      ask: 117,
+      bid: 108,
+      askVolume: 93615,
+      bidVolume: 65776,
+    });
+    latestQuoteAt.mockResolvedValue(new Date(Date.UTC(2026, 11, 18, 3, 47)));
+    recentlySeenItemIds.mockResolvedValue(new Set([275]));
   });
 
   it('replies publicly to a mention of the bot', async () => {
@@ -168,6 +198,100 @@ describe('MessageHandler', () => {
       vi.useRealTimers();
     }
   });
+
+  it('shows the current Cursed flax quote from the newest snapshot', async () => {
+    const handler = new MessageHandler(CLIENT);
+    const { message, reply } = fakeMessage();
+
+    await handler.handleMessage(message);
+
+    const embed = lastShowcaseEmbed(reply);
+    expect(latestQuote).toHaveBeenCalledWith(275);
+    expect(latestQuoteAt).toHaveBeenCalledWith(275);
+    expect(embed.description).toContain('**Sample · Cursed flax**');
+    expect(embed.description).toContain('Sell price **117g** · 93,615 units');
+    expect(embed.description).toContain('Buy order **108g** · 65,776 units');
+    expect(embed.footer?.text).toBe('Sell prices · snapshot 03:47 UTC');
+  });
+
+  it.each([
+    ['the quote is missing', null, new Date(Date.UTC(2026, 11, 18, 3, 47)), new Set([275])],
+    ['the capture time is missing', { itemId: 275, ask: 117 }, null, new Set([275])],
+    [
+      'the item missed the last two polls',
+      { itemId: 275, ask: 117 },
+      new Date(Date.UTC(2026, 11, 18, 3, 47)),
+      new Set<number>(),
+    ],
+  ])('leaves out the sample when %s', async (_case, quote, capturedAt, seen) => {
+    latestQuote.mockResolvedValue(quote);
+    latestQuoteAt.mockResolvedValue(capturedAt);
+    recentlySeenItemIds.mockResolvedValue(seen);
+    const handler = new MessageHandler(CLIENT);
+    const { message, reply } = fakeMessage();
+
+    await handler.handleMessage(message);
+
+    const embed = lastShowcaseEmbed(reply);
+    expect(embed.description).not.toContain('**Sample · Cursed flax**');
+    expect(embed.description).not.toContain('117g');
+    expect(embed.footer).toBeUndefined();
+  });
+
+  it('prints only the side that has an order', async () => {
+    latestQuote.mockResolvedValue({
+      itemId: 275,
+      ask: 0,
+      askVolume: 0,
+      bid: 108,
+      bidVolume: 65776,
+    });
+    const handler = new MessageHandler(CLIENT);
+    const { message, reply } = fakeMessage();
+
+    await handler.handleMessage(message);
+
+    const embed = lastShowcaseEmbed(reply);
+    expect(embed.description).toContain('**Sample · Cursed flax**');
+    expect(embed.description).not.toContain('Sell price');
+    expect(embed.description).toContain('Buy order **108g** · 65,776 units');
+    expect(embed.footer?.text).toBe('Sell prices · snapshot 03:47 UTC');
+  });
+
+  it('leaves out the sample when neither side has an order', async () => {
+    latestQuote.mockResolvedValue({
+      itemId: 275,
+      ask: 0,
+      askVolume: 0,
+      bid: 0,
+      bidVolume: 0,
+    });
+    const handler = new MessageHandler(CLIENT);
+    const { message, reply } = fakeMessage();
+
+    await handler.handleMessage(message);
+
+    const embed = lastShowcaseEmbed(reply);
+    expect(embed.description).not.toContain('**Sample · Cursed flax**');
+    expect(embed.footer).toBeUndefined();
+  });
+
+  it('still posts the static showcase when the sample read fails', async () => {
+    latestQuote.mockRejectedValue(new Error('connection lost'));
+    const handler = new MessageHandler(CLIENT);
+    const { message, reply } = fakeMessage();
+
+    await handler.handleMessage(message);
+
+    const embed = lastShowcaseEmbed(reply);
+    expect(embed.description).toContain('**What it answers**');
+    expect(embed.description).not.toContain('**Sample · Cursed flax**');
+    expect(embed.footer).toBeUndefined();
+    expect(logger.warn).toHaveBeenCalledWith(
+      'showcase sample unavailable',
+      expect.objectContaining({ error: 'connection lost' }),
+    );
+  });
 });
 
 describe('showcase content', () => {
@@ -181,6 +305,9 @@ describe('showcase content', () => {
     expect(embed.description).toContain('`/watch`');
     expect(embed.description).toContain('`/digest`');
     expect(embed.description).toContain('notable moves in your channel');
+    expect(embed.description).toContain(
+      'Server admins can run `/digest add` to choose where the digest posts.',
+    );
     expect(embed.description).toContain('same 2-minute snapshot');
   });
 

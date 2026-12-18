@@ -170,6 +170,18 @@ export function priceFooter(snapshotAt: Date | null): string {
     : `Sell prices · snapshot ${formatUtcClock(snapshotAt)} UTC`;
 }
 
+/** One side of the book: its price with the units sitting at it when known. */
+export function quoteSide(
+  price: number | null | undefined,
+  volume: number | null | undefined,
+): string | null {
+  if (price === null || price === undefined || price <= 0) return null;
+  if (volume === null || volume === undefined) return `**${formatMoney(price)}**`;
+
+  const count = `${volume.toLocaleString('en-US')} ${volume === 1 ? 'unit' : 'units'}`;
+  return `**${formatMoney(price)}** · ${count}`;
+}
+
 /**
  * One line of the game's trade averages: prices that traded, not asks.
  *
