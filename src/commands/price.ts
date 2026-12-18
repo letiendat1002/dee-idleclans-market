@@ -33,8 +33,8 @@ import { answerRefusal } from '../ui/guard.js';
 import {
   COLORS,
   brandAuthor,
-  formatMoney,
   priceFooter,
+  quoteSide,
   selfAvatar,
   tradeAverageText,
 } from '../ui/theme.js';
@@ -49,16 +49,6 @@ export const builder = new SlashCommandBuilder()
   .addStringOption((opt) =>
     opt.setName('item').setDescription('Item name').setRequired(true).setAutocomplete(true),
   );
-
-/** A side of the market: a price, and how many units sit at it when known. */
-function side(price: number | null | undefined, volume: number | null | undefined): string | null {
-  if (price === null || price === undefined || price <= 0) return null;
-  if (volume === null || volume === undefined) return `**${formatMoney(price)}**`;
-
-  const count = `${volume.toLocaleString('en-US')} ${volume === 1 ? 'unit' : 'units'}`;
-
-  return `**${formatMoney(price)}** · ${count}`;
-}
 
 /** A card and whether it stands behind a quote: a muted card cannot be posted. */
 interface PriceCard {
@@ -76,8 +66,8 @@ async function renderPriceCard(item: ItemRow, avatarUrl: string | null): Promise
   ]);
 
   const live = seen.has(item.itemId) ? quote : null;
-  const sell = side(live?.ask, live?.askVolume);
-  const buy = side(live?.bid, live?.bidVolume);
+  const sell = quoteSide(live?.ask, live?.askVolume);
+  const buy = quoteSide(live?.bid, live?.bidVolume);
 
   const embed = new EmbedBuilder()
     .setAuthor(brandAuthor(avatarUrl))

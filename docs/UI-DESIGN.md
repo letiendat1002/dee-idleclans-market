@@ -278,9 +278,12 @@ again.`). `/digest remove` answers with a brand embed (`Digest off — #channel`
   header read `28 Nov, 14:24 UTC`; the ledger lines keep their compact `11-25 04:38` inside the
   backticks, where two more characters would wrap a phone line.
 - **@mention showcase** — brand colour, author line, thumbnail; title `Idle Clans market intel`;
-  description names what it answers (`/price`, then `/watch` and `/digest`) and the one checkable
-  claim (every answer from the same 2-minute snapshot); three link buttons: `Add to server`,
-  `Community server`, `Source on GitHub`.
+  description opens with the current Cursed flax sample from the newest snapshot when the item
+  appeared in the last two polls and has an order (omitted when absent or the read fails), then
+  names what it answers (`/price`, then `/watch` and `/digest`), the server-admin `/digest add`
+  cue, and the one checkable claim (every answer from the same 2-minute snapshot); three link
+  buttons: `Add to server`, `Community server`, `Source on GitHub`. The footer stamps the sample
+  with its snapshot clock.
 - **help** — brand colour, author line, thumbnail = bot avatar; one field per group, commands in
   inline code, the modifier list on its own line; the last field is `Links`, holding the invite,
   the community server as `Community server` (the server's name; `PRODUCT.md` calls the same URL

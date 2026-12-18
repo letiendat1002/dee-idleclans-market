@@ -17,6 +17,7 @@ referenced here; it keeps its own history.
 ### Changed
 
 - Weekly metrics report now names the latest daily rollup day, feature and trade-bucket item coverage, distinct watcher users, and logged command days, so coverage and adoption do not hide behind row totals.
+- The public @mention showcase now opens with a live Cursed flax sample from the newest snapshot, with its snapshot clock, and names the server-admin `/digest add` setup cue; the sample is omitted when the item missed the last two polls, has no order, or the read fails.
 
 ## [1.11.0] - 2026-12-15
 
