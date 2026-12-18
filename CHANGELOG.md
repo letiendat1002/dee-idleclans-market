@@ -14,6 +14,10 @@ referenced here; it keeps its own history.
 
 ## [Unreleased]
 
+### Changed
+
+- Weekly metrics report now names the latest daily rollup day, feature and trade-bucket item coverage, distinct watcher users, and logged command days, so coverage and adoption do not hide behind row totals.
+
 ## [1.11.0] - 2026-12-15
 
 ### Added
