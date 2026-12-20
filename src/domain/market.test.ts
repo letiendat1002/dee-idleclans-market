@@ -178,6 +178,7 @@ describe('isComprehensiveSnapshot', () => {
   it('accepts a valid snapshot and null halves', () => {
     expect(isComprehensiveSnapshot(valid)).toBe(true);
     expect(isComprehensiveSnapshot({ ...valid, averages: null, book: null })).toBe(true);
+    expect(isComprehensiveSnapshot({ ...valid, fetchedAt: 8_640_000_000_000_000 })).toBe(true);
   });
 
   it.each([
