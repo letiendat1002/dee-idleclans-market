@@ -2,7 +2,7 @@ import { createLogger } from '../utils/logger.js';
 import { cacheService } from '../cache/CacheService.js';
 import { pathLabel, recordCount, recordDuration } from '../utils/metrics.js';
 import { errorMessage } from '../utils/errors.js';
-import { parseOfferBook } from '../domain/market.js';
+import { isComprehensiveSnapshot, parseOfferBook } from '../domain/market.js';
 import type {
   ComprehensiveSnapshot,
   OfferBook,
@@ -371,25 +371,29 @@ const COMPREHENSIVE_CALLS_PER_MINUTE = 20;
  * that `/price` and the digest depend on.
  */
 export async function getPriceAveragesCachedOnly(itemId: number): Promise<PriceAverages | null> {
-  const cached = await cacheService.get<ComprehensiveSnapshot>(`dee:comprehensive:${itemId}`);
-  return cached?.averages ?? null;
+  const cached = await cacheService.get<unknown>(`dee:comprehensive:${itemId}`);
+  return isComprehensiveSnapshot(cached) ? cached.averages : null;
 }
 
 /**
  * Load the combined averages + offer-book snapshot from cache or upstream.
  *
  * One payload serves both readers: `/price` reads the averages and its Offer
- * Book button reads the top ten levels. Never throws; a missing data source
+ * Book button reads the top ten levels. Cached values are validated; an
+ * invalid entry is treated as a miss. Never throws; a missing data source
  * answers `null` instead of waiting, so the poller's share of the upstream limit
  * is safe.
  */
 async function getComprehensiveCached(itemId: number): Promise<ComprehensiveSnapshot | null> {
   const key = `dee:comprehensive:${itemId}`;
 
-  const cached = await cacheService.get<ComprehensiveSnapshot>(key);
-  if (cached !== null) {
+  const cached = await cacheService.get<unknown>(key);
+  if (isComprehensiveSnapshot(cached)) {
     recordCount('cache.averages.hit');
     return cached;
+  }
+  if (cached !== null) {
+    logger.warn('comprehensive cache entry ignored', { itemId });
   }
   recordCount('cache.averages.miss');
 

@@ -111,6 +111,15 @@ function lastEmbed(editReply: ReturnType<typeof fakeHandle>['editReply']): Embed
   return embed.toJSON();
 }
 
+/** The embed of the last safeReply call. */
+function lastSafeEmbed(): EmbedJson {
+  const payload = safeReply.mock.calls.at(-1)?.[1] as Payload | undefined;
+  const embed = payload?.embeds?.[0];
+
+  if (!embed) throw new Error('no embed in the safe reply');
+  return embed.toJSON();
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   check.mockResolvedValue(undefined);
@@ -525,13 +534,13 @@ describe('/price offer book', () => {
         ],
       ),
     );
-    const { interaction, editReply } = fakeDepthClick('price:depth:46');
+    const { interaction } = fakeDepthClick('price:depth:46');
 
     await handleDepthButton(interaction);
 
-    const embed = lastEmbed(editReply);
+    const embed = lastSafeEmbed();
     expect(
-      (editReply.mock.calls.at(-1)?.[0] as unknown as { components?: unknown[] } | undefined)
+      (safeReply.mock.calls.at(-1)?.[1] as unknown as { components?: unknown[] } | undefined)
         ?.components,
     ).toBeUndefined();
     const description = embed.description ?? '';
@@ -548,11 +557,11 @@ describe('/price offer book', () => {
 
   it('names an empty sell side while showing the buy orders', async () => {
     getOfferBook.mockResolvedValue(bookSnapshot([], [{ price: 134, units: 2 }]));
-    const { interaction, editReply } = fakeDepthClick('price:depth:46');
+    const { interaction } = fakeDepthClick('price:depth:46');
 
     await handleDepthButton(interaction);
 
-    const embed = lastEmbed(editReply);
+    const embed = lastSafeEmbed();
     const description = embed.description ?? '';
     expect(description).toContain('No sell order right now.');
     expect(description).toContain('**Buy orders** (what you receive)');
@@ -563,11 +572,11 @@ describe('/price offer book', () => {
 
   it('names an empty buy side while showing the sell prices', async () => {
     getOfferBook.mockResolvedValue(bookSnapshot([{ price: 138, units: 5 }], []));
-    const { interaction, editReply } = fakeDepthClick('price:depth:46');
+    const { interaction } = fakeDepthClick('price:depth:46');
 
     await handleDepthButton(interaction);
 
-    const embed = lastEmbed(editReply);
+    const embed = lastSafeEmbed();
     const description = embed.description ?? '';
     expect(description).toContain('No buy order right now.');
     expect(description).toContain('**Sell prices** (what you pay)');
@@ -577,11 +586,11 @@ describe('/price offer book', () => {
 
   it('shows a muted card when both sides are empty', async () => {
     getOfferBook.mockResolvedValue(bookSnapshot([], []));
-    const { interaction, editReply } = fakeDepthClick('price:depth:46');
+    const { interaction } = fakeDepthClick('price:depth:46');
 
     await handleDepthButton(interaction);
 
-    const embed = lastEmbed(editReply);
+    const embed = lastSafeEmbed();
     expect(embed.description).toBe('No sell order and no buy order right now.');
     expect(embed.color).toBe(COLORS.muted);
     expect(embed.footer?.text).toBe('Offer book · fetched 11:40 UTC');
@@ -592,33 +601,34 @@ describe('/price offer book', () => {
     ['a malformed book', { book: null, fetchedAt: FETCHED_AT }],
   ])('fails closed with a warning line for %s', async (_label, snapshot) => {
     getOfferBook.mockResolvedValue(snapshot);
-    const { interaction, editReply } = fakeDepthClick('price:depth:46');
+    const { interaction } = fakeDepthClick('price:depth:46');
 
     await handleDepthButton(interaction);
 
-    expect(editReply).toHaveBeenCalledWith({
+    expect(safeReply).toHaveBeenCalledWith(interaction, {
       content: `${ICONS.warning} The offer book is unavailable right now. Try again shortly.`,
     });
   });
 
   it('tells the user when the item is gone from the catalogue', async () => {
     getById.mockResolvedValue(null);
-    const { interaction, editReply } = fakeDepthClick('price:depth:999');
+    const { interaction } = fakeDepthClick('price:depth:999');
 
     await handleDepthButton(interaction);
 
-    expect(editReply).toHaveBeenCalledWith({ content: 'That item is gone from the catalogue.' });
+    expect(safeReply).toHaveBeenCalledWith(interaction, {
+      content: 'That item is gone from the catalogue.',
+    });
     expect(getOfferBook).not.toHaveBeenCalled();
   });
 
   it('answers a rate-limit refusal through safeReply', async () => {
     check.mockRejectedValue(new DeeError('Slow down.', 'E1', ErrCodes.RATE_LIMIT));
-    const { interaction, editReply } = fakeDepthClick('price:depth:46');
+    const { interaction } = fakeDepthClick('price:depth:46');
 
     await handleDepthButton(interaction);
 
     expect(safeReply).toHaveBeenCalledWith(interaction, { content: 'Slow down.', flags: 64 });
-    expect(editReply).not.toHaveBeenCalled();
     expect(getOfferBook).not.toHaveBeenCalled();
   });
 
@@ -634,13 +644,45 @@ describe('/price offer book', () => {
 
   it('reports an unexpected failure after deferring', async () => {
     getOfferBook.mockRejectedValue(new Error('redis down'));
-    const { interaction, editReply } = fakeDepthClick('price:depth:46');
+    const { interaction } = fakeDepthClick('price:depth:46');
 
     await handleDepthButton(interaction);
 
-    expect(editReply).toHaveBeenCalledWith(
+    expect(safeReply).toHaveBeenCalledWith(
+      interaction,
       expect.objectContaining({ content: expect.stringContaining('unexpected error') }),
     );
     expect(logger.error).toHaveBeenCalled();
+  });
+
+  it.each([
+    'price:depth:',
+    'price:depth:46:extra',
+    'price:depth:abc',
+    'price:depth:-1',
+    'price:depth:9007199254740992',
+  ])('rejects the malformed custom id %s without resolving an item', async (customId) => {
+    const { interaction } = fakeDepthClick(customId);
+
+    await handleDepthButton(interaction);
+
+    expect(getById).not.toHaveBeenCalled();
+    expect(getOfferBook).not.toHaveBeenCalled();
+    expect(safeReply).toHaveBeenCalledWith(interaction, {
+      content: 'That item is gone from the catalogue.',
+    });
+  });
+
+  it('accepts the real item id 0 in an exact custom id', async () => {
+    getById.mockResolvedValue({ itemId: 0, name: 'Spruce log' });
+    const { interaction } = fakeDepthClick('price:depth:0');
+
+    await handleDepthButton(interaction);
+
+    expect(getById).toHaveBeenCalledWith(0);
+    expect(getOfferBook).toHaveBeenCalledWith(0);
+    const embed = lastSafeEmbed();
+    expect(embed.title).toBe('Spruce log — offer book');
+    expect(embed.footer?.text).toBe('Offer book · fetched 11:40 UTC');
   });
 });

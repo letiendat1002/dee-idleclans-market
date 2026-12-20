@@ -380,3 +380,73 @@ describe('IdleClansApi.getOfferBookCached', () => {
     );
   });
 });
+
+describe('IdleClansApi comprehensive cache validation', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-21T07:00:00Z'));
+    cacheGet.mockResolvedValue(null);
+    cacheSet.mockResolvedValue(undefined);
+    consumeBudget.mockResolvedValue(true);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ['a wrong schema version', { ...comprehensiveSnapshot, schemaVersion: 1 }],
+    ['a zero fetched time', { ...comprehensiveSnapshot, fetchedAt: 0 }],
+    [
+      'a malformed book',
+      { ...comprehensiveSnapshot, book: { asks: [{ price: 138, units: 1.5 }], bids: [] } },
+    ],
+    [
+      'a malformed average field',
+      { ...comprehensiveSnapshot, averages: { ...comprehensiveAverages, avg1d: '100' } },
+    ],
+  ])('treats %s in the cache as a miss and refetches', async (_label, cached) => {
+    cacheGet.mockResolvedValue(cached);
+    fetchMock.mockResolvedValue(response(comprehensivePayload));
+
+    await expect(getPriceAveragesCached(46)).resolves.toEqual(comprehensiveAverages);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(cacheSet).toHaveBeenCalledWith('dee:comprehensive:46', comprehensiveSnapshot, 300);
+  });
+
+  it('refetches the book when the cached book is malformed', async () => {
+    cacheGet.mockResolvedValue({
+      ...comprehensiveSnapshot,
+      book: { asks: [], bids: [{ price: 134, units: 1.5 }] },
+    });
+    fetchMock.mockResolvedValue(response(comprehensivePayload));
+
+    await expect(getOfferBookCached(46)).resolves.toEqual({
+      book: comprehensiveBook,
+      fetchedAt: comprehensiveFetchedAt,
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers null to the cache-only reader for an invalid envelope without fetching', async () => {
+    cacheGet.mockResolvedValue({ ...comprehensiveSnapshot, schemaVersion: 1 });
+
+    await expect(getPriceAveragesCachedOnly(46)).resolves.toBeNull();
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(consumeBudget).not.toHaveBeenCalled();
+  });
+
+  it('keeps a cached malformed-book snapshot for the depth card without fetching', async () => {
+    cacheGet.mockResolvedValue({ ...comprehensiveSnapshot, book: null });
+
+    await expect(getOfferBookCached(46)).resolves.toEqual({
+      book: null,
+      fetchedAt: comprehensiveFetchedAt,
+    });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

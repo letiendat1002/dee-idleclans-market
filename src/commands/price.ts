@@ -32,6 +32,7 @@ import {
 } from '../utils/errors.js';
 import { createLogger } from '../utils/logger.js';
 import { answerRefusal } from '../ui/guard.js';
+import { safeReply } from '../ui/reply.js';
 import {
   COLORS,
   ICONS,
@@ -228,6 +229,21 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
 }
 
 /**
+ * Parse the complete decimal item id from a `price:depth:<id>` button.
+ *
+ * An empty, non-decimal, unsafe or trailing token rejects instead of turning
+ * into item 0 or another real item.
+ */
+function depthItemId(customId: string): number | null {
+  const parts = customId.split(':');
+  if (parts.length !== 3 || parts[0] !== 'price' || parts[1] !== 'depth') return null;
+  const raw = parts[2];
+  if (raw === undefined || !/^(0|[1-9]\d*)$/.test(raw)) return null;
+  const itemId = Number(raw);
+  return Number.isSafeInteger(itemId) ? itemId : null;
+}
+
+/**
  * The Offer Book button: fetch the top ten levels of both sides and reply with the card.
  */
 export async function handleDepthButton(interaction: ButtonInteraction): Promise<void> {
@@ -244,34 +260,38 @@ export async function handleDepthButton(interaction: ButtonInteraction): Promise
   } catch (err) {
     if (await answerRefusal(interaction, err)) return;
     logger.error('/price offer book rate limit failed', { userId, error: err });
-    await interaction.editReply({ content: formatUnexpectedError('/price', err) });
+    await safeReply(interaction, { content: formatUnexpectedError('/price', err) });
     return;
   }
 
   try {
-    const itemId = Number(interaction.customId.split(':')[2]);
+    const itemId = depthItemId(interaction.customId);
+    if (itemId === null) {
+      await safeReply(interaction, { content: 'That item is gone from the catalogue.' });
+      return;
+    }
     const item = await ItemCatalogue.resolve(itemId);
     if (!item) {
-      await interaction.editReply({ content: 'That item is gone from the catalogue.' });
+      await safeReply(interaction, { content: 'That item is gone from the catalogue.' });
       return;
     }
 
     const snapshot = await getOfferBookCached(item.itemId);
     if (snapshot === null || snapshot.book === null) {
-      await interaction.editReply({
+      await safeReply(interaction, {
         content: `${ICONS.warning} The offer book is unavailable right now. Try again shortly.`,
       });
       return;
     }
 
-    await interaction.editReply({
+    await safeReply(interaction, {
       embeds: [
         renderOfferBookCard(item, snapshot.book, snapshot.fetchedAt, selfAvatar(interaction)),
       ],
     });
   } catch (err) {
     logger.error('/price offer book failed', { userId, error: err });
-    await interaction.editReply({ content: formatUnexpectedError('/price', err) });
+    await safeReply(interaction, { content: formatUnexpectedError('/price', err) });
   }
 }
 
