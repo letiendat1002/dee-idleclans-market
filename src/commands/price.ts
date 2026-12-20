@@ -140,7 +140,7 @@ function renderOfferTable(levels: OfferLevel[]): string {
   );
   const formatRow = (cells: string[]): string =>
     cells
-      .map((cell, index) => cell.padEnd(widths[index] ?? 0))
+      .map((cell, index) => cell.padStart(widths[index] ?? 0))
       .join('  ')
       .trimEnd();
   return ['```', formatRow(header), ...rows.map(formatRow), '```'].join('\n');
