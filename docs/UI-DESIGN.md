@@ -390,9 +390,12 @@ the credit is a person, not a second brand.
 - No block-character plot. Tried first and dropped the same day: stacked `█` rows leave a gap at
   Discord's line height, so a multi-row plot reads as floating bars, and a 48-column line wraps on
   a phone, which is exactly what a fence cannot survive.
-- No order-book ladder. Idle Clans Tools (`/price`) pages through ten sell and seven buy levels; the
-  public API exposes one level per side, so DIH would have to invent the rest. It prints the level it
-  has, with its volume, and says nothing about depth it cannot see.
+- No stored order-book history. `/price` prints the best level of each side with the units
+  sitting at it, and says nothing about depth it cannot see. The `comprehensive` endpoint also
+  exposes the top 10 lowest sell prices and top 10 highest buy orders with volumes on demand; the
+  current code reads only the 1/7/30-day averages and 1d trade volume from it. A future depth card
+  must fetch that on demand, state its top-10 scope and fetch time, and use only "sell prices" and
+  "buy orders" for the two sides; no depth history is stored.
 - No multi-item graph. Every range reads the vendor's trade history for that window, bucketed by
   the range (30 minutes / 6 hours / 1 day / 1 week); there is no separate daily rollup, so the
   card cannot silently mix a rollup with vendor rows.

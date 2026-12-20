@@ -15,7 +15,7 @@ Idle Clans API over outbound HTTPS only.
 ```
    Discord ──gw/rest──▶ ┌──────────────────────────────────────┐
                         │ dee-idleclans-helper  (node, 512 MB) │
-                        │ 9 slash commands, 5 jobs (no poller) │
+                        │ 9 slash commands, 6 jobs (no poller) │
                         └───────────┬──────────────┬───────────┘
                                     │              │
    Idle Clans API ──https──▶ ┌──────▼──────────────▼───────────┐
@@ -84,14 +84,17 @@ Everything else runs inside the single `clientReady` handler
    caches the pollers read.
 4. `registerCommands()` — PUTs the nine slash commands globally. Discord
    propagates in minutes; a command that fails to register is a deploy bug.
-5. The four jobs that need Discord, in one block: `ItemCatalogue.start(30 min)`
+5. The six schedulers, in one block: `ItemCatalogue.start(30 min)`
    (fetches the catalogue, derives recipe trees, deletes `dee:catalogue:index` so
    the next autocomplete rebuilds it from Postgres), `AlertDispatcher.start(120 s)`,
-   `MarketDigest.start(60 s tick)`, `VaultNotifier.start(5 min)`,
-   `MarketInsights.start(5 min tick)` (rolls the book up in the same tick).
-   The block first hands the runner its lock provider
-   (`setJobLockProvider(new PostgresJobLockProvider(pool))`), so the jobs take
-   their advisory lock from the first tick on.
+   `MarketDigest.start(60 s tick)`, `MarketInsights.start(5 min tick)` (rolls the
+   book up in the same tick), `TradeIngestJob.start(getTradeHistoryCached, 10 min)`
+   (fills `trade_buckets` from the vendor trade history during off-peak hours),
+   `VaultNotifier.start(5 min)`. The block first hands the runner its lock provider
+   (`setJobLockProvider(new PostgresJobLockProvider(pool))`), so the four
+   runner-backed jobs (alert, digest, insight, vault) take their advisory lock from
+   the first tick on; ItemCatalogue and TradeIngestJob guard overlapping runs
+   in-process instead.
 6. `beat()` now, then every minute — the bot's own heartbeat.
 
 Market collection is not among them. `src/collector.ts` runs the same image from a
@@ -111,7 +114,7 @@ check and `docker logs` carry the failure. The cost is honest: a failed migrate
 leaves the collector writing into missing tables, and a failed register leaves the
 previous command set live.
 
-`SIGTERM`/`SIGINT` stop the bot's four jobs, then `closePool()` and
+`SIGTERM`/`SIGINT` stop the bot's six schedulers, then `closePool()` and
 `redis.quit()`; the collector stops its poller and releases the advisory lock the
 same way. Docker sends `SIGTERM` on stop, so a restart drains instead of cutting a
 query.
@@ -140,7 +143,7 @@ including DMs — a member who can see the bot can ask it a question about a pri
 | Command | Reads | Writes | Permission gate |
 | --- | --- | --- | --- |
 | `/price` | snapshots, cache | — | none |
-| `/graph` | snapshots, daily | — | none |
+| `/graph` | vendor trade history (cached) | — | none |
 | `/watch` | — | `watchlists` | none |
 | `/unwatch`, `/watchlist` | `watchlists` | `watchlists` | none |
 | `/digest add\|remove\|list\|interval` | `digest_channels` | `digest_channels` | **Discord** (default Manage Server) |
@@ -161,14 +164,16 @@ Rendered diagrams (runtime flow, data lifecycle, deploy flow) are generated from
 the `archify` skill and live with the private notes under `docs-private/diagrams/`; they are not
 tracked here. The sketch above stays because it survives a terminal.
 
-## 4. Pollers
+## 4. Pollers and jobs
 
-| Poller | Cadence | Outbound calls | Failure behaviour |
+| Poller / job | Cadence | Outbound calls | Failure behaviour |
 | --- | --- | --- | --- |
 | `ItemCatalogue` | 30 min | 1 catalogue + N recipes | keeps the previous snapshot |
 | `MarketService` | 120 s | 1 price call | skips the tick, logs |
 | `AlertDispatcher` | 120 s | 0 (reads DB) | skips the tick, logs |
 | `MarketDigest` | 60 s tick, per-row `last_sent_at` | 0 (reads DB) | per-channel try/catch |
+| `MarketInsights` | 5 min tick | 0 (reads DB; may post) | logs; per-channel try/catch |
+| `TradeIngestJob` | 10 min tick, off-peak 22:00–06:00 UTC | vendor history slices within the shared budget | skips/logs; per-item failures reported, the slice continues |
 | `VaultNotifier` | 5 min, daily prune | 1 clan-log call per followed clan | per-clan and per-channel try/catch |
 
 Pacing: `AlertDispatcher` sends at most one message per second and re-checks a
@@ -176,12 +181,14 @@ Pacing: `AlertDispatcher` sends at most one message per second and re-checks a
 spam a channel. `MarketDigest` suppresses notifications and holds a 6-hour
 in-memory cooldown per guild+item+direction on top of the database cadence.
 
-All timers are `setInterval` inside one Node process. The four Discord jobs run
-through `src/jobs/runner.ts`, which takes one Postgres advisory lock per job
+All timers are `setInterval` inside one Node process. Four jobs run through
+`src/jobs/runner.ts`, which takes one Postgres advisory lock per job
 (`ALERT_LOCK_KEY`, `DIGEST_LOCK_KEY`, `INSIGHT_LOCK_KEY`, `VAULT_LOCK_KEY`) for
 the length of one run, so two bot containers against one database never run the
-same job at the same time. The lock is held per run and not per schedule, so the
-compose file still keeps a single replica: two replicas keep two cadences.
+same job at the same time: AlertDispatcher, MarketDigest, MarketInsights and
+VaultNotifier. ItemCatalogue and TradeIngestJob guard overlapping runs in-process
+instead. The lock is held per run and not per schedule, so the compose file still
+keeps a single replica: two replicas keep two cadences.
 
 ## 5. Data model
 
@@ -189,6 +196,7 @@ compose file still keeps a single replica: two replicas keep two cadences.
 | --- | --- | --- | --- |
 | `price_snapshots` | 291 k | ~452 k/day (628 quotes × 720 polls) | every price observation, indexed `(item_id, captured_at desc)`; raw tier, pruned at 30 days |
 | `price_daily` | 1 821 | ~628/day | one row per item per UTC day: ask OHLC + bid OHLC, `samples` per side; **never pruned** |
+| `trade_buckets` | — | fresh vendor buckets | the vendor's trade history: one row per item, window and bucket with the average, low, high and units traded (nullable when nothing traded), source vendor/derived; filled by `TradeIngestJob`; `1d` buckets pruned after 45 days |
 | `items` | 1 009 | on patch | catalogue + derived recipes |
 | `watchlists` | — | per user | per-user item watch |
 | `alert_cooldowns` | 88 | per guild+item | digest repeat suppression, 6 h window |
@@ -240,13 +248,12 @@ long-term record:
                           └──▶ nightly dump + monthly archive ──▶ B2
 ```
 
-- **One reader now.** `/graph` reads the daily tier for its `7d` and `30d` ranges:
-  `SnapshotStore.dailyHistory(itemId, days)` returns the last `days` completed UTC
-  days, oldest first, and the card states how many days the table actually holds,
-  so a young table never presents itself as a month of history. The `24h` range
-  still reads `price_snapshots`, and so do the digest and the alerts. The table
-  exists so a price outlives the raw window — do not delete it because the raw
-  path is the one most commands use.
+- **No reader yet.** No command reads `price_daily` today: `/graph` draws the
+  vendor's trade history through `getTradeHistoryCached`, and the daily tier is the
+  archive that lets a price outlive the raw 30-day window. Any future
+  listing-history card that reads it must state the per-item calendar coverage it
+  actually holds. The table exists so a price outlives the raw window — do not
+  delete it because the raw path is the one most commands use.
 
 `alert_cooldowns` is never pruned: it is keyed
 `(guild_id, item_id, direction)` and bounded by the number of watched items, so
@@ -289,13 +296,15 @@ and ~2.1 GB. The daily tier adds ~40 MB/year.
 - **A user cannot amplify the upstream API.** Idle Clans allows 50 req/min per
   IP. Pollers spend ~0.6/min (no clan) to ~5/min (20 clans). Every command reads
   `price_snapshots`; autocomplete answers from the local `ItemCatalogue`. The
-  one exception *was* the trade averages: `/price`, `/graph` and the digest
-  called the comprehensive endpoint on every use, which broke this invariant.
+  one exception *was* the trade averages: `/price` and the digest called the
+  comprehensive endpoint on every use, which broke this invariant.
   They now go through `getPriceAveragesCached()`: a 5-minute Redis key
   (`dee:averages:<id>`) behind a 20 calls/min process budget that answers `null`
   when spent, so a burst cannot take the poller's share. Measured in the
   container on 2026-11-21 — miss **2 942 ms**, hit **1 ms**, 20/20 first calls
   answered, the 21st answered `null` in **1 ms**.
+  `/graph` calls the vendor trade-history endpoint instead, through
+  `getTradeHistoryCached()` with a 10 calls/min budget and a per-period cache.
 - **Degradation, not a retry storm.** A failed poll logs and keeps the previous
   snapshot; a command then answers with the stored price and its capture time. No
   retry loop exists for Idle Clans, and the Discord library owns its own retries.

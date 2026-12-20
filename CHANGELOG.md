@@ -19,6 +19,8 @@ referenced here; it keeps its own history.
 - Weekly metrics report now names the latest daily rollup day, feature and trade-bucket item coverage, distinct watcher users, and logged command days, so coverage and adoption do not hide behind row totals.
 - The public @mention showcase now opens with a live Cursed flax sample from the newest snapshot, with its snapshot clock, and names the server-admin `/digest add` setup cue; the sample is omitted when the item missed the last two polls, has no order, or the read fails.
 
+Docs: `docs/ARCHITECTURE.md` now records the six running schedulers, the `TradeIngestJob` → `trade_buckets` path, and that no command reads `price_daily`; `docs/UI-DESIGN.md` separates the single-level `/price` snapshot from the comprehensive endpoint's on-demand top ten levels; `docs/ROADMAP.md` records the current production head and the unreleased `develop` commits.
+
 ## [1.11.0] - 2026-12-15
 
 ### Added
