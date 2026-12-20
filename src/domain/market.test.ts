@@ -185,6 +185,11 @@ describe('isComprehensiveSnapshot', () => {
     ['a zero fetched time', { ...valid, fetchedAt: 0 }],
     ['a fractional fetched time', { ...valid, fetchedAt: 1.5 }],
     ['a string fetched time', { ...valid, fetchedAt: 'noon' }],
+    ['a fetched time past the Date range', { ...valid, fetchedAt: Number.MAX_SAFE_INTEGER }],
+    [
+      'one millisecond past the maximum Date timestamp',
+      { ...valid, fetchedAt: 8_640_000_000_000_001 },
+    ],
     ['a malformed average field', { ...valid, averages: { ...valid.averages, avg1d: '100' } }],
     ['a malformed book side', { ...valid, book: { asks: [], bids: 'none' } }],
     ['an unsafe book level', { ...valid, book: { asks: [{ price: 138, units: 1.5 }], bids: [] } }],

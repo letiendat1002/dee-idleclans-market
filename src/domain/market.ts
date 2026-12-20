@@ -55,6 +55,9 @@ export interface ComprehensiveSnapshot {
 
 const MAX_OFFER_LEVELS = 10;
 
+/** The largest timestamp a JavaScript Date can represent, in milliseconds. */
+const MAX_DATE_MS = 8_640_000_000_000_000;
+
 /** Whether a value is a plain record, not null or an array. */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -164,8 +167,14 @@ function isCachedOfferBook(value: unknown): value is OfferBook {
 export function isComprehensiveSnapshot(value: unknown): value is ComprehensiveSnapshot {
   if (!isRecord(value) || value.schemaVersion !== 2) return false;
   const fetchedAt = value.fetchedAt;
-  if (typeof fetchedAt !== 'number' || !Number.isSafeInteger(fetchedAt) || fetchedAt <= 0)
+  if (
+    typeof fetchedAt !== 'number' ||
+    !Number.isSafeInteger(fetchedAt) ||
+    fetchedAt <= 0 ||
+    fetchedAt > MAX_DATE_MS
+  ) {
     return false;
+  }
   const averages = value.averages;
   if (averages !== null && !isPriceAverages(averages)) return false;
   const book = value.book;
