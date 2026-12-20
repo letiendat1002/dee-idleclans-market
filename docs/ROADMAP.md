@@ -6,7 +6,7 @@ Neighbours: [ARCHITECTURE.md](ARCHITECTURE.md) · [CONVENTIONS.md](CONVENTIONS.m
 The durable ledger for this project. If a session is compacted, this file plus `ARCHITECTURE.md`
 is the resume contract: read those two first, then only the docs a track names.
 
-Last updated: 2026-12-20.
+Last updated: 2026-12-21.
 
 ## 0. Decisions locked by the owner
 
@@ -296,7 +296,7 @@ Checked on the machine and in git, not inferred from docs. Re-check only if real
 | Fact | Value |
 | --- | --- |
 | branches | `master` (origin HEAD), `develop` (working), `production` (deploy) |
-| divergence | `develop` at `5e8fb6f` (2026-12-18, PR #325/#326) and `origin/production` at `b82ed4d` (tag `v1.11.0`, 2026-12-15); both PRs are unreleased |
+| divergence | `develop` is ahead of `origin/production` by the M01 Offer book work (feature tip `8b5367b`, 2026-12-20: PR #327/#328/#329) plus this roadmap refresh; production stays `b82ed4d` (tag `v1.11.0`, 2026-12-15); none of the M01 work is released |
 | `dist/` and `node_modules/` | gitignored, so a deploy host **must** run `npm ci && npm run build` before the image build |
 | migrations | each `.sql` is applied by one `pool.query(file)` — a multi-statement file is one implicit Postgres transaction, but the `schema_migrations` insert is a separate statement, so a crash between the two replays the file and must stay idempotent |
 | test DB | unit suites mock `db/pool.js`; three suites (`SnapshotStore`, `WatchlistService`, `insight.integration`) require a live Postgres at `127.0.0.1:55432`; CI supplies Postgres/Redis, but the local proxy was down on 2026-12-20 (3 suites fail with ECONNREFUSED) |
@@ -350,8 +350,8 @@ work, and `v1.9.2` (`cec5a4f`) `loginWithRetry` (PR #198), so a boot whose DNS i
 leave the bot online-less but healthy — measured after the power cut, six minutes offline.
 **`v1.10.0` and `v1.10.1` followed on 2026-12-12, and `v1.11.0` is the last recorded production head**
 (`b82ed4d`, 2026-12-15; per release record and `origin/production`/tag, not a live query on 2026-12-20
-because SSH was blocked); §5 records their content and production evidence. `develop` at `5e8fb6f`
-(2026-12-18) carries PR #325/#326, not released. The next release is whatever the next code change is.
+because SSH was blocked); §5 records their content and production evidence. The `develop` branch is ahead by the M01 Offer book accumulation (feature tip `8b5367b`, 2026-12-20; PR #327/#328/#329) plus this roadmap refresh, all unreleased; production remains `v1.11.0`.
+The next release is whatever the next code change is.
 
 Open on purpose in `docs/DEFERRED.md`: D1 (one process), D5 (three `.env` copies), D30 (`/insight`
 scope after the dry-sell-side measurement), D32 (no residual/market index). If a restored todo list
@@ -361,6 +361,7 @@ disagrees with this file, this file wins.
 
 | Date | What landed | Evidence |
 | --- | --- | --- |
+| 2026-12-21 | **M01 Offer book lên develop + deploy dev + live-verified; right-align UI** — nút Offer book trên `/price`; cache comprehensive dùng chung 5 phút/20 calls mỗi phút; hai bảng top-10 sell/buy; không trade average/button trên depth card; `docs/UI-DESIGN.md` + test right-align; 9 commands | PR #327 merge `bd5239c`, PR #328 `9457bfd` (live-test docs + proof), PR #329 `8b5367b` (right-align, commit `4089565`); `tests` 62/62 files với Postgres+Redis; dev stack native Docker context `default` healthy, bot `DIH Dev#5813`; live: Teak log/Offer book (10 asks/4 bids) + Gold precision ring (empty buy side) + post-fix right-align recapture 16:21 UTC; M01 10-player test **chưa chạy** (owner waiver; không phải evidence); **chưa release production** |
 | 2026-12-14 | **Hot detector observability + IQR scale: sweep đo lại scale, detector bắn cả ngày thường** — replay production 104 tick cho thấy 97,7% mover-observations bị loại vì own-MAD = 0 (5.295/5.419) và 0 findings trong ~23h sau cluster 2026-12-13T00:00–03:00Z (đúng cửa sổ bug #301); sweep 21 ngày: MAD(4,3) PASS gate nhưng 78/89 findings dồn vào 9–10 Dec, nonzero/fallback flood 21–134/day bị bác, IQR(8,5) PASS (211 sampled, 10,06/day, held@1 91,5%, lift 11,22×, retention 1,00) và bắn cả ngày thường → đổi scale sang IQR half-width ở SQL, bars moveZ 8/crossZ 5, rename `madRet`→`scaleHalf`; rejections đã đếm vào PERF summary từ #310 (`insight.hot.*`, live trên DIH Dev movers=flat-baseline đúng chữ ký đo được); perf follow-up ghi DEFERRED D36/D37 (scan theo bucket, polling theo subscription), chưa làm | PR #310 merge `df26f40` (counters) + PR #312 commit `930c206` (IQR scale); **chưa release production** |
 | 2026-12-13 | **PR5 gate: bật tích lũy bucket 1d trên dev sau env `INGEST_1D` + prune 45 ngày; hot tier tách khỏi daily build (#307)** — probe 2026-12-13 xác nhận vendor `1d` là bucket 30 phút thật nhưng chỉ cho cửa sổ 24h qua nên không backfill ngược được; ingest `1d` gated mặc định tắt (production không đổi hành vi) kèm prune hàng ngày, dev đã bật `INGEST_1D=1` và smoke backfill ghi 935 rows thật, tích lũy chính thức từ khung off-peak 22:00 UTC; protocol đo đăng ký trước trong DEFERRED D35 (own-z ≥4, cross-z ≥3, units ≥50; PASS cần firings/ngày trong [1,12] trên ≥7 ngày tích lũy và median retention ≥0.5; đo sớm nhất ~2026-12-20) — cell chưa ship; hot post tự nhiên trên dev vẫn bằng 0 (chưa từng có dòng `tier='hot'` nào, detector lặng vì thị trường dev quá yên: 224/289 window thiếu mover) nên đã thêm bước quan sát 24h đầu vào checklist release private §7 | PR #308 merge `0f94262` + #307 merge `fdfd400` |
 | 2026-12-13 | **Follow-up harness sau sweep: scripts typecheck + watchdog firing + Postgres integration** — `tsconfig.scripts.json` đưa scripts vào typecheck (bắt ngay `verify-equivalence.ts` hỏng import từ đợt refactor domain-move, cùng lớp #294); watchdog test thêm 3 case bắn alarm thật (stale local, remote rỗng, drill overdue) và vào CI lần đầu; backup test pin `OnFailure=`; integration test trên Postgres thật pin tier isolation + cast `::double precision`; `/help` enumeration theo builder vault + `assertNever` cho claim kind tương lai; mutation killed cả ba mặt mới; **production release vẫn giữ nguyên theo chỉ đạo owner cho tới khi chốt 3 quyết định thiết kế** (PR5 gate, `ensureFeatures` early-return, cross-section MAD=0) | PR #305 merge `9d4d908` |
