@@ -299,9 +299,10 @@ and ~2.1 GB. The daily tier adds ~40 MB/year.
   autocomplete from the local `ItemCatalogue`); `/graph` uses the vendor
   trade-history endpoint through `getTradeHistoryCached()` (a separate 10 calls/min
   budget and per-period cache). The trade-average exception *was* `/price` and the
-  digest calling the comprehensive endpoint on every use; they now go through
-  `getPriceAveragesCached()`:
-  (`dee:averages:<id>`) behind a 20 calls/min process budget that answers `null`
+  digest calling the comprehensive endpoint on every use; `/price`, the digest and the
+  Offer book button now share one comprehensive snapshot (`dee:comprehensive:<id>`)
+  through `getPriceAveragesCached()` / `getOfferBookCached()`, behind a 20 calls/min
+  process budget that answers `null`
   when spent, so a burst cannot take the poller's share. Measured in the
   container on 2026-11-21 — miss **2 942 ms**, hit **1 ms**, 20/20 first calls
   answered, the 21st answered `null` in **1 ms**.

@@ -9,6 +9,7 @@
 import {
   ActionRowBuilder,
   ButtonBuilder,
+  ButtonStyle,
   SlashCommandBuilder,
   EmbedBuilder,
   MessageFlags,
@@ -19,7 +20,8 @@ import {
 import { ItemCatalogue, type ItemRow } from '../services/ItemCatalogue.js';
 import { respondWithItemChoices } from './itemChoices.js';
 import { SnapshotStore } from '../services/SnapshotStore.js';
-import { getPriceAveragesCached } from '../services/IdleClansApi.js';
+import type { OfferBook, OfferLevel } from '../domain/market.js';
+import { getOfferBookCached, getPriceAveragesCached } from '../services/IdleClansApi.js';
 import { rateLimiter } from '../utils/RateLimiter.js';
 import {
   errorMessage,
@@ -32,7 +34,11 @@ import { createLogger } from '../utils/logger.js';
 import { answerRefusal } from '../ui/guard.js';
 import {
   COLORS,
+  ICONS,
   brandAuthor,
+  formatMoney,
+  formatNumber,
+  formatUtcClock,
   priceFooter,
   quoteSide,
   selfAvatar,
@@ -116,6 +122,67 @@ async function renderPriceCard(item: ItemRow, avatarUrl: string | null): Promise
   };
 }
 
+/**
+ * One side of the offer book as a fenced table: price, units at that level, cumulative.
+ *
+ * The cumulative column adds this level and every better-priced level above it.
+ */
+function renderOfferTable(levels: OfferLevel[]): string {
+  let cumulative = 0;
+  const rows = levels.map((level) => {
+    cumulative += level.units;
+    return [formatMoney(level.price), formatNumber(level.units), formatNumber(cumulative)];
+  });
+  const header = ['price', 'units', 'cumulative'];
+  const widths = header.map((label, index) =>
+    Math.max(label.length, ...rows.map((row) => (row[index] ?? '').length)),
+  );
+  const formatRow = (cells: string[]): string =>
+    cells
+      .map((cell, index) => cell.padEnd(widths[index] ?? 0))
+      .join('  ')
+      .trimEnd();
+  return ['```', formatRow(header), ...rows.map(formatRow), '```'].join('\n');
+}
+
+/**
+ * Render the on-demand offer-book card.
+ *
+ * Both sides use the UI's sell-price and buy-order names; listed depth is not
+ * trade and the card never shows a trade average.
+ */
+function renderOfferBookCard(
+  item: ItemRow,
+  book: OfferBook,
+  fetchedAt: number,
+  avatarUrl: string | null,
+): EmbedBuilder {
+  const footer = `Offer book · fetched ${formatUtcClock(new Date(fetchedAt))} UTC`;
+  const embed = new EmbedBuilder()
+    .setAuthor(brandAuthor(avatarUrl))
+    .setTitle(`${item.name} — offer book`)
+    .setFooter({ text: footer });
+
+  if (book.asks.length === 0 && book.bids.length === 0) {
+    return embed.setColor(COLORS.muted).setDescription('No sell order and no buy order right now.');
+  }
+
+  const lines: string[] = [];
+  if (book.asks.length === 0) {
+    lines.push('No sell order right now.');
+  } else {
+    lines.push('**Sell prices** (what you pay)', renderOfferTable(book.asks));
+  }
+  if (book.bids.length === 0) {
+    lines.push('No buy order right now.');
+  } else {
+    lines.push('**Buy orders** (what you receive)', renderOfferTable(book.bids));
+  }
+  lines.push('-# Listed depth is not trade · up to the top 10 price levels per side.');
+  lines.push('-# Cumulative adds the better-priced levels above each row.');
+  return embed.setColor(COLORS.brand).setDescription(lines.join('\n'));
+}
+
 export async function handle(interaction: ChatInputCommandInteraction): Promise<void> {
   const userId = interaction.user.id;
 
@@ -145,6 +212,10 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
         ? [
             new ActionRowBuilder<ButtonBuilder>().addComponents(
               ...watchButtons(item.itemId),
+              new ButtonBuilder()
+                .setCustomId(`price:depth:${item.itemId}`)
+                .setLabel('Offer book')
+                .setStyle(ButtonStyle.Secondary),
               ...shareButton(`price:share:${item.itemId}`).components,
             ),
           ]
@@ -152,6 +223,54 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
     });
   } catch (err) {
     logger.error('/price failed', { userId, error: err });
+    await interaction.editReply({ content: formatUnexpectedError('/price', err) });
+  }
+}
+
+/**
+ * The Offer Book button: fetch the top ten levels of both sides and reply with the card.
+ */
+export async function handleDepthButton(interaction: ButtonInteraction): Promise<void> {
+  try {
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  } catch (err) {
+    logger.warn('offer book could not open', { error: errorMessage(err) });
+    return;
+  }
+
+  const userId = interaction.user.id;
+  try {
+    await rateLimiter.check(userId, 'price');
+  } catch (err) {
+    if (await answerRefusal(interaction, err)) return;
+    logger.error('/price offer book rate limit failed', { userId, error: err });
+    await interaction.editReply({ content: formatUnexpectedError('/price', err) });
+    return;
+  }
+
+  try {
+    const itemId = Number(interaction.customId.split(':')[2]);
+    const item = await ItemCatalogue.resolve(itemId);
+    if (!item) {
+      await interaction.editReply({ content: 'That item is gone from the catalogue.' });
+      return;
+    }
+
+    const snapshot = await getOfferBookCached(item.itemId);
+    if (snapshot === null || snapshot.book === null) {
+      await interaction.editReply({
+        content: `${ICONS.warning} The offer book is unavailable right now. Try again shortly.`,
+      });
+      return;
+    }
+
+    await interaction.editReply({
+      embeds: [
+        renderOfferBookCard(item, snapshot.book, snapshot.fetchedAt, selfAvatar(interaction)),
+      ],
+    });
+  } catch (err) {
+    logger.error('/price offer book failed', { userId, error: err });
     await interaction.editReply({ content: formatUnexpectedError('/price', err) });
   }
 }
