@@ -294,17 +294,17 @@ and ~2.1 GB. The daily tier adds ~40 MB/year.
   one-off visitor does not leave a key behind; measured after a refused probe,
   the key carried `ttl = 47 s`.
 - **A user cannot amplify the upstream API.** Idle Clans allows 50 req/min per
-  IP. Pollers spend ~0.6/min (no clan) to ~5/min (20 clans). Every command reads
-  `price_snapshots`; autocomplete answers from the local `ItemCatalogue`. The
-  one exception *was* the trade averages: `/price` and the digest called the
-  comprehensive endpoint on every use, which broke this invariant.
-  They now go through `getPriceAveragesCached()`: a 5-minute Redis key
+  IP. Pollers spend ~0.6/min (no clan) to ~5/min (20 clans). Most read surfaces
+  answer from DB state (the price card and alerts from `price_snapshots`,
+  autocomplete from the local `ItemCatalogue`); `/graph` uses the vendor
+  trade-history endpoint through `getTradeHistoryCached()` (a separate 10 calls/min
+  budget and per-period cache). The trade-average exception *was* `/price` and the
+  digest calling the comprehensive endpoint on every use; they now go through
+  `getPriceAveragesCached()`:
   (`dee:averages:<id>`) behind a 20 calls/min process budget that answers `null`
   when spent, so a burst cannot take the poller's share. Measured in the
   container on 2026-11-21 — miss **2 942 ms**, hit **1 ms**, 20/20 first calls
   answered, the 21st answered `null` in **1 ms**.
-  `/graph` calls the vendor trade-history endpoint instead, through
-  `getTradeHistoryCached()` with a 10 calls/min budget and a per-period cache.
 - **Degradation, not a retry storm.** A failed poll logs and keeps the previous
   snapshot; a command then answers with the stored price and its capture time. No
   retry loop exists for Idle Clans, and the Discord library owns its own retries.

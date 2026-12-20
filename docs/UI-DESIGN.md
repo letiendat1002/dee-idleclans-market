@@ -397,7 +397,7 @@ the credit is a person, not a second brand.
   must fetch that on demand, state its top-10 scope and fetch time, and use only "sell prices" and
   "buy orders" for the two sides; no depth history is stored.
 - No multi-item graph. Every range reads the vendor's trade history for that window, bucketed by
-  the range (30 minutes / 6 hours / 1 day / 1 week); there is no separate daily rollup, so the
-  card cannot silently mix a rollup with vendor rows.
+  the range (30 minutes / 6 hours / 1 day / 1 week); the card does not read our `price_daily`
+  rollup, so it cannot silently mix a rollup with vendor rows.
 - No share button on a personal surface. `/price` and `/graph` can post a public copy; `/watch`,
   `/unwatch`, `/watchlist` and `/help` never do.

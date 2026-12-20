@@ -299,7 +299,7 @@ Checked on the machine and in git, not inferred from docs. Re-check only if real
 | divergence | `develop` at `5e8fb6f` (2026-12-18, PR #325/#326) and `origin/production` at `b82ed4d` (tag `v1.11.0`, 2026-12-15); both PRs are unreleased |
 | `dist/` and `node_modules/` | gitignored, so a deploy host **must** run `npm ci && npm run build` before the image build |
 | migrations | each `.sql` is applied by one `pool.query(file)` — a multi-statement file is one implicit Postgres transaction, but the `schema_migrations` insert is a separate statement, so a crash between the two replays the file and must stay idempotent |
-| test DB | none — tests mock `db/pool.js`; SQL correctness is checked against the live container |
+| test DB | unit suites mock `db/pool.js`; three suites (`SnapshotStore`, `WatchlistService`, `insight.integration`) require a live Postgres at `127.0.0.1:55432`; CI supplies Postgres/Redis, but the local proxy was down on 2026-12-20 (3 suites fail with ECONNREFUSED) |
 | GitHub Actions on a private repo | hosted runners are billed; **self-hosted runners are free** (do not consume included minutes) |
 | deploy target | single host, Docker Desktop (Linux), compose stack `postgres + redis + bot` |
 
@@ -348,10 +348,10 @@ statements, same numbers, same copy, no schema or dependency change. It also enf
 the refactor. `v1.9.4` (`81dbd2a`) carries the alert-fanout hardening, `v1.9.3` (`270a6b9`) the perf
 work, and `v1.9.2` (`cec5a4f`) `loginWithRetry` (PR #198), so a boot whose DNS is not up yet cannot
 leave the bot online-less but healthy — measured after the power cut, six minutes offline.
-**`v1.10.0` and `v1.10.1` followed on 2026-12-12, and `v1.11.0` is the current production head**
-(`b82ed4d`, 2026-12-15); §5 records their content and production evidence. `develop` at `5e8fb6f`
-(2026-12-18) carries PR #325/#326, not released. The next release is whatever the next code
-change is.
+**`v1.10.0` and `v1.10.1` followed on 2026-12-12, and `v1.11.0` is the last recorded production head**
+(`b82ed4d`, 2026-12-15; per release record and `origin/production`/tag, not a live query on 2026-12-20
+because SSH was blocked); §5 records their content and production evidence. `develop` at `5e8fb6f`
+(2026-12-18) carries PR #325/#326, not released. The next release is whatever the next code change is.
 
 Open on purpose in `docs/DEFERRED.md`: D1 (one process), D5 (three `.env` copies), D30 (`/insight`
 scope after the dry-sell-side measurement), D32 (no residual/market index). If a restored todo list
