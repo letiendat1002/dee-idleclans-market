@@ -81,11 +81,11 @@ upstream API; a normal session never meets it.
 /price item:Teak log
 ```
 
-Shows sell price with depth, best buy order, and the 1 d / 7 d / 30 d trade
-average. Three buttons sit under the card: `Post to channel` posts it, and
-`Watch below` / `Watch above` open `/watch` already filled in with this item,
-its direction and its sell price, so arming an alert is one click and a
-threshold.
+Shows the sell price with the units at it, the best buy order, and the 1 d / 7 d / 30 d trade
+average. Four buttons sit under the card: `Watch below` / `Watch above` open `/watch` already
+filled in with this item, its direction and its sell price; `Offer book` shows up to the top 10
+sell prices and buy orders, with units at each level and cumulative units; `Post to channel` posts
+it.
 
 - Type part of an item name and pick the entry from autocomplete; the command reads the
   catalogue id behind it, so a typed name on its own is not matched.
