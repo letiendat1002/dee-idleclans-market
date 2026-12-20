@@ -192,8 +192,7 @@ Evidence, the rejected rounds, the measurements and the working files: [LOGO.md]
 - **offer book** — opened by the `Offer book` button under `/price` as a separate ephemeral reply;
   brand colour; author line; title `<item> — offer book`; no thumbnail (two dense tables, same
   reason as the digest); two compact fenced tables, one per side: `**Sell prices** (what you pay)`
-  then `**Buy orders** (what you receive)`, columns `price / units / cumulative`. Cumulative adds
-  that level and every better-priced level above it; a `-#` subtext states `Listed depth is not
+  then `**Buy orders** (what you receive)`, columns `price / units / cumulative`; numeric cells right-aligned within each column. Cumulative adds that level and every better-priced level above it; a `-#` subtext states `Listed depth is not
   trade · up to the top 10 price levels per side` and the cumulative definition; footer =
   `Offer book · fetched HH:MM UTC` (our fetch time; the vendor payload has no timestamp). A side
   with no order prints `No sell order right now.` / `No buy order right now.`; both sides empty

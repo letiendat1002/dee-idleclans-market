@@ -685,4 +685,30 @@ describe('/price offer book', () => {
     expect(embed.title).toBe('Spruce log — offer book');
     expect(embed.footer?.text).toBe('Offer book · fetched 11:40 UTC');
   });
+
+  it('right-aligns numeric cells within each table column', async () => {
+    getOfferBook.mockResolvedValue(
+      bookSnapshot(
+        [
+          { price: 51, units: 7_758 },
+          { price: 52, units: 299_400 },
+        ],
+        [
+          { price: 41, units: 55_336 },
+          { price: 40, units: 10 },
+        ],
+      ),
+    );
+    const { interaction } = fakeDepthClick('price:depth:46');
+
+    await handleDepthButton(interaction);
+
+    const description = lastSafeEmbed().description ?? '';
+    expect(description).toContain(
+      '```\nprice    units  cumulative\n  51g    7,758       7,758\n  52g  299,400     307,158\n```',
+    );
+    expect(description).toContain(
+      '```\nprice   units  cumulative\n  41g  55,336      55,336\n  40g      10      55,346\n```',
+    );
+  });
 });
