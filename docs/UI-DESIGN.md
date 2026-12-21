@@ -185,16 +185,19 @@ Evidence, the rejected rounds, the measurements and the working files: [LOGO.md]
 - **price** — brand colour; author line; title = the item name (`Teak log`), thumbnail allowed
   because there are two lines only; `Sell price **115g** · 20,367 units`, then
   `Buy order **56g** · 1,302 units`, then the trade averages on their own `-#` line; footer =
-  provenance. The action row carries `Watch below`, `Watch above`, `Offer book` and `Post to
+  provenance. The action row carries `Watch below`, `Watch above`, `Sell & buy orders` and `Post to
   channel`. A side with no order prints as a sentence (`No sell order right now.`) instead of a
   zero; both sides empty turns the card muted with `No sell order and no buy order right now.`
   Unknown depth prints the price alone rather than `0 units`.
-- **offer book** — opened by the `Offer book` button under `/price` as a separate ephemeral reply;
-  brand colour; author line; title `<item> — offer book`; no thumbnail (two dense tables, same
-  reason as the digest); two compact fenced tables, one per side: `**Sell prices** (what you pay)`
-  then `**Buy orders** (what you receive)`, columns `price / units / cumulative`; numeric cells right-aligned within each column. Cumulative adds that level and every better-priced level above it; a `-#` subtext states `Listed depth is not
-  trade · up to the top 10 price levels per side` and the cumulative definition; footer =
-  `Offer book · fetched HH:MM UTC` (our fetch time; the vendor payload has no timestamp). A side
+- **offer book (label `Sell & buy orders`)** — opened by the `Sell & buy orders` button under
+  `/price` as a separate ephemeral reply; brand colour; author line; title `<item> — sell & buy
+  orders`; no thumbnail (two dense tables, same reason as the digest); two compact fenced tables,
+  one per side: `**Sell orders** (price you pay)` then `**Buy orders** (price you receive)`,
+  columns `price / units / total units`; numeric cells right-aligned within each column. Total
+  units adds that level and every better-priced level above it; the `-#` subtext states `Current
+  orders, not completed trades · up to 10 prices in each table` and `Total units = this row plus
+  all rows above it.`; footer = `Sell & buy orders · fetched HH:MM UTC` (our fetch time; the vendor
+  payload has no timestamp). A side
   with no order prints `No sell order right now.` / `No buy order right now.`; both sides empty
   turns the card muted with `No sell order and no buy order right now.` No trade-average line and
   no buttons on the card. A malformed or unavailable book is the failed-command warning line, no
@@ -403,10 +406,10 @@ the credit is a person, not a second brand.
   Discord's line height, so a multi-row plot reads as floating bars, and a 48-column line wraps on
   a phone, which is exactly what a fence cannot survive.
 - No stored order-book history. `/price` prints the best level of each side with the units
-  sitting at it; its `Offer book` button fetches the top 10 lowest sell prices and top 10 highest
-  buy orders with volumes on demand from the `comprehensive` endpoint, caches the snapshot for
+  sitting at it; its `Sell & buy orders` button fetches the top 10 lowest sell prices and top 10
+  highest buy orders with units on demand from the `comprehensive` endpoint, caches the snapshot for
   five minutes, and stamps the card with its fetch time. The card never claims depth history or
-  levels beyond the top 10; its two sides are "sell prices" and "buy orders".
+  levels beyond the top 10; its two sides are sell orders and buy orders.
 - No multi-item graph. Every range reads the vendor's trade history for that window, bucketed by
   the range (30 minutes / 6 hours / 1 day / 1 week); the card does not read our `price_daily`
   rollup, so it cannot silently mix a rollup with vendor rows.

@@ -300,7 +300,7 @@ and ~2.1 GB. The daily tier adds ~40 MB/year.
   trade-history endpoint through `getTradeHistoryCached()` (a separate 10 calls/min
   budget and per-period cache). The trade-average exception *was* `/price` and the
   digest calling the comprehensive endpoint on every use; `/price`, the digest and the
-  Offer book button now share one comprehensive snapshot (`dee:comprehensive:<id>`)
+  `Sell & buy orders` button now share one comprehensive snapshot (`dee:comprehensive:<id>`)
   through `getPriceAveragesCached()` / `getOfferBookCached()`, behind one shared 20 calls/min
   Redis window across processes that answers `null`
   when spent, so a burst cannot take the poller's share. Measured in the

@@ -81,7 +81,7 @@ describe('/help', () => {
     expect(text).toContain('/insight');
     expect(text).not.toContain('/profile');
     expect(text).toContain('/price');
-    expect(text).toContain('Offer book');
+    expect(text).toContain('Sell & buy orders');
     expect(text).toContain('average traded price over 24h, 7d, 30d or 1y');
     expect(text).toContain('client_id=1234567890');
     expect(text).toContain('permissions=2147535872');

@@ -124,9 +124,9 @@ async function renderPriceCard(item: ItemRow, avatarUrl: string | null): Promise
 }
 
 /**
- * One side of the offer book as a fenced table: price, units at that level, cumulative.
+ * One side of the offer book as a fenced table: price, units at that level, total units.
  *
- * The cumulative column adds this level and every better-priced level above it.
+ * The total column adds this level and every better-priced level above it.
  */
 function renderOfferTable(levels: OfferLevel[]): string {
   let cumulative = 0;
@@ -134,7 +134,7 @@ function renderOfferTable(levels: OfferLevel[]): string {
     cumulative += level.units;
     return [formatMoney(level.price), formatNumber(level.units), formatNumber(cumulative)];
   });
-  const header = ['price', 'units', 'cumulative'];
+  const header = ['price', 'units', 'total units'];
   const widths = header.map((label, index) =>
     Math.max(label.length, ...rows.map((row) => (row[index] ?? '').length)),
   );
@@ -149,8 +149,8 @@ function renderOfferTable(levels: OfferLevel[]): string {
 /**
  * Render the on-demand offer-book card.
  *
- * Both sides use the UI's sell-price and buy-order names; listed depth is not
- * trade and the card never shows a trade average.
+ * Both sides use the UI's sell-order and buy-order names; current orders are not
+ * completed trades, and the card never shows a trade average.
  */
 function renderOfferBookCard(
   item: ItemRow,
@@ -158,10 +158,10 @@ function renderOfferBookCard(
   fetchedAt: number,
   avatarUrl: string | null,
 ): EmbedBuilder {
-  const footer = `Offer book · fetched ${formatUtcClock(new Date(fetchedAt))} UTC`;
+  const footer = `Sell & buy orders · fetched ${formatUtcClock(new Date(fetchedAt))} UTC`;
   const embed = new EmbedBuilder()
     .setAuthor(brandAuthor(avatarUrl))
-    .setTitle(`${item.name} — offer book`)
+    .setTitle(`${item.name} — sell & buy orders`)
     .setFooter({ text: footer });
 
   if (book.asks.length === 0 && book.bids.length === 0) {
@@ -172,15 +172,15 @@ function renderOfferBookCard(
   if (book.asks.length === 0) {
     lines.push('No sell order right now.');
   } else {
-    lines.push('**Sell prices** (what you pay)', renderOfferTable(book.asks));
+    lines.push('**Sell orders** (price you pay)', renderOfferTable(book.asks));
   }
   if (book.bids.length === 0) {
     lines.push('No buy order right now.');
   } else {
-    lines.push('**Buy orders** (what you receive)', renderOfferTable(book.bids));
+    lines.push('**Buy orders** (price you receive)', renderOfferTable(book.bids));
   }
-  lines.push('-# Listed depth is not trade · up to the top 10 price levels per side.');
-  lines.push('-# Cumulative adds the better-priced levels above each row.');
+  lines.push('-# Current orders, not completed trades · up to 10 prices in each table.');
+  lines.push('-# Total units = this row plus all rows above it.');
   return embed.setColor(COLORS.brand).setDescription(lines.join('\n'));
 }
 
@@ -215,7 +215,7 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
               ...watchButtons(item.itemId),
               new ButtonBuilder()
                 .setCustomId(`price:depth:${item.itemId}`)
-                .setLabel('Offer book')
+                .setLabel('Sell & buy orders')
                 .setStyle(ButtonStyle.Secondary),
               ...shareButton(`price:share:${item.itemId}`).components,
             ),
@@ -279,7 +279,7 @@ export async function handleDepthButton(interaction: ButtonInteraction): Promise
     const snapshot = await getOfferBookCached(item.itemId);
     if (snapshot === null || snapshot.book === null) {
       await safeReply(interaction, {
-        content: `${ICONS.warning} The offer book is unavailable right now. Try again shortly.`,
+        content: `${ICONS.warning} Sell & buy orders are unavailable right now. Try again shortly.`,
       });
       return;
     }
