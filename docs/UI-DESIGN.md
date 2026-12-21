@@ -138,7 +138,7 @@ Two units exist and never mix:
 A third figure is not a third unit but the other side of the book: the **bid**, the highest price
 someone is paying, i.e. what a seller receives. The UI says **buy order** (`Buy order 56g · 1,302
 units`). It is not called "buy price": that reads as the price you pay when buying, which is the
-sell price. Only `/price` prints a bid; every other surface quotes asks, because a comparison of
+sell price. Only `/price` and its Offer book card print a bid; every other surface quotes asks, because a comparison of
 purchases compares asks throughout.
 
 The brand appears once per embed: the author line. A title that repeats `Dee IdleClans Market`
@@ -185,9 +185,23 @@ Evidence, the rejected rounds, the measurements and the working files: [LOGO.md]
 - **price** — brand colour; author line; title = the item name (`Teak log`), thumbnail allowed
   because there are two lines only; `Sell price **115g** · 20,367 units`, then
   `Buy order **56g** · 1,302 units`, then the trade averages on their own `-#` line; footer =
-  provenance. A side with no order prints as a sentence (`No sell order right now.`) instead of a
+  provenance. The action row carries `Watch below`, `Watch above`, `Sell & buy orders` and `Post to
+  channel`. A side with no order prints as a sentence (`No sell order right now.`) instead of a
   zero; both sides empty turns the card muted with `No sell order and no buy order right now.`
   Unknown depth prints the price alone rather than `0 units`.
+- **offer book (label `Sell & buy orders`)** — opened by the `Sell & buy orders` button under
+  `/price` as a separate ephemeral reply; brand colour; author line; title `<item> — sell & buy
+  orders`; no thumbnail (two dense tables, same reason as the digest); two compact fenced tables,
+  one per side: `**Sell orders**` then `**Buy orders**`; columns `price / units / total units`;
+  numeric cells right-aligned within each column. Total units adds that level and every
+  better-priced level above it. The footer carries provenance: `Sell & buy orders · up to 10
+  prices per table · fetched HH:MM UTC` when a table renders (our fetch time; the vendor
+  payload has no timestamp), and `Sell & buy orders · fetched HH:MM UTC` on the muted both-empty
+  card. A side
+  with no order prints `No sell order right now.` / `No buy order right now.`; both sides empty
+  turns the card muted with `No sell order and no buy order right now.` No trade-average line and
+  no buttons on the card. A malformed or unavailable book is the failed-command warning line, no
+  embed.
 - **graph item** — brand colour; author line; title `<item> — average traded price, last 24 hours`
   (the other ranges read `last 7 days` / `last 30 days` / `last 1 year`); the trend is an
   **attached PNG** (`chart.png`, 900×260) drawn in-process. The picture carries **no text at
@@ -202,8 +216,9 @@ Evidence, the rejected rounds, the measurements and the working files: [LOGO.md]
   bold meta line states `**+9.0%** over 1 year · traded 99g to 190g`; one **fenced block** carries
   `last` / `median` / `low` / `high` / `volume`; a subtext states how many windows traded and the span they
   cover (`53 windows with trades · 2025-11-20 → 2026-11-19 UTC`). The fence stays because it is
-  the only monospaced surface Discord gives us, and it is safe here and only here: plain text, no
-  custom emoji and no bold. Footer = `Traded prices · one point per 1 week · last 2026-11-19 UTC`.
+  the only monospaced surface Discord gives us; it is used on `/graph` and the Offer book tables,
+  which hold plain text numbers only — no custom emoji and no bold inside the fence. Footer =
+  `Traded prices · one point per 1 week · last 2026-11-19 UTC`.
   A window with nothing traded turns the card muted; a single window draws no image and says so in
   words. The span and the footer date carry
   a year whenever the window is longer than a day: the vendor page prints day-and-month only, so
@@ -278,9 +293,12 @@ again.`). `/digest remove` answers with a brand embed (`Digest off — #channel`
   header read `28 Nov, 14:24 UTC`; the ledger lines keep their compact `11-25 04:38` inside the
   backticks, where two more characters would wrap a phone line.
 - **@mention showcase** — brand colour, author line, thumbnail; title `Idle Clans market intel`;
-  description names what it answers (`/price`, then `/watch` and `/digest`) and the one checkable
-  claim (every answer from the same 2-minute snapshot); three link buttons: `Add to server`,
-  `Community server`, `Source on GitHub`.
+  description opens with the current Cursed flax sample from the newest snapshot when the item
+  appeared in the last two polls and has an order (omitted when absent or the read fails), then
+  names what it answers (`/price`, then `/watch` and `/digest`), the server-admin `/digest add`
+  cue, and the one checkable claim (every answer from the same 2-minute snapshot); three link
+  buttons: `Add to server`, `Community server`, `Source on GitHub`. The footer stamps the sample
+  with its snapshot clock.
 - **help** — brand colour, author line, thumbnail = bot avatar; one field per group, commands in
   inline code, the modifier list on its own line; the last field is `Links`, holding the invite,
   the community server as `Community server` (the server's name; `PRODUCT.md` calls the same URL
@@ -387,11 +405,13 @@ the credit is a person, not a second brand.
 - No block-character plot. Tried first and dropped the same day: stacked `█` rows leave a gap at
   Discord's line height, so a multi-row plot reads as floating bars, and a 48-column line wraps on
   a phone, which is exactly what a fence cannot survive.
-- No order-book ladder. Idle Clans Tools (`/price`) pages through ten sell and seven buy levels; the
-  public API exposes one level per side, so DIH would have to invent the rest. It prints the level it
-  has, with its volume, and says nothing about depth it cannot see.
+- No stored order-book history. `/price` prints the best level of each side with the units
+  sitting at it; its `Sell & buy orders` button fetches the top 10 lowest sell prices and top 10
+  highest buy orders with units on demand from the `comprehensive` endpoint, caches the snapshot for
+  five minutes, and stamps the card with its fetch time. The card never claims depth history or
+  levels beyond the top 10; its two sides are sell orders and buy orders.
 - No multi-item graph. Every range reads the vendor's trade history for that window, bucketed by
-  the range (30 minutes / 6 hours / 1 day / 1 week); there is no separate daily rollup, so the
-  card cannot silently mix a rollup with vendor rows.
+  the range (30 minutes / 6 hours / 1 day / 1 week); the card does not read our `price_daily`
+  rollup, so it cannot silently mix a rollup with vendor rows.
 - No share button on a personal surface. `/price` and `/graph` can post a public copy; `/watch`,
   `/unwatch`, `/watchlist` and `/help` never do.
