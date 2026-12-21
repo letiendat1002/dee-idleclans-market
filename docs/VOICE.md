@@ -28,6 +28,10 @@ A book with nothing on sale is **no sell orders**. `Off the board` is the databa
 this vocabulary: it reads trade averages and its title is the item and the day its numbers describe
 (`Iron ore — 29 Nov`); see [MARKET-INSIGHTS.md](MARKET-INSIGHTS.md).
 
+The expanded `/price` card is **sell & buy orders**, never `offer book`, `order book`, `depth`
+or `cumulative` on screen. Its rows are current orders, not completed trades; when the card
+prints `total units`, the footnote explains it as this row plus the rows above.
+
 ## State or event
 
 Two kinds of fact, two shapes, and the item never repeats in the body. A **state** is still true

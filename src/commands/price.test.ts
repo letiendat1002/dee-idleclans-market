@@ -322,7 +322,7 @@ describe('/price share', () => {
     expect(shared?.components[0]?.custom_id).toBe('price:watch:46:below');
     expect(shared?.components[1]?.custom_id).toBe('price:watch:46:above');
     expect(shared?.components[2]?.custom_id).toBe('price:depth:46');
-    expect(shared?.components[2]?.label).toBe('Offer book');
+    expect(shared?.components[2]?.label).toBe('Sell & buy orders');
     expect(shared?.components[3]?.custom_id).toBe('price:share:46');
   });
 
@@ -521,7 +521,7 @@ describe('/price offer book', () => {
     expect(getOfferBook).toHaveBeenCalledWith(46);
   });
 
-  it('shows both sides with per-level units and cumulative units', async () => {
+  it('shows both sides with per-level units and total units', async () => {
     getOfferBook.mockResolvedValue(
       bookSnapshot(
         [
@@ -544,15 +544,18 @@ describe('/price offer book', () => {
         ?.components,
     ).toBeUndefined();
     const description = embed.description ?? '';
-    expect(embed.title).toBe('Teak log — offer book');
-    expect(description).toContain('**Sell prices** (what you pay)');
-    expect(description).toContain('**Buy orders** (what you receive)');
+    expect(embed.title).toBe('Teak log — sell & buy orders');
+    expect(description).toContain('**Sell orders** (price you pay)');
+    expect(description).toContain('**Buy orders** (price you receive)');
     expect(description).toContain('891,381');
     expect(description).toContain('481,582');
-    expect(description).toContain('Listed depth is not trade');
+    expect(description).toContain('Current orders, not completed trades');
+    expect(description).toContain('up to 10 prices in each table');
+    expect(description).toContain('Total units = this row plus all rows above it.');
+    expect(description).not.toMatch(/offer book|listed depth|cumulative|price levels|per side/i);
     expect(description).not.toMatch(/\bask\b|\bbid\b/i);
     expect(description).not.toContain('trade avg');
-    expect(embed.footer?.text).toBe('Offer book · fetched 11:40 UTC');
+    expect(embed.footer?.text).toBe('Sell & buy orders · fetched 11:40 UTC');
   });
 
   it('names an empty sell side while showing the buy orders', async () => {
@@ -564,13 +567,13 @@ describe('/price offer book', () => {
     const embed = lastSafeEmbed();
     const description = embed.description ?? '';
     expect(description).toContain('No sell order right now.');
-    expect(description).toContain('**Buy orders** (what you receive)');
-    expect(description).not.toContain('**Sell prices**');
+    expect(description).toContain('**Buy orders** (price you receive)');
+    expect(description).not.toContain('**Sell orders**');
     expect(embed.color).toBe(COLORS.brand);
-    expect(embed.footer?.text).toBe('Offer book · fetched 11:40 UTC');
+    expect(embed.footer?.text).toBe('Sell & buy orders · fetched 11:40 UTC');
   });
 
-  it('names an empty buy side while showing the sell prices', async () => {
+  it('names an empty buy side while showing the sell orders', async () => {
     getOfferBook.mockResolvedValue(bookSnapshot([{ price: 138, units: 5 }], []));
     const { interaction } = fakeDepthClick('price:depth:46');
 
@@ -579,9 +582,10 @@ describe('/price offer book', () => {
     const embed = lastSafeEmbed();
     const description = embed.description ?? '';
     expect(description).toContain('No buy order right now.');
-    expect(description).toContain('**Sell prices** (what you pay)');
+    expect(description).toContain('**Sell orders** (price you pay)');
     expect(description).not.toContain('**Buy orders**');
     expect(embed.color).toBe(COLORS.brand);
+    expect(embed.footer?.text).toBe('Sell & buy orders · fetched 11:40 UTC');
   });
 
   it('shows a muted card when both sides are empty', async () => {
@@ -593,7 +597,7 @@ describe('/price offer book', () => {
     const embed = lastSafeEmbed();
     expect(embed.description).toBe('No sell order and no buy order right now.');
     expect(embed.color).toBe(COLORS.muted);
-    expect(embed.footer?.text).toBe('Offer book · fetched 11:40 UTC');
+    expect(embed.footer?.text).toBe('Sell & buy orders · fetched 11:40 UTC');
   });
 
   it.each([
@@ -606,7 +610,7 @@ describe('/price offer book', () => {
     await handleDepthButton(interaction);
 
     expect(safeReply).toHaveBeenCalledWith(interaction, {
-      content: `${ICONS.warning} The offer book is unavailable right now. Try again shortly.`,
+      content: `${ICONS.warning} Sell & buy orders are unavailable right now. Try again shortly.`,
     });
   });
 
@@ -682,8 +686,8 @@ describe('/price offer book', () => {
     expect(getById).toHaveBeenCalledWith(0);
     expect(getOfferBook).toHaveBeenCalledWith(0);
     const embed = lastSafeEmbed();
-    expect(embed.title).toBe('Spruce log — offer book');
-    expect(embed.footer?.text).toBe('Offer book · fetched 11:40 UTC');
+    expect(embed.title).toBe('Spruce log — sell & buy orders');
+    expect(embed.footer?.text).toBe('Sell & buy orders · fetched 11:40 UTC');
   });
 
   it('right-aligns numeric cells within each table column', async () => {
@@ -705,10 +709,10 @@ describe('/price offer book', () => {
 
     const description = lastSafeEmbed().description ?? '';
     expect(description).toContain(
-      '```\nprice    units  cumulative\n  51g    7,758       7,758\n  52g  299,400     307,158\n```',
+      '```\nprice    units  total units\n  51g    7,758        7,758\n  52g  299,400      307,158\n```',
     );
     expect(description).toContain(
-      '```\nprice   units  cumulative\n  41g  55,336      55,336\n  40g      10      55,346\n```',
+      '```\nprice   units  total units\n  41g  55,336       55,336\n  40g      10       55,346\n```',
     );
   });
 });

@@ -129,7 +129,7 @@ Only you can see this
 
 The card carries four buttons unless it is muted (nothing to quote): `Watch below` and `Watch above`
 open the `/watch` form on that item, already filled with its current sell price and that direction;
-`Offer book` opens the separate ephemeral depth card (see §12); `Post to channel` posts the card,
+`Sell & buy orders` opens the separate ephemeral sell & buy orders card (see §12); `Post to channel`
 as on `/graph item`. The watch buttons spend the `/watch` bucket and the other two spend the
 `/price` bucket (5 a minute each). A muted card carries none of them, because there is nothing to
 post and no price to compare against.
@@ -192,7 +192,7 @@ short history is visible instead of implied.
 | `/graph item`          | click the button            | `Posted in general.` + public card `requested by @HRD Dee`                           |
 
 > **Historical note:** this 2026-11-28 check predates the split watch buttons and the Offer book;
-> the current row reads `Watch below`, `Watch above`, `Offer book`, `Post to channel` (see §12).
+> the current row reads `Watch below`, `Watch above`, `Sell & buy orders`, `Post to channel` (see §12).
 
 **Watch price button — driven live on the dev guild 2026-11-28.** The card carried both buttons
 (`Post to channel`, `Watch price`); the click opened the form titled `Teak log` with `66` in the
@@ -695,6 +695,10 @@ with Postgres and Redis. The dev stack was rebuilt from `develop` and driven as 
 `#general` of DeeLY's test server (DIH Dev, not the production bot). No production release/deploy.
 The 10-player M01 test remains unrun under the owner waiver; this is a developer live check, not
 user-value evidence.
+
+> **Label note (2026-12-21):** the rows below record the labels observed in the 2026-12-20 check.
+> The visible copy has since changed: button/title/footer read `Sell & buy orders`, the table header
+> is `total units`, and the footnotes use plain player words instead of `listed depth` / `cumulative`.
 
 | Check | How | Observed |
 | --- | --- | --- |
