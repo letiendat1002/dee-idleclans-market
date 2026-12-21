@@ -45,10 +45,10 @@
     "pg": "^8.23.1"
   },
   "devDependencies": {
-    "@types/node": "^22.20.7",
+    "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
     "@vitest/coverage-v8": "^5.1.1",
-    "oxlint": "^1.96.0",
+    "oxlint": "^1.97.0",
     "prettier": "^3.10.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
