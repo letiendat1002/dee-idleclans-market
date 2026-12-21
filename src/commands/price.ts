@@ -158,7 +158,8 @@ function renderOfferBookCard(
   fetchedAt: number,
   avatarUrl: string | null,
 ): EmbedBuilder {
-  const footer = `Sell & buy orders · fetched ${formatUtcClock(new Date(fetchedAt))} UTC`;
+  const limit = book.asks.length > 0 || book.bids.length > 0 ? ' · up to 10 prices per table' : '';
+  const footer = `Sell & buy orders${limit} · fetched ${formatUtcClock(new Date(fetchedAt))} UTC`;
   const embed = new EmbedBuilder()
     .setAuthor(brandAuthor(avatarUrl))
     .setTitle(`${item.name} — sell & buy orders`)
@@ -172,15 +173,13 @@ function renderOfferBookCard(
   if (book.asks.length === 0) {
     lines.push('No sell order right now.');
   } else {
-    lines.push('**Sell orders** (price you pay)', renderOfferTable(book.asks));
+    lines.push('**Sell orders**', renderOfferTable(book.asks));
   }
   if (book.bids.length === 0) {
     lines.push('No buy order right now.');
   } else {
-    lines.push('**Buy orders** (price you receive)', renderOfferTable(book.bids));
+    lines.push('**Buy orders**', renderOfferTable(book.bids));
   }
-  lines.push('-# Current orders, not completed trades · up to 10 prices in each table.');
-  lines.push('-# Total units = this row plus all rows above it.');
   return embed.setColor(COLORS.brand).setDescription(lines.join('\n'));
 }
 
