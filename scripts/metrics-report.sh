@@ -32,6 +32,10 @@ rows=$(q "
   UNION ALL SELECT 'hours24', count(DISTINCT date_trunc('hour', captured_at))::text FROM price_snapshots
     WHERE captured_at >= date_trunc('hour', now()) - interval '24 hours' AND captured_at < date_trunc('hour', now())
   UNION ALL SELECT 'days7', count(DISTINCT day)::text FROM price_daily WHERE day >= current_date - 7
+  UNION ALL SELECT 'daily_max', coalesce(max(day)::text, 'none') FROM price_daily
+  UNION ALL SELECT 'feature_items', count(DISTINCT item_id)::text FROM item_features
+  UNION ALL SELECT 'feature_max', coalesce(max(as_of)::text, 'none') FROM item_features
+  UNION ALL SELECT 'bucket_items', count(DISTINCT item_id)::text FROM trade_buckets
   UNION ALL SELECT 'vault7', count(*)::text FROM vault_deliveries WHERE delivered_at >= now() - interval '7 days'
   UNION ALL SELECT 'insight7', count(*)::text FROM insight_deliveries WHERE delivered_at >= now() - interval '7 days'
   UNION ALL SELECT 'alerts7', count(*)::text FROM alert_cooldowns WHERE last_signal_at >= now() - interval '7 days'
@@ -40,6 +44,7 @@ rows=$(q "
   UNION ALL SELECT 'vault', count(*)::text FROM vault_channels
   UNION ALL SELECT 'insight', count(*)::text FROM insight_channels
   UNION ALL SELECT 'watchlists', count(*)::text FROM watchlists
+  UNION ALL SELECT 'watcher_users', count(DISTINCT discord_user_id)::text FROM watchlists
   UNION ALL SELECT 'guilds_cfg', count(DISTINCT guild_id)::text FROM guild_settings
 ")
 
@@ -52,15 +57,18 @@ done <<<"$rows"
 # every weekly run on a table that does not exist yet.
 daily="not deployed yet (v1.9.0)"
 if [ "$(q "SELECT to_regclass('public.bot_daily') IS NOT NULL")" = t ]; then
-  daily=$(q "SELECT coalesce(sum(commands), 0) || ' commands, ' || coalesce(max(guilds), 0) || ' guilds'
+  daily=$(q "SELECT coalesce(sum(commands), 0) || ' commands, ' || count(DISTINCT day)
+                    || ' logged days, ' || coalesce(max(guilds), 0) || ' guilds'
                FROM bot_daily WHERE day >= current_date - 7")
 fi
 
-message=$(printf 'METRICS %s UTC\n\nPIPELINE (24h)\nsnapshots %s, newest %s min ago\nitems %s (%s over 7d)\nhours %s/24, daily rows %s/7\n\nUSAGE (7d)\nvault posts %s, insight cards %s\nalert items signalled %s across %s guild(s)\nfeatures: digest %s, vault %s, insight %s, watchlists %s\nguilds configured %s\nbot_daily: %s\n' \
+message=$(printf 'METRICS %s UTC\n\nPIPELINE (24h)\nsnapshots %s, newest %s min ago\nitems %s (%s over 7d)\nhours %s/24, daily rows %s/7, latest %s\nfeatures %s items (latest %s), trade buckets %s items\n\nUSAGE (7d)\nvault posts %s, insight cards %s\nalert items signalled %s across %s guild(s)\nfeatures: digest %s, vault %s, insight %s, watchlists %s (%s users)\nguilds configured %s\nbot_daily: %s\n' \
   "$(date -u +%F)" \
   "${m[snap24]}" "${m[newest_min]}" "${m[items24]}" "${m[items7]}" "${m[hours24]}" "${m[days7]}" \
+  "${m[daily_max]}" "${m[feature_items]}" "${m[feature_max]}" "${m[bucket_items]}" \
   "${m[vault7]}" "${m[insight7]}" "${m[alerts7]}" "${m[alert_guilds]}" \
-  "${m[digest]}" "${m[vault]}" "${m[insight]}" "${m[watchlists]}" "${m[guilds_cfg]}" "$daily")
+  "${m[digest]}" "${m[vault]}" "${m[insight]}" "${m[watchlists]}" "${m[watcher_users]}" \
+  "${m[guilds_cfg]}" "$daily")
 
 if [ "${PRINT:-0}" = 1 ] || [ -z "${TELEGRAM_BOT_TOKEN:-}" ] || [ -z "${TELEGRAM_CHAT_ID:-}" ]; then
   printf '%s\n' "$message"

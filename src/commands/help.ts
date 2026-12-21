@@ -68,7 +68,7 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
         {
           name: `${ICONS.margin} Market`,
           value: [
-            '`/price <item>` — sell price, buy order and trade averages',
+            '`/price <item>` — sell price, buy order, trade averages and Sell & buy orders',
             '`/graph item <item> [range]` — average traded price over 24h, 7d, 30d or 1y',
             '`/watch <item> <direction>` — arm a DM price alert',
             '`/unwatch <item>` — remove a price alert',
