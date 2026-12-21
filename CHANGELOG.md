@@ -19,10 +19,11 @@ referenced here; it keeps its own history.
 
 ### Changed
 
+- The `Sell & buy orders` card no longer prints parenthetical side labels or the two explanatory footnotes; the top-10 limit now sits in its footer.
 - Weekly metrics report now names the latest daily rollup day, feature and trade-bucket item coverage, distinct watcher users, and logged command days, so coverage and adoption do not hide behind row totals.
 - The public @mention showcase now opens with a live Cursed flax sample from the newest snapshot, with its snapshot clock, and names the server-admin `/digest add` setup cue; the sample is omitted when the item missed the last two polls, has no order, or the read fails.
 
-Docs: `docs/UI-DESIGN.md` now specifies the Offer book button and card, its top-10 scope and naming; `docs/DATA-PROVENANCE.md` records the top-10 offer levels and the combined `dee:comprehensive` cache; `docs/ARCHITECTURE.md` records the six schedulers, the `TradeIngestJob` → `trade_buckets` path, no command reading `price_daily`, and the combined cache; `docs/GUIDE.md` lists the four `/price` buttons; `docs/DISCORD-TESTING.md` records the 2026-12-20 live Offer book check and empty-buy-side pass; `docs/ROADMAP.md` records the current production head and the unreleased `develop` commits.
+Docs: `docs/UI-DESIGN.md` now specifies the Offer book button and card, its top-10 scope and naming; `docs/DATA-PROVENANCE.md` records the top-10 offer levels and the combined `dee:comprehensive` cache; `docs/ARCHITECTURE.md` records the six schedulers, the `TradeIngestJob` → `trade_buckets` path, no command reading `price_daily`, and the combined cache; `docs/GUIDE.md` lists the four `/price` buttons; `docs/DISCORD-TESTING.md` records the 2026-12-20 live Offer book check and empty-buy-side pass; `docs/ROADMAP.md` records the current production head and the unreleased `develop` commits; `docs/VOICE.md` now carries the self-explaining-surface rule and `docs/UI-DESIGN.md` records the shorter card.
 
 ## [1.11.0] - 2026-12-15
 

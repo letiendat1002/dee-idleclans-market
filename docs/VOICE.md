@@ -29,8 +29,8 @@ this vocabulary: it reads trade averages and its title is the item and the day i
 (`Iron ore — 29 Nov`); see [MARKET-INSIGHTS.md](MARKET-INSIGHTS.md).
 
 The expanded `/price` card is **sell & buy orders**, never `offer book`, `order book`, `depth`
-or `cumulative` on screen. Its rows are current orders, not completed trades; when the card
-prints `total units`, the footnote explains it as this row plus the rows above.
+or `cumulative` on screen. Its rows are current orders, not completed trades; the footer names
+the top-10 limit, and nothing on the card explains a column.
 
 ## State or event
 
@@ -47,6 +47,8 @@ dress an event as a state.
 **Listed depth is not trade.** `1,000 units for sale` is the depth at the lowest sell price;
 `traded` means units that changed hands, a different unit. Never say "trades" or "traded" about a
 filter built from listed depth.
+
+**Make the surface explain itself.** Labels and layout carry the meaning: no parenthetical glosses of a standard term, no instructional footnotes, and no prose that repeats a heading or explains a column. If a label is unclear, improve the label first. A footnote is for a fact the reader cannot infer (a data limit or provenance), never for a definition of a market term.
 
 ## Banned shapes
 

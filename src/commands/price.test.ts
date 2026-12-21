@@ -545,17 +545,21 @@ describe('/price offer book', () => {
     ).toBeUndefined();
     const description = embed.description ?? '';
     expect(embed.title).toBe('Teak log — sell & buy orders');
-    expect(description).toContain('**Sell orders** (price you pay)');
-    expect(description).toContain('**Buy orders** (price you receive)');
+    expect(description).toContain('**Sell orders**');
+    expect(description).toContain('**Buy orders**');
     expect(description).toContain('891,381');
     expect(description).toContain('481,582');
-    expect(description).toContain('Current orders, not completed trades');
-    expect(description).toContain('up to 10 prices in each table');
-    expect(description).toContain('Total units = this row plus all rows above it.');
+    expect(description).not.toContain('(price you pay)');
+    expect(description).not.toContain('(price you receive)');
+    expect(description).not.toContain('Current orders, not completed trades');
+    expect(embed.footer?.text).toContain('up to 10 prices per table');
+    expect(description).not.toContain('Total units = this row plus all rows above it.');
     expect(description).not.toMatch(/offer book|listed depth|cumulative|price levels|per side/i);
     expect(description).not.toMatch(/\bask\b|\bbid\b/i);
     expect(description).not.toContain('trade avg');
-    expect(embed.footer?.text).toBe('Sell & buy orders · fetched 11:40 UTC');
+    expect(embed.footer?.text).toBe(
+      'Sell & buy orders · up to 10 prices per table · fetched 11:40 UTC',
+    );
   });
 
   it('names an empty sell side while showing the buy orders', async () => {
@@ -567,10 +571,12 @@ describe('/price offer book', () => {
     const embed = lastSafeEmbed();
     const description = embed.description ?? '';
     expect(description).toContain('No sell order right now.');
-    expect(description).toContain('**Buy orders** (price you receive)');
+    expect(description).toContain('**Buy orders**');
     expect(description).not.toContain('**Sell orders**');
     expect(embed.color).toBe(COLORS.brand);
-    expect(embed.footer?.text).toBe('Sell & buy orders · fetched 11:40 UTC');
+    expect(embed.footer?.text).toBe(
+      'Sell & buy orders · up to 10 prices per table · fetched 11:40 UTC',
+    );
   });
 
   it('names an empty buy side while showing the sell orders', async () => {
@@ -582,10 +588,12 @@ describe('/price offer book', () => {
     const embed = lastSafeEmbed();
     const description = embed.description ?? '';
     expect(description).toContain('No buy order right now.');
-    expect(description).toContain('**Sell orders** (price you pay)');
+    expect(description).toContain('**Sell orders**');
     expect(description).not.toContain('**Buy orders**');
     expect(embed.color).toBe(COLORS.brand);
-    expect(embed.footer?.text).toBe('Sell & buy orders · fetched 11:40 UTC');
+    expect(embed.footer?.text).toBe(
+      'Sell & buy orders · up to 10 prices per table · fetched 11:40 UTC',
+    );
   });
 
   it('shows a muted card when both sides are empty', async () => {
@@ -687,7 +695,9 @@ describe('/price offer book', () => {
     expect(getOfferBook).toHaveBeenCalledWith(0);
     const embed = lastSafeEmbed();
     expect(embed.title).toBe('Spruce log — sell & buy orders');
-    expect(embed.footer?.text).toBe('Sell & buy orders · fetched 11:40 UTC');
+    expect(embed.footer?.text).toBe(
+      'Sell & buy orders · up to 10 prices per table · fetched 11:40 UTC',
+    );
   });
 
   it('right-aligns numeric cells within each table column', async () => {
