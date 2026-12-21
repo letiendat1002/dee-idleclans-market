@@ -31,7 +31,7 @@ export interface AskPriceRow {
 }
 
 /**
- * One row of the hot-move statistics query: the newest 15-minute bucket's ask
+ * One row of the hot-move statistics query: the newest bucket's ask
  * and return beside the trailing median and IQR half-width of its returns. The
  * bigint and numeric columns come back as strings and are mapped to numbers
  * below; the percentile columns are doubles already.
@@ -142,12 +142,14 @@ export class SnapshotRepository {
   }
 
   /**
-   * Return one item's trailing 15-minute sell-price statistics.
+   * Return one item's trailing bucket sell-price statistics.
    *
-   * Snapshots collapse to the last ask of each 15-minute bucket, returns are
+   * Snapshots collapse to the last ask of each `bucketMinutes`-wide bucket, returns are
    * read between consecutive buckets a item actually has, and the newest
    * bucket's return is reported beside the median and IQR half-width of the
-   * trailing returns: one row per item, ready for the hot detector. The IQR
+   * trailing returns: one row per item, ready for the hot detector. The window
+   * is half-open, `[since, until)`: a capture at `until` belongs to the bucket
+   * that is still filling, which is not a finished fact. The IQR
    * replaces the MAD because a series that sits flat in most buckets has a
    * zero MAD and could never claim, while its IQR is zero only when more than
    * half its returns sit on one value. An item with fewer than two buckets has
@@ -155,15 +157,19 @@ export class SnapshotRepository {
    * over bigint truncates to whole numbers in Postgres, which would flatten
    * every return to -1 or 0.
    */
-  static async hotMoveStats(since: Date, until: Date): Promise<HotMoveStatRow[]> {
+  static async hotMoveStats(
+    since: Date,
+    until: Date,
+    bucketMinutes: number,
+  ): Promise<HotMoveStatRow[]> {
     const res = await query<HotMoveStatRow>(
       `WITH b AS (
-         SELECT DISTINCT ON (item_id, date_bin('15 minutes', captured_at, TIMESTAMPTZ '2000-01-01'))
+         SELECT DISTINCT ON (item_id, date_bin(make_interval(secs => $3 * 60), captured_at, TIMESTAMPTZ '2000-01-01'))
                 item_id,
-                date_bin('15 minutes', captured_at, TIMESTAMPTZ '2000-01-01') AS bk,
+                date_bin(make_interval(secs => $3 * 60), captured_at, TIMESTAMPTZ '2000-01-01') AS bk,
                 ask
          FROM price_snapshots
-         WHERE captured_at >= $1 AND captured_at <= $2 AND ask > 0
+         WHERE captured_at >= $1 AND captured_at < $2 AND ask > 0
          ORDER BY item_id, bk, captured_at DESC
        ), r AS (
          SELECT item_id, bk, ask,
@@ -190,7 +196,7 @@ export class SnapshotRepository {
        FROM last_b l
        JOIN agg a ON a.item_id = l.item_id
        ORDER BY l.item_id`,
-      [since, until],
+      [since, until, bucketMinutes],
     );
 
     return res.rows.map((row) => ({

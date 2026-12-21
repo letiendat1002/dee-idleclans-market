@@ -28,12 +28,12 @@ A healthy start logs, in order: `Redis connected`, `Logged in as DIH Dev#5813`, 
 summary (`Skipping …` for every applied file), `Synced guild: DeeLY's test server`, then
 
 ```
-[REGISTER] Registered 8 commands globally
+[REGISTER] Registered 9 commands globally
 [REGISTER] Cleared the guild-scoped commands of guild <dev-guild-id>
 ```
 
-Eight = `/price`, `/graph item`, `/watch`, `/unwatch`, `/watchlist`, `/digest`, `/vault`,
-`/help`. Only the global set is written: registering the same names on a guild as
+Nine = `/price`, `/graph item`, `/watch`, `/unwatch`, `/watchlist`, `/digest`, `/vault`,
+`/insight`, `/help`. Only the global set is written: registering the same names on a guild as
 well makes Discord list each command twice in the picker. Global propagation takes up to an
 hour, so a new command may show up late on a client that cached the old list.
 
@@ -127,11 +127,12 @@ Sell prices · snapshot 12:49 UTC
 Only you can see this
 ```
 
-The card carries two buttons unless it is muted (nothing to quote): `Post to channel`, which
-behaves as it does on `/graph item` -- see the controls note there -- and `Watch price`, which
-opens the `/watch` form on that item with its current sell price filled in. The share button
-spends the `/price` bucket; the watch button spends the `/watch` bucket (5 a minute each). A
-muted card carries neither, because there is nothing to post and no price to compare against.
+The card carries four buttons unless it is muted (nothing to quote): `Watch below` and `Watch above`
+open the `/watch` form on that item, already filled with its current sell price and that direction;
+`Sell & buy orders` opens the separate ephemeral sell & buy orders card (see §12); `Post to channel`
+as on `/graph item`. The watch buttons spend the `/watch` bucket and the other two spend the
+`/price` bucket (5 a minute each). A muted card carries none of them, because there is nothing to
+post and no price to compare against.
 
 `sell price` is the ask and `buy order` is the bid; the unit count beside each is the depth on
 that side. A side with no order prints `No sell order right now.` / `No buy order right now.`,
@@ -189,6 +190,9 @@ short history is visible instead of implied.
 | `/graph item Teak log` | send                        | `Teak log — 24h`, select reading `24 hours`, `Post to channel`                       |
 | `/graph item`          | pick `7 days`               | same message re-rendered: `Teak log — 7d`, `(edited)`, one chart, no second message  |
 | `/graph item`          | click the button            | `Posted in general.` + public card `requested by @HRD Dee`                           |
+
+> **Historical note:** this 2026-11-28 check predates the split watch buttons and the Offer book;
+> the current row reads `Watch below`, `Watch above`, `Sell & buy orders`, `Post to channel` (see §12).
 
 **Watch price button — driven live on the dev guild 2026-11-28.** The card carried both buttons
 (`Post to channel`, `Watch price`); the click opened the form titled `Teak log` with `66` in the
@@ -683,3 +687,44 @@ the rebuild the ticks are clean with 0 `ERROR`. The daily `149 findings waiting`
 the expected backlog shape, not a stall: the daily producer queues ~140 claims a day against a
 consumer capped at 2 cards a day and one card per due tick, and the rest expire at the 24-hour
 news horizon.
+
+## 12. Offer book — live check (2026-12-20, `develop` `bd5239c`)
+
+PR #327 merged the M01 Offer book into `develop`; the `tests` workflow passed all 62 test files
+with Postgres and Redis. The dev stack was rebuilt from `develop` and driven as HRD Dee in
+`#general` of DeeLY's test server (DIH Dev, not the production bot). No production release/deploy.
+The 10-player M01 test remains unrun under the owner waiver; this is a developer live check, not
+user-value evidence.
+
+> **Label note (2026-12-21):** the rows below record the labels observed in the 2026-12-20 check.
+> The visible copy has since changed: button/title/footer read `Sell & buy orders`, the table header
+> is `total units`, and the footnotes use plain player words instead of `listed depth` / `cumulative`.
+
+| Check | How | Observed |
+| --- | --- | --- |
+| four-button card | `/price Teak log` | `Sell price 51g · 7,758 units`, `Buy order 41g · 55,336 units`; `Watch below`, `Watch above`, `Offer book`, `Post to channel` |
+| depth card | click `Offer book` | separate ephemeral `Teak log — offer book`: 10 sell-price rows from `51g 7,758` through `194g 674` (cumulative `1,146,838`), 4 buy-order rows from `41g 55,336` through `16g 177,277` (cumulative `362,527`); no trade-average line, no card buttons; footer `Offer book · fetched 13:47 UTC` |
+| live data match | public comprehensive API for item 8 + Redis `dee:comprehensive:8` vs card | every price, units and cumulative cell matched; the cached snapshot is schemaVersion 2 and was fetched at 13:47 UTC |
+| cache sharing | PERF logs around the two interactions | `/price` recorded `cache.averages.miss` and one `upstream.requests`; the Offer book click recorded `cache.averages.hit` and no upstream call, so the card reused the same snapshot and footer |
+| empty buy side | `/price Gold precision ring`, then `Offer book` | `/price` showed `Sell price 24,000g · 1 unit`, `No buy order right now.`, four buttons; Offer book showed six sell rows (`24,000g 1` to `60,000g 76`, cumulative `105`) and `No buy order right now.` with no Buy orders table; footer `Offer book · fetched 13:52 UTC`; API/Redis for item 619 matched |
+| empty buy cache | PERF logs around the second pair | `/price` recorded `cache.averages.miss` and one upstream call; the Offer book click recorded `cache.averages.hit` |
+
+Not live-exercised: unavailable or malformed books, the all-empty card, invalid custom ids, item 0,
+and the rate-limit refusal — these remain covered by the unit/CI matrix and were not forced on the dev
+stack. No depth history is stored; simultaneous-miss concurrency semantics remain open.
+
+### Final verification — 2026-12-21 (`develop` `4568307`)
+
+Owner approved the M01 Offer book and asked for a dev deploy plus proper verification. The image was rebuilt from `develop`; bot and collector were recreated at 01:56 UTC and both stayed healthy; the bot identified as `DIH Dev#5813` and registered 9 commands. Production stayed `v1.11.0` / `b82ed4d`; no release/deploy. The original 10-player test remains unrun under the owner waiver and is not evidence of user value.
+
+| Check | How | Observed |
+| --- | --- | --- |
+| both sides | `/price Teak log` → `Sell & buy orders` | price card `Sell price 52g · 32,266 units`, `Buy order 43g · 51,253 units`; orders card `Teak log — sell & buy orders`: headings `Sell orders (price you pay)` / `Buy orders (price you receive)`, 10 sell rows (`52g 32,266` … `194g 674`, total `779,277`), 5 buy rows (`43g 51,253` … `16g 177,277`, total `548,081`); footer `fetched 01:57 UTC`; no card buttons, thumbnail, or trade-average line |
+| empty buy side | `/price Gold precision ring` → `Sell & buy orders` | price card `Sell price 24,998g · 2 units`, `No buy order right now.`; orders card 5 sell rows (`24,998g 2` … `60,000g 76`, total `103`), `No buy order right now.`, no Buy orders table; footer `fetched 01:58 UTC` |
+| empty sell side | `/price Elite longsword` → `Sell & buy orders` | price card `No sell order right now.`, `Buy order 20,000g · 425 units`; orders card 8 buy rows (`20,000g 425` … `1g 4`, total `435`), `No sell order right now.`, no Sell orders table; footer `fetched 02:01 UTC` |
+| `/help` | `/help` | `/price <item>` line ends `Sell & buy orders`; old `Offer book` absent |
+| data + cache | public comprehensive API, Redis `dee:comprehensive:<id>`, bot PERF | every card row matched Redis and API for items 8, 619 and 182; `/price` cache miss → upstream → button-click cache hit in each flow |
+| local suite | `npm test` + coverage with disposable Postgres 16 (127.0.0.1:55433) and Redis 7 (127.0.0.1:56380) | 62/62 test files, 1090/1090 tests passed; coverage thresholds passed; format/typecheck/lint/build/typecheck:scripts passed; no dev/prod DB writes |
+| not forced live | malformed/unavailable book, both-sides-empty card, invalid custom ids, rate-limit refusal | covered by unit/CI tests; real-phone layout still unverified |
+
+Full artifacts: `internal/M01-OFFER-BOOK-LIVE-TEST-2026-12-20/README.md` and `13-verification-20261221.json` in the main checkout (private).

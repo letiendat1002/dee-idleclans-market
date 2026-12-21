@@ -28,19 +28,27 @@ A book with nothing on sale is **no sell orders**. `Off the board` is the databa
 this vocabulary: it reads trade averages and its title is the item and the day its numbers describe
 (`Iron ore — 29 Nov`); see [MARKET-INSIGHTS.md](MARKET-INSIGHTS.md).
 
+The expanded `/price` card is **sell & buy orders**, never `offer book`, `order book`, `depth`
+or `cumulative` on screen. Its rows are current orders, not completed trades; the footer names
+the top-10 limit, and nothing on the card explains a column.
+
 ## State or event
 
 Two kinds of fact, two shapes, and the item never repeats in the body. A **state** is still true
-now: line one is how long it has been true (`**Lowest in 30 days**`), line two the evidence
-(`**48g** trade average · bottom 4% of its 30-day range`).
-An **event** is a statement about a closed window: past tense, the move and its size against the
-item's own normal (`**Trade average fell**` / `**48g** trade average · 2.6× its usual move`). The day
-is the title's, printed once. Never print a ratio the reader has to divide, and never dress an event
-as a state.
+now: line one is how long it has been true (`**Lowest trade average in 30 days**`), line two the
+evidence (`**48g** trade average · in the bottom 4% of its 30-day price range`).
+An **event** is a statement about a closed window: past tense, the move's absolute size first, then
+its size against the item's own normal in words (`**Trade average fell**` /
+`**48g** trade average · fell 5% · larger than its usual daily move`). The day
+is the title's, printed once. Never print a ratio: no `×`, no sigma, because `100×` beside a price
+reads as the price multiplied a hundredfold, and the reader should never have to divide. Never
+dress an event as a state.
 
 **Listed depth is not trade.** `1,000 units for sale` is the depth at the lowest sell price;
 `traded` means units that changed hands, a different unit. Never say "trades" or "traded" about a
 filter built from listed depth.
+
+**Make the surface explain itself.** Labels and layout carry the meaning: no parenthetical glosses of a standard term, no instructional footnotes, and no prose that repeats a heading or explains a column. If a label is unclear, improve the label first. A footnote is for a fact the reader cannot infer (a data limit or provenance), never for a definition of a market term.
 
 ## Banned shapes
 
