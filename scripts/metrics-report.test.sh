@@ -20,6 +20,10 @@ items7|639
 newest_min|3
 hours24|24
 days7|7
+daily_max|2026-12-16
+feature_items|133
+feature_max|2026-12-17
+bucket_items|136
 vault7|53
 insight7|6
 alerts7|12
@@ -28,13 +32,14 @@ digest|1
 vault|1
 insight|1
 watchlists|3
+watcher_users|1
 guilds_cfg|3'
 
 cat >"$work/bin/docker" <<'STUB'
 #!/usr/bin/env bash
 case "$*" in
   *to_regclass*) printf '%s\n' "${STUB_HAS_DAILY:-t}" ;;
-  *bot_daily*)   printf '%s\n' "${STUB_DAILY:-42 commands, 5 guilds}" ;;
+  *bot_daily*)   printf '%s\n' "${STUB_DAILY:-42 commands, 12 logged days, 5 guilds}" ;;
   *psql*)        printf '%s\n' "${STUB_ROWS:?}" ;;
   *)             printf 'idleclans idleclans\n' ;;
 esac
@@ -67,10 +72,11 @@ run() { PATH="$work/bin:$PATH" REPO_DIR="$work/repo" STUB_ROWS="$rows" env "$@";
 out=$(run PRINT=1 STUB_HAS_DAILY=t bash "$work/repo/scripts/metrics-report.sh")
 check "pipeline numbers" "snapshots 451203, newest 3 min ago" "$out"
 check "item coverage" "items 1009 (639 over 7d)" "$out"
-check "coverage numbers" "hours 24/24, daily rows 7/7" "$out"
+check "coverage numbers" "hours 24/24, daily rows 7/7, latest 2026-12-16" "$out"
+check "feature and bucket coverage" "features 133 items (latest 2026-12-17), trade buckets 136 items" "$out"
 check "usage numbers"   "alert items signalled 12 across 2 guild(s)" "$out"
-check "adoption numbers" "features: digest 1, vault 1, insight 1, watchlists 3" "$out"
-check "bot_daily present" "bot_daily: 42 commands, 5 guilds" "$out"
+check "adoption numbers" "features: digest 1, vault 1, insight 1, watchlists 3 (1 users)" "$out"
+check "bot_daily present" "bot_daily: 42 commands, 12 logged days, 5 guilds" "$out"
 
 out=$(run PRINT=1 STUB_HAS_DAILY=f bash "$work/repo/scripts/metrics-report.sh")
 check "bot_daily missing says so" "bot_daily: not deployed yet (v1.9.0)" "$out"

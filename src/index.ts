@@ -52,6 +52,7 @@ import {
   autocomplete as priceAutocomplete,
   handleShareButton as handlePriceShare,
   handleWatchButton as handlePriceWatch,
+  handleDepthButton as handlePriceDepth,
 } from './commands/price.js';
 import {
   builder as digestBuilder,
@@ -377,6 +378,11 @@ client.on('interactionCreate', async (interaction) => {
 
   if (interaction.isButton() && interaction.customId.startsWith('price:share:')) {
     await handlePriceShare(interaction);
+    return;
+  }
+
+  if (interaction.isButton() && interaction.customId.startsWith('price:depth:')) {
+    await handlePriceDepth(interaction);
     return;
   }
 

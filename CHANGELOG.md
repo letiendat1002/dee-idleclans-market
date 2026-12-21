@@ -13,6 +13,19 @@ Changes to this repo's docs (GUIDE, UI-DESIGN, VOICE, ROADMAP) are named on a
 referenced here; it keeps its own history.
 
 ## [Unreleased]
+### Added
+
+- `/price` now carries an **Offer book** button. Its ephemeral card shows up to the top 10 sell prices and buy orders, with units at each level and cumulative units, on demand; it keeps the nine commands, stamps the fetch time, and fails closed when the vendor's book is unavailable or malformed.
+
+### Changed
+
+- The `Sell & buy orders` card no longer prints parenthetical side labels or the two explanatory footnotes; the top-10 limit now sits in its footer.
+- Weekly metrics report now names the latest daily rollup day, feature and trade-bucket item coverage, distinct watcher users, and logged command days, so coverage and adoption do not hide behind row totals.
+- The public @mention showcase now opens with a live Cursed flax sample from the newest snapshot, with its snapshot clock, and names the server-admin `/digest add` setup cue; the sample is omitted when the item missed the last two polls, has no order, or the read fails.
+
+Docs: `docs/UI-DESIGN.md` now specifies the Offer book button and card, its top-10 scope and naming; `docs/DATA-PROVENANCE.md` records the top-10 offer levels and the combined `dee:comprehensive` cache; `docs/ARCHITECTURE.md` records the six schedulers, the `TradeIngestJob` → `trade_buckets` path, no command reading `price_daily`, and the combined cache; `docs/GUIDE.md` lists the four `/price` buttons; `docs/DISCORD-TESTING.md` records the 2026-12-20 live Offer book check and empty-buy-side pass; `docs/ROADMAP.md` records the current production head and the unreleased `develop` commits; `docs/VOICE.md` now carries the self-explaining-surface rule and `docs/UI-DESIGN.md` records the shorter card.
+
+## [1.11.0] - 2026-12-15
 
 ### Added
 
@@ -30,6 +43,25 @@ referenced here; it keeps its own history.
   (bars moveZ 8 / crossZ 5) instead of the MAD, which was zero for items flat in most buckets
   and silenced the tier on ordinary days. Detector rejections are counted in the perf summary
   (`insight.hot.*`).
+- Market insight cards: numbers lead with the absolute move (`fell 5% · far larger than its usual
+  daily move`) instead of a printed `×` multiple, which readers took for a price multiple — the
+  daily multiple and the hot robust z are sigmas, not multiples of anything. Range positions now
+  say `price range`, volume rates say `units a day`, and hot cards keep the same absolute-first
+  shape (`up 8% in 15 minutes · far larger than its usual 15-minute move`), with the bucket label
+  read from the detector's bucket width (`HOT_BUCKET_MINUTES`), never re-typed in the card.
+- Daily insights: the picker now takes the best finding of each pattern first, so
+  `timeline_event` and `isolated_move` can post — previously the first pattern in queue order
+  took the only daily slot.
+- Hot insights: scans run on the newest completed 15-minute bucket instead of every capture,
+  and moves under 3% do not post even when statistically unusual.
+
+### Fixed
+
+- Insight scans are marked done only after their work succeeds, and a failing tick is counted
+  as failed, so a transient error retries on the next tick instead of losing the day.
+
+Docs: `docs/MARKET-INSIGHTS.md` and `docs/DEFERRED.md` describe the hot tier, the picker and
+the retention rules; `docs/ROADMAP.md` records this release.
 
 ## [1.10.1] - 2026-12-12
 

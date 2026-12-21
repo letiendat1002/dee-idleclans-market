@@ -84,6 +84,27 @@ describe('detectHotMoves', () => {
 
     expect(detectHotMoves([target, ...few])).toEqual([]);
   });
+
+  it('claims a move of exactly 3% in either direction when both lenses pass', () => {
+    for (const ret of [0.03, -0.03]) {
+      const target = stat({ itemId: 1, lastRet: ret, scaleHalf: 0.0005 });
+
+      expect(detectHotMoves([target, ...flatMarket()]).map((finding) => finding.itemId)).toEqual([
+        1,
+      ]);
+    }
+  });
+
+  it('claims nothing for a move just under 3%, however extreme its z-scores', () => {
+    for (const ret of [0.0299, -0.0299]) {
+      const target = stat({ itemId: 1, lastRet: ret, scaleHalf: 0.0005 });
+
+      const { findings, diagnostics } = evaluateHotMoves([target, ...flatMarket()]);
+
+      expect(findings).toEqual([]);
+      expect(diagnostics.moveFloorFail).toBe(1);
+    }
+  });
 });
 
 describe('evaluateHotMoves diagnostics', () => {
@@ -101,6 +122,7 @@ describe('evaluateHotMoves diagnostics', () => {
       thinBaseline: 0,
       flatBaseline: 0,
       moveZFail: 9,
+      moveFloorFail: 0,
       crossZFail: 0,
       signMismatch: 0,
     });
@@ -165,6 +187,7 @@ describe('evaluateHotMoves diagnostics', () => {
       thinBaseline: 0,
       flatBaseline: 0,
       moveZFail: 0,
+      moveFloorFail: 0,
       crossZFail: 0,
       signMismatch: 0,
     });

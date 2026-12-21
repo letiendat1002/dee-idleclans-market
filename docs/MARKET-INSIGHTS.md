@@ -48,13 +48,16 @@ return's own day market return (`method_version` `v3`); days with no stored inde
 residual, so `multiple` stays null until at least three covered days sit in the window. A day whose
 median return is exactly 0 leaves `beta` null by design (the beta ratio would divide by zero).
 
-`item_features` is built for `INGEST_PERIODS = ['30d', '1y']`, and a window below `MIN_BUCKETS_ANY = 14`
-stores no row. `scan.ts` names `PERIODS: Period[] = ['30d']` as the claim window, and the queue read
+`item_features` is built for `PERIODS = ['30d']` only, and a window below `MIN_BUCKETS_ANY = 14`
+stores no row. `scan.ts` names the same `PERIODS` as the claim window, and the queue read
 enforces it: `InsightStore.featuresFor`/`hasFeatureDay` take the periods as an argument and filter
-`period = ANY($2::text[])`, so a `1y` row can never reach the detector. A `1y` row also has no market
-return, so its `beta`, `residual`, `multiple` and `fluctuation` are null and `isolated_move` cannot
-fire from it. The `1y` render branch stays for rows queued before that filter landed, which expire
-with the queue.
+`period = ANY($2::text[])`. The weekly `1y` rows had no reader, so the build stopped making them;
+the ingest still stores the `1y` buckets and the rows already in the table stay there.
+
+`item_features` retains the newest 90 days: each daily feature build prunes rows whose `as_of` is
+older than `FEATURE_RETENTION_DAYS = 90` (`featureBuild.service.ts`), which also clears frozen
+legacy `1y` rows over time. `price_snapshots` keeps its existing 30-day prune, and `trade_buckets`
+stay for the charts.
 
 ## The four patterns and the eight claim kinds
 
@@ -76,24 +79,44 @@ The card is a title and a two-line description, with no footer. `renderPublic` s
 item and the day its numbers describe (`Iron ore — 29 Nov`), so a channel preview names the card; the
 fact is bold on line one and the evidence on line two. The item name is not repeated in either line,
 and the day appears only in the title. `method_version` lives in the database, not on the card. A
-state claim leads with its duration; an event claim leads with the move. A `1y` window would print
-weeks (`windowUnit`) and append ` · weekly buckets` (`bucketUnit`); the gate covers `30d` only.
+state claim leads with its duration; an event claim leads with the move. The card reads the `30d`
+window only, so every duration is in days.
 
 State claim (`range_low`, `rangePos = 0.04`):
 
 ```text
 Iron ore — 29 Nov
-**Lowest in 30 days**
-**48g** trade average · bottom 4% of its 30-day range
+**Lowest trade average in 30 days**
+**48g** trade average · in the bottom 4% of its 30-day price range
 ```
 
-Event claim (`isolated`, `multiple = 2.4`, `ret < 0`):
+Event claim (`isolated`, `multiple = 2.4`, `ret = -0.05`):
 
 ```text
 Iron ore — 29 Nov
 **Trade average fell**
-**48g** trade average · 2.4× its usual move
+**48g** trade average · fell 5% · larger than its usual daily move
 ```
+
+How the numbers are printed (`insightCard.ts`, the format `VOICE.md` §State or event states):
+
+- **Absolute before relative.** An event leads with the move's own size (`fell 5%`, two decimals
+  under 1% so a small move never reads as `0%`); the comparison to usual comes second, in words.
+- **No printed ratio, no `×`, no sigma.** `multiple` is sigmas of the item's market-adjusted
+  fluctuation (`features.ts`) and the hot `robustZ` is sigmas against trailing 15-minute returns
+  (`hotPatterns.ts`); printing either as `100×` read as a price multiplied a hundredfold. The words
+  saturate instead: `larger` (multiple ≥ 2), `far larger` (≥ 5; every shipped hot card, whose bar is
+  z ≥ 8), `exceptionally larger` (≥ 15) — always naming the referent, `its usual daily move` or
+  `its usual 15-minute move`.
+- **The bucket is data, not copy.** The hot card prints `in 15 minutes` /
+  `its usual 15-minute move` from the subject's `windowMinutes`, which the producer sets from
+  `HOT_BUCKET_MINUTES` (`hotPatterns.ts`) -- the same value passed to the statistics query as its
+  bucket parameter. Change the bucket there and the card follows; no string in the card names a width.
+- **Every percent names what it is a percent of.** A range position is `in the bottom 4% of its
+  30-day price range` (a share of the observed low-to-high span, `rangePos`), and a share that
+  rounds to zero prints as `at the bottom` / `at the top`, never `bottom 0%`. A percentile is
+  stated once, in the headline (`Lowest 10% of its 30-day trade averages`), never repeated as its
+  complement.
 
 ## Selection
 
@@ -102,7 +125,8 @@ Iron ore — 29 Nov
   halves it; 10 times a day keeps 0.3. The live scan passes `firingsPerDay: 0`, so the shipped order
   is `significance × volumePercentile`.
 - **One card per item.** Cooldown survivors collapse to one finding per item (highest score, tie by
-  lower item id), then the picker takes one per pattern per round in `PATTERN_ORDER` until `max`.
+  lower item id), then each round offers the best remaining finding of every pattern, best first,
+  until `max`; an equal score is won by the earlier pattern in `PATTERN_ORDER`.
 - **Echo suppression.** `suppressEchoes` drops a finding the daily digest moved the same way on the
   same UTC day; `volume` carries no direction and is never dropped. The pass reads the guild's
   `alert_cooldowns` rows for the days the queue describes (`InsightStore.digestEchoes`) and filters
@@ -146,6 +170,10 @@ windows, no window with at least ten movers had a zero cross MAD, so the guard s
 Every scan's rejections are counted (`insight.hot.*` in the perf summary), so a silent day
 says which guard held it.
 
+Hot moves under 3% do not post even when statistically unusual (`HOT_MIN_MOVE = 0.03` in
+`hotPatterns.ts`); measured on the 2026-12-15 probe, this removes ~4% of would-be findings and
+leaves the shipped z bars unchanged.
+
 Hot claims queue in the same `insights` table with `tier = 'hot'` (migration 022) and expire
 after 30 minutes instead of a day: a fifteen-minute move posted hours later is no longer hot.
 An item rests 4 hours between hot cards, the channel backstop is
@@ -153,8 +181,9 @@ An item rests 4 hours between hot cards, the channel backstop is
 (`last_sent_at` stays the daily tier's alone), and hot claims are not digest-suppressed in v1 —
 a same-day digest move and a hot move are different windows and units, so an overlap is
 accepted and visible rather than hidden. The detector reads the database only (one aggregate
-query per 5-minute tick, ~103 ms measured on dev); when the newest snapshot is older than
-10 minutes the tick queues nothing. The card is `renderHot`: title `<item> — HH:MM UTC`, the
+query per completed 15-minute bucket, ~103 ms measured on dev): the newest completed bucket is
+the unit, the bucket still filling is excluded, and captures inside one bucket do not rescan it.
+When the newest snapshot is older than 10 minutes the tick queues nothing. The card is `renderHot`: title `<item> — HH:MM UTC`, the
 sell price and move against the item's usual 15-minute move, and a `-# trade avg` context
 line when the item has a daily feature row.
 

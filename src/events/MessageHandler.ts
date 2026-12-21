@@ -15,13 +15,39 @@ import {
   type MessageCreateOptions,
 } from 'discord.js';
 import { createLogger } from '../utils/logger.js';
-import { COLORS, ICONS, brandAuthor } from '../ui/theme.js';
+import { COLORS, ICONS, brandAuthor, priceFooter, quoteSide } from '../ui/theme.js';
 import { errorMessage } from '../utils/errors.js';
+import { SnapshotStore } from '../services/SnapshotStore.js';
+import type { MarketQuote } from '../services/MarketService.js';
 
 const logger = createLogger('MENTION');
 
 /** One showcase reply per user per ten seconds; a full minute read as broken (2026-11-25). */
 const COOLDOWN_MS = 10_000;
+
+/** The item shown as the public sample; verified in the production catalogue on 2026-12-18. */
+const SHOWCASE_ITEM_ID = 275;
+const SHOWCASE_ITEM_NAME = 'Cursed flax';
+
+/** The quote and snapshot time behind the public sample. */
+export interface ShowcaseSample {
+  quote: MarketQuote;
+  capturedAt: Date;
+}
+
+/** A read of the live sample. Tests may replace it without a database. */
+export type ShowcaseSampleLoader = () => Promise<ShowcaseSample | null>;
+
+async function loadShowcaseSample(): Promise<ShowcaseSample | null> {
+  const [quote, capturedAt, seen] = await Promise.all([
+    SnapshotStore.latestQuote(SHOWCASE_ITEM_ID),
+    SnapshotStore.latestQuoteAt(SHOWCASE_ITEM_ID),
+    SnapshotStore.recentlySeenItemIds(),
+  ]);
+
+  if (!quote || !capturedAt || !seen.has(SHOWCASE_ITEM_ID)) return null;
+  return { quote, capturedAt };
+}
 
 /** The number of remembered cooldowns before the expired ones are dropped. */
 const COOLDOWN_SWEEP_AT = 1_000;
@@ -58,22 +84,48 @@ function inviteUrl(): string {
   return `https://discord.com/oauth2/authorize?client_id=${clientId}&scope=bot+applications.commands&permissions=${INVITE_PERMISSIONS}`;
 }
 
+/** The live market sample shown before the capability list, when one is available. */
+function showcaseSampleLines(sample: ShowcaseSample | null): string[] {
+  if (!sample) return [];
+
+  const sell = quoteSide(sample.quote.ask, sample.quote.askVolume);
+  const buy = quoteSide(sample.quote.bid, sample.quote.bidVolume);
+  if (sell === null && buy === null) return [];
+
+  const lines = [`**Sample · ${SHOWCASE_ITEM_NAME}**`];
+  if (sell !== null) lines.push(`Sell price ${sell}`);
+  if (buy !== null) lines.push(`Buy order ${buy}`);
+  return lines;
+}
+
 /** The showcase embed of spec §5.6. */
-export function buildShowcaseEmbed(avatarUrl: string | null = null): EmbedBuilder {
-  return new EmbedBuilder()
+export function buildShowcaseEmbed(
+  avatarUrl: string | null = null,
+  sample: ShowcaseSample | null = null,
+): EmbedBuilder {
+  const sampleLines = showcaseSampleLines(sample);
+  const description = [
+    ...(sampleLines.length > 0 ? [...sampleLines, ''] : []),
+    '**What it answers**',
+    `${ICONS.margin} \`/price\` — the sell price and buy order of an item, right now`,
+    `${ICONS.alert} \`/watch\` and \`/digest\` — a DM when a price crosses your threshold, and the notable moves in your channel`,
+    'Server admins can run `/digest add` to choose where the digest posts.',
+    '',
+    'Every answer comes from the same 2-minute snapshot, so two players quoting a price in the same minute see the same number.',
+  ].join('\n');
+
+  const embed = new EmbedBuilder()
     .setColor(COLORS.brand)
     .setAuthor(brandAuthor(avatarUrl))
     .setTitle('Idle Clans market intel')
     .setThumbnail(avatarUrl)
-    .setDescription(
-      [
-        '**What it answers**',
-        `${ICONS.margin} \`/price\` — the sell price and buy order of an item, right now`,
-        `${ICONS.alert} \`/watch\` and \`/digest\` — a DM when a price crosses your threshold, and the notable moves in your channel`,
-        '',
-        'Every answer comes from the same 2-minute snapshot, so two players quoting a price in the same minute see the same number.',
-      ].join('\n'),
-    );
+    .setDescription(description);
+
+  if (sample && sampleLines.length > 0) {
+    embed.setFooter({ text: priceFooter(sample.capturedAt) });
+  }
+
+  return embed;
 }
 
 /** The invite, community and source buttons of the showcase. */
@@ -90,11 +142,13 @@ export function buildShowcaseRow(): ActionRowBuilder<ButtonBuilder> {
 
 export class MessageHandler {
   private readonly client: MentionClient;
+  private readonly loadSample: ShowcaseSampleLoader;
   /** The time of the last showcase reply per user id. */
   private readonly lastReplyAt = new Map<string, number>();
 
-  constructor(client: MentionClient) {
+  constructor(client: MentionClient, loadSample: ShowcaseSampleLoader = loadShowcaseSample) {
     this.client = client;
+    this.loadSample = loadSample;
   }
 
   /**
@@ -124,9 +178,18 @@ export class MessageHandler {
 
     this.lastReplyAt.set(message.author.id, now);
 
+    let sample: ShowcaseSample | null = null;
+    try {
+      sample = await this.loadSample();
+    } catch (err) {
+      logger.warn('showcase sample unavailable', {
+        error: errorMessage(err),
+      });
+    }
+
     try {
       await message.reply({
-        embeds: [buildShowcaseEmbed(me.displayAvatarURL?.({ size: 128 }) ?? null)],
+        embeds: [buildShowcaseEmbed(me.displayAvatarURL?.({ size: 128 }) ?? null, sample)],
         components: [buildShowcaseRow()],
         allowedMentions: { repliedUser: false },
       });

@@ -75,3 +75,13 @@ export async function insertFeatureRows(rows: FeatureRowValues[]): Promise<void>
   );
   await query(insertSql(rows.length), params);
 }
+
+/**
+ * Delete the feature rows dated before the cutoff day and return how many went.
+ *
+ * The cutoff is a UTC calendar day (`YYYY-MM-DD`), the same form `as_of` holds.
+ */
+export async function pruneFeaturesOlderThan(cutoffDay: string): Promise<number> {
+  const res = await query('DELETE FROM item_features WHERE as_of < $1', [cutoffDay]);
+  return res.rowCount ?? 0;
+}

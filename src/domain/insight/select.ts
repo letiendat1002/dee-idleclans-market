@@ -24,7 +24,7 @@ const HOUR_MS = 3_600_000;
  */
 const COOLDOWN_MS = { state: 72 * HOUR_MS, event: 24 * HOUR_MS };
 
-/** The patterns in the order the picker takes one from each. */
+/** The patterns in queue order: the tie-break of a round and the order of its heads. */
 const PATTERN_ORDER: PricePattern[] = [
   'history_position',
   'isolated_move',
@@ -93,10 +93,11 @@ function directionOf(finding: Finding): 'up' | 'down' | null {
  * The findings to post, in the order to post them.
  *
  * A finding inside its item's cooldown is dropped; the survivors collapse to
- * one per item, keeping the highest score; then the picker takes one per
- * pattern per round in a fixed order until `max` is reached. The result is the
- * same for the same input, and nothing here reads the clock or draws a random
- * number.
+ * one per item, keeping the highest score; then each round offers the best
+ * remaining finding of every pattern, best first, until `max` is reached. An
+ * equal score is won by the earlier pattern in `PATTERN_ORDER`. The result is
+ * the same for the same input, and nothing here reads the clock or draws a
+ * random number.
  */
 export function choose(
   findings: Finding[],
@@ -134,16 +135,20 @@ export function choose(
 
   const picked: Finding[] = [];
   while (picked.length < max) {
-    let progressed = false;
-    for (const pattern of PATTERN_ORDER) {
+    const round = [...queues.entries()]
+      .filter(([, queue]) => queue.length > 0)
+      .sort(
+        ([aPattern, aQueue], [bPattern, bQueue]) =>
+          bQueue[0].score - aQueue[0].score ||
+          PATTERN_ORDER.indexOf(aPattern) - PATTERN_ORDER.indexOf(bPattern),
+      );
+    if (round.length === 0) break;
+
+    for (const [, queue] of round) {
       if (picked.length >= max) break;
-      const next = queues.get(pattern)?.shift();
-      if (next !== undefined) {
-        picked.push(next);
-        progressed = true;
-      }
+      const next = queue.shift();
+      if (next !== undefined) picked.push(next);
     }
-    if (!progressed) break;
   }
   return picked;
 }

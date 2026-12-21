@@ -4,7 +4,7 @@
  * A hot pattern is a rule over one item's trailing sell-price behaviour and,
  * for a move, over every item's move in the same window. Two lenses must agree
  * before a move is claimed: the move is unusual for this item (robust z
- * against its own trailing 15-minute returns) and unusual against the items
+ * against its own trailing bucket returns) and unusual against the items
  * moving right now (robust z against the cross-section of movers). A
  * market-wide move passes the first lens and fails the second, so it claims
  * nothing. The cross-section reads movers only: most items do not change
@@ -60,6 +60,20 @@ export const DEFAULT_HOT_THRESHOLDS: HotThresholds = {
   minSamples: 20,
 };
 
+/**
+ * The width of the bucket a hot move is read on, in minutes. The producer
+ * passes it to the statistics query and onto the card's subject, so the
+ * bucket is defined once here and printed from the data, never re-typed.
+ */
+export const HOT_BUCKET_MINUTES = 15;
+
+/**
+ * The smallest absolute return a hot move must carry, as a fraction of the
+ * previous bucket's ask (3%). Moves below it are noise even when statistically
+ * unusual, so the detector never claims them.
+ */
+export const HOT_MIN_MOVE = 0.03;
+
 /** What the hot pattern claims about one item: the move, in both lenses. */
 export interface HotClaim {
   kind: 'sell_move';
@@ -95,6 +109,8 @@ export interface HotDiagnostics {
   flatBaseline: number;
   /** Movers dropped by the own-history bar. */
   moveZFail: number;
+  /** Movers dropped for a return below {@link HOT_MIN_MOVE} in absolute size. */
+  moveFloorFail: number;
   /** Movers dropped by the cross-sectional bar. */
   crossZFail: number;
   /** Movers dropped because the two lenses pointed opposite ways. */
@@ -125,6 +141,7 @@ export function evaluateHotMoves(
     thinBaseline: 0,
     flatBaseline: 0,
     moveZFail: 0,
+    moveFloorFail: 0,
     crossZFail: 0,
     signMismatch: 0,
   };
@@ -170,6 +187,10 @@ export function evaluateHotMoves(
     }
     if (Math.sign(robustZ) !== Math.sign(crossZ)) {
       diagnostics.signMismatch += 1;
+      continue;
+    }
+    if (Math.abs(stat.lastRet) < HOT_MIN_MOVE) {
+      diagnostics.moveFloorFail += 1;
       continue;
     }
 

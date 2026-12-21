@@ -64,6 +64,7 @@ vi.mock('../ui/channel.js', () => ({ canPost: canPostMock }));
 
 import { MarketInsights } from './MarketInsights.js';
 import type { HotQueuedInsight, QueuedInsight } from '../services/InsightStore.js';
+import { resetWindow, summarize } from '../utils/metrics.js';
 
 const NOW = new Date('2026-11-27T07:42:00Z');
 
@@ -122,6 +123,7 @@ function hotQueued(id: string, itemId: number, score = 0.58): HotQueuedInsight {
       price: 115,
       ret: 0.08,
       robustZ: 5.4,
+      windowMinutes: 15,
       context: null,
     },
   };
@@ -266,7 +268,7 @@ describe('MarketInsights.tick', () => {
     const payload = sentPayload(send);
     expect(payload.flags).toBe(4096);
     expect(payload.embeds[0].toJSON().title).toBe('Item 1 — 26 Nov');
-    expect(payload.embeds[0].toJSON().description).toContain('**Lowest in 29 days**');
+    expect(payload.embeds[0].toJSON().description).toContain('**Lowest trade average in 29 days**');
   });
 
   it('posts nothing on a second tick of the same day', async () => {
@@ -391,10 +393,15 @@ describe('MarketInsights.tick', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it('swallows a failing phase so the scheduler survives', async () => {
+  it('reports a failing phase as a failed job instead of swallowing it', async () => {
+    resetWindow();
+    listSubscriptionsMock.mockResolvedValue([SUBSCRIPTION]);
     produceMock.mockRejectedValue(new Error('db down'));
 
     await expect(MarketInsights.tick(clientWith(vi.fn()), NOW)).resolves.toBeUndefined();
+
+    expect(summarize().counters['job.insight.failed']).toBe(1);
+    expect(summarize().counters['job.insight.ok']).toBeUndefined();
   });
 
   it('starts one immediate pass and stops cleanly', async () => {
