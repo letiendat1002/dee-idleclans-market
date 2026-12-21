@@ -712,3 +712,19 @@ user-value evidence.
 Not live-exercised: unavailable or malformed books, the all-empty card, invalid custom ids, item 0,
 and the rate-limit refusal — these remain covered by the unit/CI matrix and were not forced on the dev
 stack. No depth history is stored; simultaneous-miss concurrency semantics remain open.
+
+### Final verification — 2026-12-21 (`develop` `4568307`)
+
+Owner approved the M01 Offer book and asked for a dev deploy plus proper verification. The image was rebuilt from `develop`; bot and collector were recreated at 01:56 UTC and both stayed healthy; the bot identified as `DIH Dev#5813` and registered 9 commands. Production stayed `v1.11.0` / `b82ed4d`; no release/deploy. The original 10-player test remains unrun under the owner waiver and is not evidence of user value.
+
+| Check | How | Observed |
+| --- | --- | --- |
+| both sides | `/price Teak log` → `Sell & buy orders` | price card `Sell price 52g · 32,266 units`, `Buy order 43g · 51,253 units`; orders card `Teak log — sell & buy orders`: headings `Sell orders (price you pay)` / `Buy orders (price you receive)`, 10 sell rows (`52g 32,266` … `194g 674`, total `779,277`), 5 buy rows (`43g 51,253` … `16g 177,277`, total `548,081`); footer `fetched 01:57 UTC`; no card buttons, thumbnail, or trade-average line |
+| empty buy side | `/price Gold precision ring` → `Sell & buy orders` | price card `Sell price 24,998g · 2 units`, `No buy order right now.`; orders card 5 sell rows (`24,998g 2` … `60,000g 76`, total `103`), `No buy order right now.`, no Buy orders table; footer `fetched 01:58 UTC` |
+| empty sell side | `/price Elite longsword` → `Sell & buy orders` | price card `No sell order right now.`, `Buy order 20,000g · 425 units`; orders card 8 buy rows (`20,000g 425` … `1g 4`, total `435`), `No sell order right now.`, no Sell orders table; footer `fetched 02:01 UTC` |
+| `/help` | `/help` | `/price <item>` line ends `Sell & buy orders`; old `Offer book` absent |
+| data + cache | public comprehensive API, Redis `dee:comprehensive:<id>`, bot PERF | every card row matched Redis and API for items 8, 619 and 182; `/price` cache miss → upstream → button-click cache hit in each flow |
+| local suite | `npm test` + coverage with disposable Postgres 16 (127.0.0.1:55433) and Redis 7 (127.0.0.1:56380) | 62/62 test files, 1090/1090 tests passed; coverage thresholds passed; format/typecheck/lint/build/typecheck:scripts passed; no dev/prod DB writes |
+| not forced live | malformed/unavailable book, both-sides-empty card, invalid custom ids, rate-limit refusal | covered by unit/CI tests; real-phone layout still unverified |
+
+Full artifacts: `internal/M01-OFFER-BOOK-LIVE-TEST-2026-12-20/README.md` and `13-verification-20261221.json` in the main checkout (private).
