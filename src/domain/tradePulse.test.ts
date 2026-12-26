@@ -403,5 +403,26 @@ describe('isTradePulseSnapshot', () => {
     });
     expect(isTradePulseSnapshot(knownSix)).toBe(true);
     expect(isTradePulseSnapshot({ ...knownSix, totalUnits: 131 })).toBe(false);
+    for (const maxTradePrice of [300, 301]) {
+      expect(
+        isTradePulseSnapshot({
+          ...knownSix,
+          mostTraded: knownSix.mostTraded.map((row) =>
+            row.itemId === 2 ? { ...row, maxTradePrice } : row,
+          ),
+        }),
+      ).toBe(false);
+    }
+    expect(
+      isTradePulseSnapshot({
+        ...knownSix,
+        mostTraded: knownSix.mostTraded.map((row) =>
+          row.itemId === 2 ? { ...row, maxTradePrice: 300 } : row,
+        ),
+        highestPriced: knownSix.highestPriced.map((row) =>
+          row.itemId === 3 ? { itemId: 2, tradeVolume: 22, maxTradePrice: 300 } : row,
+        ),
+      }),
+    ).toBe(true);
   });
 });

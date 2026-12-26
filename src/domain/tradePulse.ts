@@ -206,9 +206,16 @@ export function isTradePulseSnapshot(value: unknown): value is TradePulseSnapsho
 
   const byId = new Map(mostTraded.map((item) => [item.itemId, item]));
   const highestIds = new Set(highestPriced.map((item) => item.itemId));
-  if (highestPriced.length < TRADE_PULSE_TOP) {
-    for (const item of mostTraded) {
-      if (item.maxTradePrice > 0 && !highestIds.has(item.itemId)) return false;
+  const lastHighest = highestPriced[highestPriced.length - 1];
+  for (const item of mostTraded) {
+    if (item.maxTradePrice <= 0 || highestIds.has(item.itemId)) continue;
+    if (
+      !lastHighest ||
+      highestPriced.length < TRADE_PULSE_TOP ||
+      item.maxTradePrice > lastHighest.maxTradePrice ||
+      (item.maxTradePrice === lastHighest.maxTradePrice && item.itemId < lastHighest.itemId)
+    ) {
+      return false;
     }
   }
   for (const item of highestPriced) {
