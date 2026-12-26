@@ -346,6 +346,7 @@ describe('isTradePulseSnapshot', () => {
       ),
     ).toBe(false);
     expect(isTradePulseSnapshot(snapshot({ totalUnits: 111 }))).toBe(false);
+    expect(isTradePulseSnapshot(snapshot({ highestPriced: [] }))).toBe(false);
     expect(
       isTradePulseSnapshot(
         snapshot({
@@ -358,28 +359,49 @@ describe('isTradePulseSnapshot', () => {
     ).toBe(false);
   });
 
-  it('accepts a six-item snapshot with only the top five ranked', () => {
-    expect(
-      isTradePulseSnapshot(
-        snapshot({
-          mostTraded: [
-            { itemId: 6, tradeVolume: 26, maxTradePrice: 600 },
-            { itemId: 5, tradeVolume: 25, maxTradePrice: 500 },
-            { itemId: 4, tradeVolume: 24, maxTradePrice: 400 },
-            { itemId: 3, tradeVolume: 23, maxTradePrice: 300 },
-            { itemId: 2, tradeVolume: 22, maxTradePrice: 200 },
-          ],
-          highestPriced: [
-            { itemId: 6, tradeVolume: 26, maxTradePrice: 600 },
-            { itemId: 5, tradeVolume: 25, maxTradePrice: 500 },
-            { itemId: 4, tradeVolume: 24, maxTradePrice: 400 },
-            { itemId: 3, tradeVolume: 23, maxTradePrice: 300 },
-            { itemId: 2, tradeVolume: 22, maxTradePrice: 200 },
-          ],
-          itemsTraded: 6,
-          totalUnits: 121,
-        }),
-      ),
-    ).toBe(true);
+  it('accepts a six-item snapshot with only the top five ranked, bounded by the fifth volume', () => {
+    const sixItem = snapshot({
+      mostTraded: [
+        { itemId: 6, tradeVolume: 26, maxTradePrice: 600 },
+        { itemId: 5, tradeVolume: 25, maxTradePrice: 500 },
+        { itemId: 4, tradeVolume: 24, maxTradePrice: 400 },
+        { itemId: 3, tradeVolume: 23, maxTradePrice: 300 },
+        { itemId: 2, tradeVolume: 22, maxTradePrice: 200 },
+      ],
+      highestPriced: [
+        { itemId: 6, tradeVolume: 26, maxTradePrice: 600 },
+        { itemId: 5, tradeVolume: 25, maxTradePrice: 500 },
+        { itemId: 4, tradeVolume: 24, maxTradePrice: 400 },
+        { itemId: 3, tradeVolume: 23, maxTradePrice: 300 },
+        { itemId: 2, tradeVolume: 22, maxTradePrice: 200 },
+      ],
+      itemsTraded: 6,
+      totalUnits: 121,
+    });
+    expect(isTradePulseSnapshot(sixItem)).toBe(true);
+    expect(isTradePulseSnapshot({ ...sixItem, totalUnits: 143 })).toBe(false);
+  });
+
+  it('counts known unranked winners in the residual volume', () => {
+    const knownSix = snapshot({
+      mostTraded: [
+        { itemId: 6, tradeVolume: 26, maxTradePrice: 600 },
+        { itemId: 5, tradeVolume: 25, maxTradePrice: 500 },
+        { itemId: 4, tradeVolume: 24, maxTradePrice: 400 },
+        { itemId: 3, tradeVolume: 23, maxTradePrice: 300 },
+        { itemId: 2, tradeVolume: 22, maxTradePrice: 0 },
+      ],
+      highestPriced: [
+        { itemId: 1, tradeVolume: 10, maxTradePrice: 999 },
+        { itemId: 6, tradeVolume: 26, maxTradePrice: 600 },
+        { itemId: 5, tradeVolume: 25, maxTradePrice: 500 },
+        { itemId: 4, tradeVolume: 24, maxTradePrice: 400 },
+        { itemId: 3, tradeVolume: 23, maxTradePrice: 300 },
+      ],
+      itemsTraded: 6,
+      totalUnits: 130,
+    });
+    expect(isTradePulseSnapshot(knownSix)).toBe(true);
+    expect(isTradePulseSnapshot({ ...knownSix, totalUnits: 131 })).toBe(false);
   });
 });

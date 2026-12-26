@@ -311,6 +311,8 @@ describe('showcase content', () => {
     expect(embed.description).toContain(
       'Live price and alert answers come from the same 2-minute snapshot',
     );
+    expect(embed.description).toContain('each answer names the snapshot it used');
+    expect(embed.description).not.toContain('same minute');
   });
 
   it('links the invite with the five permissions the bot uses', () => {
