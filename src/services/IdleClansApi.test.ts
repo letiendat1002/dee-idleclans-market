@@ -538,6 +538,19 @@ describe('IdleClansApi.getTradePulseCached', () => {
     expect(logger.warn).toHaveBeenCalledWith('trade pulse cache entry ignored', { period: '1d' });
   });
 
+  it('treats a cache entry with a truncated ranking as a miss and refetches', async () => {
+    cacheGet.mockResolvedValue({
+      ...pulseSnapshot,
+      mostTraded: pulseSnapshot.mostTraded.slice(0, 1),
+    });
+    fetchMock.mockResolvedValue(response(pulsePayload));
+
+    await expect(getTradePulseCached('1d')).resolves.toEqual(pulseSnapshot);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith('trade pulse cache entry ignored', { period: '1d' });
+  });
+
   it('spends the shared budget before fetching and answers null when it is spent', async () => {
     consumeBudget.mockResolvedValue(false);
     fetchMock.mockResolvedValue(response(pulsePayload));

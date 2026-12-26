@@ -57,7 +57,7 @@ the plain-text `/unwatch` reply named here no longer exist.
 | Alert DM               | blue, one description block                                                                          | title says "Price Alert — X" for both directions; the number the user waited for is the third line, not the title                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `/profile`             | `#5865f2` (Discord's own blurple)                                                                    | brand colour borrowed from the platform; "Hours offline" is a raw number with `h`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `/help`                | green, five text fields, timestamp                                                                   | dense, undifferentiated; timestamp on a static reference is noise; no bot image                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `@mention` showcase    | blue, author line + thumbnail + description + two link buttons (`Add to server`, `Community server`) | the only public surface that advertises; the author line is what makes the reply recognisable, so it carries the name and avatar instead of repeating them in the title. The second button is the community server, not the game wiki: the label must name where it goes. The closing line claims only what is checkable -- live price and alert answers from the same 2-minute snapshot, so two readers in the same minute see the same number -- and not the price (`free`), which is the business model rather than a reason to install, nor "never stores your data", which the database contradicts |
+| `@mention` showcase    | blue, author line + thumbnail + description + four link buttons (`Add to server`, `Community server`, `Source on GitHub`, `Vote on Top.gg`) | the only public surface that advertises; the author line is what makes the reply recognisable, so it carries the name and avatar instead of repeating them in the title. The second button is the community server, not the game wiki: the label must name where it goes. The closing line claims only what is checkable -- live price and alert answers from the same 2-minute snapshot -- and not the price (`free`), which is the business model rather than a reason to install, nor "never stores your data", which the database contradicts |
 
 Colour today means nothing: blue = info, green = success, blurple = borrowed, digest = none.
 
@@ -97,8 +97,9 @@ stay readable.
 | `vault`       | Card file box                 | vault feed, `/vault recent`, `/vault list`, `/help` clan block |
 | `warning`     | Warning                       | an unexpected-error reply, a blocked-DM row                    |
 | `clock`       | Mantelpiece clock             | rate limit, a fired watchlist row                              |
+| `dim`         | Official app icon (DIM)       | `/help` invite link next to user-facing links                   |
 
-Nine tokens, and every one is drawn on a surface that exists — `craft`, `buy`, `depth`, `note`,
+Ten tokens, and every one is drawn on a surface that exists — `craft`, `buy`, `depth`, `note`,
 `watchlist`, `paused` and `lock` were uploaded for fields that the 2026-11-21 `/buy-or-craft`
 removal took with it, so they were deleted rather than left as documented dead weight. A token is
 added when its surface ships, not before.
@@ -317,13 +318,14 @@ again.`). `/digest remove` answers with a brand embed (`Digest off — #channel`
   description opens with the current Cursed flax sample from the newest snapshot when the item
   appeared in the last two polls and has an order (omitted when absent or the read fails), then
   names what it answers (`/price`, then `/watch` and `/digest`), the server-admin `/digest add`
-  cue, and the one checkable claim (live price and alert answers from the same 2-minute snapshot); three link
-  buttons: `Add to server`, `Community server`, `Source on GitHub`. The footer stamps the sample
-  with its snapshot clock.
+  cue, and the one checkable claim (live price and alert answers from the same 2-minute snapshot);
+  four link buttons: `Add to server`, `Community server`, `Source on GitHub`, `Vote on Top.gg`. The
+  footer stamps the sample with its snapshot clock.
 - **help** — brand colour, author line, thumbnail = bot avatar; one field per group, commands in
   inline code, the modifier list on its own line; the last field is `Links`, holding the invite,
-  the community server as `Community server` (the server's name; `PRODUCT.md` calls the same URL
-  the Horde server), `Support on Ko-fi`, then `Privacy · Terms`. No timestamp and no intro
+  the website, the community server as `Community server` (the server's name; `PRODUCT.md` calls
+  the same URL the Horde server), the source, `Vote on Top.gg`, `Support on Ko-fi`, then
+  `Privacy · Terms`. No timestamp and no intro
   paragraph -- a reader opened this to find a command. The credit lives in the footer
   (`Made by HRDDee · ...`), not in the Links field: a footer renders as plain text, so a plain
   name costs nothing there, while the field is for actionable links. The Market block ends with
@@ -366,8 +368,9 @@ Constraints, all of them load-bearing:
 Shared code: `src/ui/share.ts` (`shareButton`, `postToChannel`, `selfAvatar`); routes in
 `src/index.ts` (`graph:range:`, `graph:share:`, `trades:range:`, `trades:share:`, `price:share:`).
 
-**`/help` identity block** — built. `/help` ends with one `Links` field: the invite, the community
-server as `Community server`, `Support on Ko-fi`, then `Privacy · Terms`. The credit
+**`/help` identity block** — built. `/help` ends with one `Links` field: the invite, the website, the
+community server as `Community server`, the source, `Vote on Top.gg`, `Support on Ko-fi`, then
+`Privacy · Terms`. The credit
 `Made by HRDDee` is in the footer next to the rate limit: a footer is plain text, so it cannot
 mangle a markdown link the way the old footer did, and the field stays for links a reader can
 act on. No product paragraph: `/help` is read to find a command, and `docs/VOICE.md` forbids

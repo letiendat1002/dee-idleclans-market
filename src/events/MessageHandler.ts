@@ -58,6 +58,9 @@ const COMMUNITY_URL = 'https://discord.gg/cx4qgupseq';
 /** The source. A stranger can check the code and the licence before inviting the bot. */
 const REPO_URL = 'https://github.com/letiendat1002/dee-idleclans-market';
 
+/** The Top.gg vote page: the 12-hour vote supports public discovery. */
+const TOPGG_URL = 'https://top.gg/bot/1569644838012325968/vote';
+
 /**
  * ViewChannel | SendMessages | EmbedLinks | AttachFiles | UseApplicationCommands
  * = 1024 + 2048 + 16384 + 32768 + 2147483648.
@@ -111,7 +114,7 @@ export function buildShowcaseEmbed(
     `${ICONS.alert} \`/watch\` and \`/digest\` — a DM when a price crosses your threshold, and the notable moves in your channel`,
     'Server admins can run `/digest add` to choose where the digest posts.',
     '',
-    'Live price and alert answers come from the same 2-minute snapshot, so two players quoting a price in the same minute see the same number.',
+    'Live price and alert answers come from the same 2-minute snapshot.',
   ].join('\n');
 
   const embed = new EmbedBuilder()
@@ -128,7 +131,7 @@ export function buildShowcaseEmbed(
   return embed;
 }
 
-/** The invite, community and source buttons of the showcase. */
+/** The invite, community, source and Top.gg vote buttons of the showcase. */
 export function buildShowcaseRow(): ActionRowBuilder<ButtonBuilder> {
   return new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder().setLabel('Add to server').setStyle(ButtonStyle.Link).setURL(inviteUrl()),
@@ -137,6 +140,7 @@ export function buildShowcaseRow(): ActionRowBuilder<ButtonBuilder> {
       .setStyle(ButtonStyle.Link)
       .setURL(COMMUNITY_URL),
     new ButtonBuilder().setLabel('Source on GitHub').setStyle(ButtonStyle.Link).setURL(REPO_URL),
+    new ButtonBuilder().setLabel('Vote on Top.gg').setStyle(ButtonStyle.Link).setURL(TOPGG_URL),
   );
 }
 

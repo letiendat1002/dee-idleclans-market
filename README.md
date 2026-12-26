@@ -11,6 +11,7 @@
 <p align="center">
   <a href="https://discord.com/oauth2/authorize?client_id=1569644838012325968&permissions=2147535872&scope=bot%20applications.commands"><img src="https://img.shields.io/badge/Add_to_Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Add the bot to a server"></a>
   <a href="https://letiendat1002.github.io/dee-idleclans-market/"><img src="https://img.shields.io/badge/Website-0B1622?style=for-the-badge" alt="Website"></a>
+  <a href="https://top.gg/bot/1569644838012325968/vote"><img src="https://img.shields.io/badge/Vote_on_Top.gg-ff3366?style=for-the-badge" alt="Vote on Top.gg"></a>
 </p>
 
 <p align="center">
@@ -24,8 +25,8 @@ Ask about an item and the bot answers with the numbers the game shows: the **sel
 pays, the **buy order** a seller receives, the units sitting on each side of the book, and the
 24-hour trend.
 
-Live prices and alerts come from the same 2-minute snapshot, so two players comparing notes in the
-same minute see the same price. Trade history and the trade summary are the game's own published
+Live prices and alerts come from the same 2-minute snapshot. Trade history and the trade summary are
+the game's own published
 facts. Nothing is a forecast: every number is a market fact, or arithmetic over market facts.
 
 | Command | The question it answers |

@@ -187,15 +187,14 @@ day its numbers describe, the fact and the price are bold, the footer is gone, t
 `window_end` rather than `fired_at`, and one card goes out per due tick instead of the whole day's
 quota in one second. Copy of record: `MARKET-INSIGHTS.md`; `VOICE.md` and `UI-DESIGN.md` follow it.
 
-### T12 — Marketing · in progress (top.gg đã submit, chờ duyệt)
+### T12 — Marketing · in progress (top.gg live; cập nhật description + commands sau release)
 
-Copy đã chốt từ 2026-11-16; phần còn lại là **đưa nó ra thế giới**: avatar thật, top.gg, ảnh demo,
-đồng bộ copy portal ↔ docs, và một phép đo tối thiểu. 25 mục, chia blocker / gap / debt / question /
-verify; thứ tự đề xuất ở §4.6. **MK-B2 đã xong 2026-12-02** (site publish, PR #218); owner skip MK-B1/MK-B3/MK-B4 — avatar placeholder,
-top.gg và ảnh showcase vẫn mở nhưng có chủ ý. Hai kênh đã nghiên cứu và copy viết sẵn trong
-`dee-idleclans-private/docs-private/MARKETING-COPY.md` §9 (private repo): forum `3rd-party-tools` (6 post cũ, 5 quy luật, post hoàn chỉnh) và gói
-top.gg (short 136/139, 12 category, long description, 3 screenshot). Còn mở: MK-B5 autoposter
-top.gg, MK-B6 đăng post forum.
+Copy đã chốt từ 2026-11-16; **top.gg listing live từ 2026-12-21** (avatar placeholder MK-B1 và ảnh
+showcase MK-B4 vẫn owner skip chủ ý). Commands page đã import 9 lệnh ngày 2026-12-25; description
+và payload 10 lệnh có `/trades` nằm ở `dee-idleclans-private/docs-private/MARKETING-COPY.md` §9.3d,
+chờ production release rồi owner dán vào dashboard. `develop` có thêm link `Vote on Top.gg` ở README,
+`/help` và nút trên `@mention` showcase (2026-12-26). Còn mở: MK-B5 autoposter top.gg (cần token),
+MK-B6 đăng post forum.
 
 ### T13 — Metrics · shipped in v1.9.0 (2026-12-03)
 
@@ -361,6 +360,7 @@ disagrees with this file, this file wins.
 
 | Date | What landed | Evidence |
 | --- | --- | --- |
+| 2026-12-26 | **M01/M03 release audit + Top.gg marketing** — README badge, `/help` link and fourth `@mention` button point to `Vote on Top.gg`; shared-snapshot copy now states only that live price and alert answers come from the same 2-minute snapshot; M03 cache validator hardened (rank/volume invariants + tests); PRODUCT lists `/trades` + sell & buy orders; Top.gg listing live, Commands page still 9 until production release; owner post-release paste staged | branch `feat/topgg-marketing` `650ff2f` (later evidence/docs refresh is docs-only); full local gates with disposable Postgres/Redis **65/65 files / 1151 tests** + coverage/static checks; dev image `34d7e8...`, bot `DIH Dev#5813` 10 commands; final M01 7 sell/5 buy, M03 24h 551 items/32.55m, Redis/API matched; Codex audit round 4 **accept/high**; proof `internal/M01-M03-RELEASE-AUDIT-2026-12-26/`; **chưa release production**; Top.gg description/commands owner update staged `MARKETING-COPY.md` §9.3d |
 | 2026-12-26 | **M03 Trade pulse lên develop + deploy dev + live-verified** — `/trades [range]` (24h/7d/30d/1y) reads only `prices/summary` trade fields for top 5 most traded and highest-priced single trades plus items/units totals, latest trade window and fetch time; range menu + Post to channel (tenth command); empty/unavailable states and expired component ack handled; snapshot claims scoped to live price/alert answers | PR #340 merge `ab804e8`, commit `610dd69`; Codex plan `adjust`/high → impl r1 `adjust` → r2 `adjust` → r3 **accept/high**; local suite with disposable Postgres/Redis **65/65 files / 1147 tests**, static checks and scratch revert proofs pass; dev stack rebuilt 09:02 UTC, bot `DIH Dev#5813`, `Registered 10 commands globally`, gateway Ready; live four ranges + range menu + share; Redis `dee:tradepulse:<period>` and public summary matched; failure/empty cases not forced live; **chưa release production** |
 | 2026-12-21 | **M01 Offer book: visible copy clarified; dev redeploy; full verification** — button/title/footer `Sell & buy orders`; headings `Sell orders (price you pay)` / `Buy orders (price you receive)`; columns `price / units / total units`; plain footnotes; `/help` updated; internal names, `price:depth`, cache, top-10 and read-only unchanged; owner approved the feature | PR #331 merge `4568307` (commit `6afcbe5`); disposable Postgres/Redis suite **62/62 files / 1090 tests** + coverage/static checks; dev image `0cfa176...`, bot+collector recreated 01:56 UTC, bot `DIH Dev#5813` healthy; live desktop: Teak log (10 sell/5 buy), Gold precision ring (empty buy), Elite longsword (empty sell), `/help`; API/Redis matched, cache miss→hit; real-phone and live failure paths unverified; M01 10-player test **chưa chạy**; **chưa release production** |
 | 2026-12-21 | **M01 Offer book lên develop + deploy dev + live-verified; right-align UI** — nút Offer book trên `/price`; cache comprehensive dùng chung 5 phút/20 calls mỗi phút; hai bảng top-10 sell/buy; không trade average/button trên depth card; `docs/UI-DESIGN.md` + test right-align; 9 commands | PR #327 merge `bd5239c`, PR #328 `9457bfd` (live-test docs + proof), PR #329 `8b5367b` (right-align, commit `4089565`); `tests` 62/62 files với Postgres+Redis; dev stack native Docker context `default` healthy, bot `DIH Dev#5813`; live: Teak log/Offer book (10 asks/4 bids) + Gold precision ring (empty buy side) + post-fix right-align recapture 16:21 UTC; M01 10-player test **chưa chạy** (owner waiver; không phải evidence); **chưa release production** |
@@ -507,6 +507,9 @@ until after the first PRD release and the bot is hosted in the Horde server. Sti
 the Portal description (advice in §6 there), creating the bot category in the Horde server
 (announcements, feedback), and retaking the showcase screenshot in a clean channel -- the current
 capture has a raw OAuth URL and an admin "kick and re-invite" line in frame.
+
+**Update 2026-12-26:** top.gg listing live (approved 2026-12-21); the post-release description and
+10-command update is in `dee-idleclans-private/docs-private/MARKETING-COPY.md` §9.3d.
 
 The server behind `https://discord.gg/fepAZKG2Ss` is the **Horde** clan server, not a bot support
 server; the clan is `DeeCorp` today and due a rename, which is why no user-facing string names the

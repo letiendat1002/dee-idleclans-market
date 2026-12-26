@@ -23,8 +23,7 @@ It answers from the game's own market API:
 - **Clan vault** — follows a clan's public vault log in a channel you choose.
 
 It does **not** trade, read inventories, create channels, or forecast. Every number is a market
-fact, or arithmetic over market facts. Live prices and alerts come from the same snapshot, so two
-players quoting a price in the same minute see the same number; history and the trade summary are
+fact, or arithmetic over market facts. Live prices and alerts come from the same snapshot; history and the trade summary are
 the game's own published data.
 
 ---
@@ -177,8 +176,9 @@ in **Server Settings > Integrations** (default: Manage Server); anyone can read
 
 ### `/help`
 
-Lists the commands and the invite link. An `@mention` in a server gets the public
-showcase (what the bot answers, the invite, the community server), not the command list.
+Lists the commands and the links: invite, website, community server, source, `Vote on Top.gg`,
+and Ko-fi. An `@mention` in a server gets the public showcase (what the bot answers, the invite,
+the community server, the source, and a `Vote on Top.gg` button), not the command list.
 
 ---
 

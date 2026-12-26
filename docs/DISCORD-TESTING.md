@@ -746,3 +746,25 @@ The dev check ran in `DeeLY's test server` / `#general` with the dev application
 | not forced live | unavailable/malformed summary, empty trade pulse, invalid range/custom ids, rate limit, cooldown | covered by unit/CI tests; real-phone layout not verified; no production release/deploy |
 
 Full artifacts: `internal/M03-TRADE-PULSE-LIVE-TEST-2026-12-26/README.md` plus screenshots (`40`–`46`), DOM text, Redis/public-summary JSON, bot log excerpt and channel read in that folder (private).
+
+## 14. M01/M03 release audit + Top.gg links — live check (2026-12-26, `feat/topgg-marketing` `650ff2f`)
+
+Branch `feat/topgg-marketing` at `650ff2f` on `develop` `3c0d6fd`; production remains `v1.11.0` /
+`b82ed4d`. Final dev image `sha256:34d7e8df6c4adb4b9afa83aaf26afec47a869b6a872fa64c65adf48a6c658c99`;
+four dev containers healthy; bot `DIH Dev#5813`; startup `13:19 UTC` with `Migrations complete`,
+`Registered 10 commands globally` and gateway Ready. Final branch gates with disposable
+Postgres/Redis: 65/65 files, 1151/1151 tests; coverage 91.20 / 84.05 / 91.93 / 92.57; static and
+secret checks clean.
+
+| Check | How | Observed |
+| --- | --- | --- |
+| M01 final copy | `/price Teak log` → click `Sell & buy orders` | price card snapshot 13:21 UTC (`Sell price 119g · 34,060 units`, `Buy order 22g · 1,943,697 units`); orders card `Sell orders` 7 rows / `Buy orders` 5 rows, columns right-aligned, footer `Sell & buy orders · up to 10 prices per table · fetched 13:24 UTC`; no footnotes/thumbnail/buttons; Redis `dee:comprehensive:8` and public item 8 matched every row at 13:24 UTC |
+| M03 24h card | `/trades` | `Market trades — last 24 hours`, 551 items / 32.55m units, latest window `26 Dec, 13:00 UTC`, top-5 and high-5 as displayed; range menu + `Post to channel`; Redis `dee:tradepulse:1d` and public `prices/summary?period=1d` matched at 13:22 UTC |
+| `/help` vote link | `/help` | Links field shows `Vote on Top.gg` (href `https://top.gg/bot/1569644838012325968/vote`); the invite line renders the official `dim` icon in dev after the app mapping was aligned |
+| showcase vote button and copy | `@DIH Dev` in `#general` | public reply id `1586373115947261977` at 13:20:24 UTC; Discord REST components show four link buttons in one row: `Add to server`, `Community server`, `Source on GitHub`, `Vote on Top.gg` → same vote URL; closing line `Live price and alert answers come from the same 2-minute snapshot.` |
+| Top.gg listing | browser | listing live; Commands page still lists 9 production commands (no `/trades`); vote page requires login; README badge image 200 SVG. Post-release description/10-command JSON staged in private `MARKETING-COPY.md` §9.3d |
+| vendor latency | final pass | `/trades` fetch failed once at 13:21 then succeeded at 13:22; comprehensive timed out at 13:23 and the button ack once exceeded 3 s, retry succeeded at 13:24; no corrupt data; earlier designed `Sell & buy orders are unavailable` message observed at 12:52 |
+| not forced live | failure/empty/invalid-id/rate-limit/expired-component paths, real-phone layout | covered by unit/CI tests and earlier M01/M03 proofs; physical phone unverified |
+
+Full artifacts: `internal/M01-M03-RELEASE-AUDIT-2026-12-26/README.md`, final screenshots, Redis/API JSON,
+Discord REST showcase JSON, Top.gg snapshots and `UX-UI-AUDIT.md` (18/20 adapted). No production release/deploy.

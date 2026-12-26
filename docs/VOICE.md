@@ -65,8 +65,9 @@ These are the tells that made the old copy read as generated:
 
 `Made by HRDDee` is the only credit, and it lives in the `/help` footer next to the rate limit:
 one plain line, because a footer renders as plain text and cannot mangle a markdown link. The
-`Links` field above it carries what a reader can act on: the invite, the community server,
-`Support on Ko-fi`, and `Privacy · Terms`. It is a fact about who runs the bot, not a pitch, and it
+`Links` field above it carries what a reader can act on: the invite, the website, the community
+server, the source, `Vote on Top.gg`, `Support on Ko-fi`, and `Privacy · Terms`. It is a fact about
+who runs the bot, not a pitch, and it
 never moves into a chart, a digest or an alert. A listing page carries the same links in its own
 fields; it does not print them in the description. The Discord application
 description is the one exception: it has no link fields, so a raw URL is the only way to carry the
@@ -82,7 +83,7 @@ them, not hidden.
 Price is not a claim. The bot is free and takes donations without perks; that is the business
 model, not a reason to install, so no user-facing line leads with it. The reason to install is
 the shared snapshot for live price and alert answers: `/price` and alerts read the same 2-minute
-snapshot, so two players comparing notes in the same minute see the same number. Trade history and
+snapshot. Trade history and
 the trade summary are the game's own published facts and their surfaces say so; they never claim
 to come from that snapshot.
 

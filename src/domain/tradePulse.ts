@@ -196,19 +196,71 @@ export function isTradePulseSnapshot(value: unknown): value is TradePulseSnapsho
     );
   }
   if (!isTimestampMs(latestTradeAt)) return false;
-  if (mostTraded.length === 0) return false;
-  if (itemsTraded < mostTraded.length || itemsTraded < highestPriced.length) return false;
+  const topCount = Math.min(itemsTraded, TRADE_PULSE_TOP);
+  if (mostTraded.length !== topCount) return false;
+  if (highestPriced.length > itemsTraded) return false;
   if (itemsTraded > totalUnits) return false;
   const rankedIds = new Set<number>();
   for (const entry of [...mostTraded, ...highestPriced]) rankedIds.add(entry.itemId);
   if (rankedIds.size > itemsTraded) return false;
-  for (const item of [...mostTraded, ...highestPriced]) {
-    if (item.tradeVolume > totalUnits) return false;
+
+  const byId = new Map(mostTraded.map((item) => [item.itemId, item]));
+  const highestIds = new Set(highestPriced.map((item) => item.itemId));
+  const lastHighest = highestPriced[highestPriced.length - 1];
+  for (const item of mostTraded) {
+    if (item.maxTradePrice <= 0 || highestIds.has(item.itemId)) continue;
+    if (
+      !lastHighest ||
+      highestPriced.length < TRADE_PULSE_TOP ||
+      item.maxTradePrice > lastHighest.maxTradePrice ||
+      (item.maxTradePrice === lastHighest.maxTradePrice && item.itemId < lastHighest.itemId)
+    ) {
+      return false;
+    }
   }
+  for (const item of highestPriced) {
+    if (item.tradeVolume > totalUnits) return false;
+    const inTop = byId.get(item.itemId);
+    if (
+      inTop &&
+      (inTop.tradeVolume !== item.tradeVolume || inTop.maxTradePrice !== item.maxTradePrice)
+    ) {
+      return false;
+    }
+  }
+
   let rankedUnits = 0;
   for (const item of mostTraded) {
     if (!Number.isSafeInteger(rankedUnits + item.tradeVolume)) return false;
     rankedUnits += item.tradeVolume;
   }
-  return rankedUnits <= totalUnits;
+  if (rankedUnits > totalUnits) return false;
+
+  const unrankedItems = itemsTraded - mostTraded.length;
+  if (unrankedItems === 0) {
+    if (highestPriced.some((item) => !byId.has(item.itemId))) return false;
+    return rankedUnits === totalUnits;
+  }
+
+  const lastTop = mostTraded[mostTraded.length - 1];
+  if (!lastTop) return false;
+  const knownUnranked = highestPriced.filter((item) => !byId.has(item.itemId));
+  if (knownUnranked.length > unrankedItems) return false;
+  let knownUnrankedUnits = 0;
+  for (const item of knownUnranked) {
+    if (
+      item.tradeVolume > lastTop.tradeVolume ||
+      (item.tradeVolume === lastTop.tradeVolume && item.itemId < lastTop.itemId)
+    ) {
+      return false;
+    }
+    if (!Number.isSafeInteger(knownUnrankedUnits + item.tradeVolume)) return false;
+    knownUnrankedUnits += item.tradeVolume;
+  }
+  const unknownUnranked = unrankedItems - knownUnranked.length;
+  const residual = totalUnits - rankedUnits;
+  const minimumResidual = BigInt(knownUnrankedUnits) + BigInt(unknownUnranked);
+  const maximumResidual =
+    BigInt(knownUnrankedUnits) + BigInt(unknownUnranked) * BigInt(lastTop.tradeVolume);
+  return BigInt(residual) >= minimumResidual && BigInt(residual) <= maximumResidual;
 }
