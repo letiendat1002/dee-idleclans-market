@@ -728,3 +728,21 @@ Owner approved the M01 Offer book and asked for a dev deploy plus proper verific
 | not forced live | malformed/unavailable book, both-sides-empty card, invalid custom ids, rate-limit refusal | covered by unit/CI tests; real-phone layout still unverified |
 
 Full artifacts: `internal/M01-OFFER-BOOK-LIVE-TEST-2026-12-20/README.md` and `13-verification-20261221.json` in the main checkout (private).
+
+## 13. Trade pulse — live check (2026-12-26, `develop` `ab804e8`)
+
+PR #340 merged M03 `/trades` into `develop` (feature commit `610dd69`); production remains `v1.11.0` / `b82ed4d`. The dev image was rebuilt from `develop`; bot and collector were recreated around 09:02 UTC on the native Docker context `default`. The bot `DIH Dev#5813` logged `Migrations complete`, `Registered 10 commands globally` and gateway Ready; all four dev containers stayed healthy. Codex plan review was `adjust`/high; implementation reviews went `adjust` → `adjust` → `accept`/high. Local full suite with disposable Postgres/Redis: 65/65 files, 1147/1147 tests; static checks and scratch revert proofs passed (`internal/BASELINE-feat-trades.md`).
+
+The dev check ran in `DeeLY's test server` / `#general` with the dev application, not production.
+
+| Check | How | Observed |
+| --- | --- | --- |
+| command picker and 24h card | `/trades` with no range | picker showed the DIH Dev row and `range`; ephemeral `Market trades — last 24 hours` with `550 items traded · 40.16m units traded`, latest trade window `26 Dec, 09:00 UTC`; Most traded: Coal ore 11.43m units, Onion 4.02m, Titanium ore 2.46m, Steel arrow 2.30m, Cursed flax 2.22m; Highest-priced single trades: Silheniks Lunar Belt 509,999,998g, Otherworldly Bow 337,999,000g, Otherworldly gloves 316,000,000g, Otherworldly Saw 280,000,000g, Otherworldly Leather 210,000,000g; footer fetched 09:28 UTC |
+| 7d range | range menu → `7 days` | `637 items traded · 279.09m units traded`; latest 26 Dec, 06:00 UTC; top: Coal ore 93.68m, Titanium ore 18.79m, Steel arrow 11.78m, Cursed flax 10.51m, Raw tuna 7.55m; high: Silheniks Lunar Belt 521,750,000g, Otherworldly gloves 359,999,997g, Otherworldly Battle Axe 339,999,000g, Otherworldly Scimitar 338,000,000g, Otherworldly Bow 337,999,000g; footer fetched 09:28 UTC |
+| 30d range | range menu → `30 days` | `662 items traded · 1.27b units traded`; latest 26 Dec, 00:00 UTC; top: Coal ore 450.86m, Titanium ore 90.27m, Steel arrow 40.31m, Titanium bar 38.85m, Cursed flax 38.69m; high: Otherworldly Leather Coat 1,325,000,000g, Otherworldly robe 750,000,000g, Silheniks Lunar Belt 600,000,000g, Holiday hero token (perm) 500,000,000g, Otherworldly gloves 359,999,997g; footer fetched 09:29 UTC |
+| 1y range | range menu → `1 year` | `672 items traded · 14.93b units traded`; latest 24 Dec, 00:00 UTC; top: Coal ore 4.92b, Titanium ore 1.01b, Cursed flax 614.73m, Titanium bar 489.95m, Steel arrow 381.68m; high: Normal Brush 1,999,999,999g, Otherworldly Platebody 1,800,000,000g, Otherworldly Platelegs 1,420,000,000g, Otherworldly Leather Coat 1,325,000,000g, Otherworldly Leather Trousers 850,000,000g; footer fetched 09:29 UTC |
+| cache + API | Redis `dee:tradepulse:<period>` + public `prices/summary` | all four range cards matched the cached snapshots and the public summary at 09:30 UTC (items traded, units, latest window, top-5/high-5 item values); observed TTLs at 09:29 UTC: 1d 51 s, 7d 546 s, 30d 1,751 s, 1y 7,157 s; PERF logs recorded `cache.trades.miss` on fresh ranges, one `cache.trades.hit` on the repeat/share refresh, and upstream summary requests |
+| share | `Post to channel` on the 1y card | public `DIH Dev` post in `#general` with `-# requested by @HRD Dee` and the same 1y embed, no controls; ephemeral reply edited to `Posted in general.`; test message id `1586314994310717521` left in the test channel as evidence |
+| not forced live | unavailable/malformed summary, empty trade pulse, invalid range/custom ids, rate limit, cooldown | covered by unit/CI tests; real-phone layout not verified; no production release/deploy |
+
+Full artifacts: `internal/M03-TRADE-PULSE-LIVE-TEST-2026-12-26/README.md` plus screenshots (`40`–`46`), DOM text, Redis/public-summary JSON, bot log excerpt and channel read in that folder (private).
