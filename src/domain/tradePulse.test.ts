@@ -25,8 +25,14 @@ function summary(items: Array<Record<string, unknown>>): Record<string, Record<s
 function snapshot(overrides: Record<string, unknown> = {}): TradePulseSnapshot {
   return {
     schemaVersion: TRADE_PULSE_SCHEMA_VERSION,
-    mostTraded: [{ itemId: 1, tradeVolume: 100, maxTradePrice: 50 }],
-    highestPriced: [{ itemId: 2, tradeVolume: 10, maxTradePrice: 500 }],
+    mostTraded: [
+      { itemId: 1, tradeVolume: 100, maxTradePrice: 50 },
+      { itemId: 2, tradeVolume: 10, maxTradePrice: 500 },
+    ],
+    highestPriced: [
+      { itemId: 2, tradeVolume: 10, maxTradePrice: 500 },
+      { itemId: 1, tradeVolume: 100, maxTradePrice: 50 },
+    ],
     itemsTraded: 2,
     totalUnits: 110,
     latestTradeAt: Date.parse(AT),
@@ -326,5 +332,54 @@ describe('isTradePulseSnapshot', () => {
         }),
       ),
     ).toBe(false);
+  });
+
+  it('rejects truncated, incomplete-total and cross-ranking-inconsistent snapshots', () => {
+    expect(
+      isTradePulseSnapshot(
+        snapshot({
+          mostTraded: [{ itemId: 1, tradeVolume: 100, maxTradePrice: 50 }],
+          highestPriced: [{ itemId: 2, tradeVolume: 10, maxTradePrice: 500 }],
+          itemsTraded: 548,
+          totalUnits: 1_000_000,
+        }),
+      ),
+    ).toBe(false);
+    expect(isTradePulseSnapshot(snapshot({ totalUnits: 111 }))).toBe(false);
+    expect(
+      isTradePulseSnapshot(
+        snapshot({
+          highestPriced: [
+            { itemId: 2, tradeVolume: 10, maxTradePrice: 500 },
+            { itemId: 1, tradeVolume: 99, maxTradePrice: 50 },
+          ],
+        }),
+      ),
+    ).toBe(false);
+  });
+
+  it('accepts a six-item snapshot with only the top five ranked', () => {
+    expect(
+      isTradePulseSnapshot(
+        snapshot({
+          mostTraded: [
+            { itemId: 6, tradeVolume: 26, maxTradePrice: 600 },
+            { itemId: 5, tradeVolume: 25, maxTradePrice: 500 },
+            { itemId: 4, tradeVolume: 24, maxTradePrice: 400 },
+            { itemId: 3, tradeVolume: 23, maxTradePrice: 300 },
+            { itemId: 2, tradeVolume: 22, maxTradePrice: 200 },
+          ],
+          highestPriced: [
+            { itemId: 6, tradeVolume: 26, maxTradePrice: 600 },
+            { itemId: 5, tradeVolume: 25, maxTradePrice: 500 },
+            { itemId: 4, tradeVolume: 24, maxTradePrice: 400 },
+            { itemId: 3, tradeVolume: 23, maxTradePrice: 300 },
+            { itemId: 2, tradeVolume: 22, maxTradePrice: 200 },
+          ],
+          itemsTraded: 6,
+          totalUnits: 121,
+        }),
+      ),
+    ).toBe(true);
   });
 });
