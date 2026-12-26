@@ -70,6 +70,7 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
           value: [
             '`/price <item>` — sell price, buy order, trade averages and Sell & buy orders',
             '`/graph item <item> [range]` — average traded price over 24h, 7d, 30d or 1y',
+            '`/trades [range]` — most traded items and highest-priced single trades',
             '`/watch <item> <direction>` — arm a DM price alert',
             '`/unwatch <item>` — remove a price alert',
             '`/watchlist` — the items you watch, with their sell price',

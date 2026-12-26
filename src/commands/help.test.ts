@@ -83,6 +83,8 @@ describe('/help', () => {
     expect(text).toContain('/price');
     expect(text).toContain('Sell & buy orders');
     expect(text).toContain('average traded price over 24h, 7d, 30d or 1y');
+    expect(text).toContain('/trades');
+    expect(text).toContain('most traded items and highest-priced single trades');
     expect(text).toContain('client_id=1234567890');
     expect(text).toContain('permissions=2147535872');
     expect(text).toContain('https://discord.gg/cx4qgupseq');

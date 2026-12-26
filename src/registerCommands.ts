@@ -4,6 +4,7 @@ import { builder as watchBuilder } from './commands/watch.js';
 import { builder as unwatchBuilder } from './commands/unwatch.js';
 import { builder as watchlistBuilder } from './commands/watchlist.js';
 import { builder as graphBuilder } from './commands/graph.js';
+import { builder as tradesBuilder } from './commands/trades.js';
 import { builder as priceBuilder } from './commands/price.js';
 import { builder as digestBuilder } from './commands/digest.js';
 import { builder as insightBuilder } from './commands/insight.js';
@@ -23,6 +24,7 @@ const commands = [
   unwatchBuilder,
   watchlistBuilder,
   graphBuilder,
+  tradesBuilder,
   priceBuilder,
   digestBuilder,
   insightBuilder,

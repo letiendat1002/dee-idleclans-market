@@ -149,6 +149,19 @@ export function formatNumber(value: number): string {
   return Math.round(value).toLocaleString('en-US');
 }
 
+/**
+ * A unit count in the shortest form that keeps three significant figures.
+ *
+ * The vendor page writes 4.78b for 4,776,123,456; a plain comma group would
+ * push the line past the fence and lose the reading.
+ */
+export function formatUnits(value: number): string {
+  if (value >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(2)}b`;
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(2)}m`;
+  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}k`;
+  return Math.round(value).toLocaleString('en-US');
+}
+
 /** `30 minutes`, `1 hour`, `1 hour 30 minutes`: a reply must never say "90 minutes". */
 export function formatInterval(minutes: number): string {
   if (minutes < 60) return `${minutes} minutes`;

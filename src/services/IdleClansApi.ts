@@ -3,14 +3,27 @@ import { cacheService } from '../cache/CacheService.js';
 import { pathLabel, recordCount, recordDuration } from '../utils/metrics.js';
 import { errorMessage } from '../utils/errors.js';
 import { isComprehensiveSnapshot, parseOfferBook } from '../domain/market.js';
+import {
+  TRADE_PULSE_SCHEMA_VERSION,
+  isTradePulseSnapshot,
+  parseTradePulseSummary,
+  type TradePulseSnapshot,
+} from '../domain/tradePulse.js';
 import type {
   ComprehensiveSnapshot,
   OfferBook,
+  Period,
   OfferBookSnapshot,
   PriceAverages,
 } from '../domain/market.js';
 
-export type { ComprehensiveSnapshot, OfferBook, OfferBookSnapshot, PriceAverages };
+export type {
+  ComprehensiveSnapshot,
+  OfferBook,
+  OfferBookSnapshot,
+  PriceAverages,
+  TradePulseSnapshot,
+};
 
 const BASE = process.env.IDLECLANS_API_BASE ?? 'https://query.idleclans.com/api';
 const CLIENT_ID = process.env.IDLECLANS_CLIENT_ID;
@@ -444,4 +457,80 @@ export async function getOfferBookCached(itemId: number): Promise<OfferBookSnaps
   const snapshot = await getComprehensiveCached(itemId);
   if (snapshot === null) return null;
   return { book: snapshot.book, fetchedAt: snapshot.fetchedAt };
+}
+
+/** How long one range of the summary is reused, in seconds. */
+const TRADE_PULSE_TTL_S: Record<Period, number> = {
+  '1d': 120,
+  '7d': 600,
+  '30d': 1800,
+  '1y': 7200,
+};
+
+/** Upstream summary calls one minute may spend, shared across processes. */
+const TRADE_PULSE_CALLS_PER_MINUTE = 10;
+
+/**
+ * The market-wide trade pulse summary, from the period cache or upstream.
+ *
+ * Only tradeVolume, lastTradeTimestamp and maxTradePrice are read from the vendor
+ * payload. Never throws: an unavailable, malformed or budget-spent summary
+ * answers null, so the card can fail without taking the bot down. Redis is
+ * fail-open: an outage may bypass the shared budget, which is the existing
+ * cache policy.
+ */
+export async function getTradePulseCached(period: Period): Promise<TradePulseSnapshot | null> {
+  const key = `dee:tradepulse:${period}`;
+  let cached: unknown = null;
+  try {
+    cached = await cacheService.get<unknown>(key);
+  } catch (err) {
+    logger.warn('trade pulse cache read unavailable', { period, error: errorMessage(err) });
+  }
+  if (isTradePulseSnapshot(cached)) {
+    recordCount('cache.trades.hit');
+    return cached;
+  }
+  if (cached !== null) {
+    logger.warn('trade pulse cache entry ignored', { period });
+  }
+  recordCount('cache.trades.miss');
+
+  let allowed = true;
+  try {
+    allowed = await cacheService.consumeBudget('tradePulse', TRADE_PULSE_CALLS_PER_MINUTE, 60_000);
+  } catch (err) {
+    logger.warn('trade pulse budget check unavailable; allowing the fetch', {
+      period,
+      error: errorMessage(err),
+    });
+  }
+  if (!allowed) {
+    recordCount('upstream.budget_skipped.trades');
+    logger.warn('trade summary skipped: the minute budget is spent', { period });
+    return null;
+  }
+
+  try {
+    const payload = await get<unknown>(`/PlayerMarket/items/prices/summary?period=${period}`);
+    const summary = parseTradePulseSummary(payload);
+    if (summary === null) {
+      logger.warn('trade summary malformed', { period });
+      return null;
+    }
+    const snapshot: TradePulseSnapshot = {
+      schemaVersion: TRADE_PULSE_SCHEMA_VERSION,
+      ...summary,
+      fetchedAt: Date.now(),
+    };
+    try {
+      await cacheService.set(key, snapshot, TRADE_PULSE_TTL_S[period]);
+    } catch (err) {
+      logger.warn('trade pulse cache write unavailable', { period, error: errorMessage(err) });
+    }
+    return snapshot;
+  } catch (err) {
+    logger.warn('trade summary unavailable', { period, error: errorMessage(err) });
+    return null;
+  }
 }
