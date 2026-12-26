@@ -25,8 +25,8 @@ Ask about an item and the bot answers with the numbers the game shows: the **sel
 pays, the **buy order** a seller receives, the units sitting on each side of the book, and the
 24-hour trend.
 
-Live prices and alerts come from the same 2-minute snapshot, so two players comparing notes in the
-same minute see the same price. Trade history and the trade summary are the game's own published
+Live prices and alerts come from the same 2-minute snapshot, and each answer names the snapshot it
+used. Trade history and the trade summary are the game's own published
 facts. Nothing is a forecast: every number is a market fact, or arithmetic over market facts.
 
 | Command | The question it answers |

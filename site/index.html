@@ -259,7 +259,7 @@
   <section class="section" id="snapshot" aria-labelledby="snapshot-title">
     <div class="section-head">
       <h2 id="snapshot-title">One snapshot for live prices</h2>
-      <p>The bot polls the Idle Clans market every two minutes. Live price and alert answers read from the current snapshot, so two players comparing notes in the same minute see the same price.</p>
+      <p>The bot polls the Idle Clans market every two minutes. Live price and alert answers read from the current snapshot, and each answer names the snapshot it used.</p>
     </div>
 
     <div class="tape">
@@ -360,8 +360,8 @@
           <p>The Idle Clans public market API. Prices are polled every two minutes and read from that snapshot. Raw snapshots are kept for 30 days, and daily rollups are kept so a price stays readable after it leaves the live market.</p>
         </details>
         <details>
-          <summary>Why does everyone see the same price?</summary>
-          <p>Live price and alert answers are drawn from the same two-minute snapshot, so two players comparing notes in the same minute see the same number. When the next snapshot lands, both answers move together.</p>
+          <summary>Why do answers share one snapshot?</summary>
+          <p>Live price and alert answers are drawn from the same two-minute snapshot. Each answer names the snapshot it used. When the next snapshot lands, both answers move together.</p>
         </details>
         <details>
           <summary>Does it tell me what to buy or sell?</summary>

@@ -23,8 +23,8 @@ It answers from the game's own market API:
 - **Clan vault** — follows a clan's public vault log in a channel you choose.
 
 It does **not** trade, read inventories, create channels, or forecast. Every number is a market
-fact, or arithmetic over market facts. Live prices and alerts come from the same snapshot, so two
-players quoting a price in the same minute see the same number; history and the trade summary are
+fact, or arithmetic over market facts. Live prices and alerts come from the same snapshot, and
+each answer names the snapshot it used; history and the trade summary are
 the game's own published data.
 
 ---
