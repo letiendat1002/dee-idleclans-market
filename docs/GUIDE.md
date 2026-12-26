@@ -4,8 +4,8 @@ Who reads this: a server owner or player installing and using the bot — when: 
 Neighbours: [SETUP.md](SETUP.md) · [ENVIRONMENTS.md](ENVIRONMENTS.md) · [DISCORD-TESTING.md](DISCORD-TESTING.md) · [ARCHITECTURE.md](ARCHITECTURE.md).
 
 Everything a server owner or player needs, from the invite to every command.
-Written against the current bot (**10 commands**); outputs below record server observations,
-with the `/trades` section marked until its dev live check is recorded.
+Written against the current bot (**10 commands**); every output below was observed on a real server,
+not copied from the code.
 
 ---
 
@@ -106,7 +106,6 @@ over the range and the traded price band. `range` is `24h`, `7d`, `30d` or `1y`;
 the chart has buttons to switch range in place.
 
 ### `/trades` — market-wide trade pulse
-> **Dev live check pending** (recorded in `DISCORD-TESTING.md` when run).
 
 ```
 /trades range:7d
