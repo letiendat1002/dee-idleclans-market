@@ -23,8 +23,9 @@ market exactly (proved by tests and docs, never by assertion).
 ## Positioning
 
 Facts, not forecasts. Every number printed is a market fact or arithmetic over market facts, and
-every answer comes from the same two-minute snapshot, so two players comparing notes in the same
-minute see the same price. A neighbouring profit calculator cannot truthfully copy this because
+live price and alert answers come from the same two-minute snapshot, so two players comparing notes
+in the same minute see the same price. Trade history and the trade summary are the game's own
+published facts. A neighbouring profit calculator cannot truthfully copy this because
 its output *is* the unverifiable part: this product was built after a profit command proved wrong
 by 720,000× and has refused to reintroduce one. The DB is also the only long-term price record —
 the upstream serves raw prices only live — which no read-only scraper can offer.

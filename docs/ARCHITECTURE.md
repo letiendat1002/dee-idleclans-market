@@ -15,7 +15,7 @@ Idle Clans API over outbound HTTPS only.
 ```
    Discord ──gw/rest──▶ ┌──────────────────────────────────────┐
                         │ dee-idleclans-helper  (node, 512 MB) │
-                        │ 9 slash commands, 6 jobs (no poller) │
+                        │ 10 slash commands, 6 jobs (no poller) │
                         └───────────┬──────────────┬───────────┘
                                     │              │
    Idle Clans API ──https──▶ ┌──────▼──────────────▼───────────┐
@@ -82,7 +82,7 @@ Everything else runs inside the single `clientReady` handler
    them in `schema_migrations`. Idempotent; runs on every start.
 3. One log line per cached guild — this is what warms the guild and channel
    caches the pollers read.
-4. `registerCommands()` — PUTs the nine slash commands globally. Discord
+4. `registerCommands()` — PUTs the ten slash commands globally. Discord
    propagates in minutes; a command that fails to register is a deploy bug.
 5. The six schedulers, in one block: `ItemCatalogue.start(30 min)`
    (fetches the catalogue, derives recipe trees, deletes `dee:catalogue:index` so
@@ -136,7 +136,7 @@ interaction
 ```
 
 Only the three commands that write server-wide configuration (`/digest`,
-`/insight`, `/vault`) check the guild, so they never answer in a DM. Read-only commands (`/price`, `/graph`,
+`/insight`, `/vault`) check the guild, so they never answer in a DM. Read-only commands (`/price`, `/graph`, `/trades`,
 `/watch`, `/unwatch`, `/watchlist`, `/help`) answer anywhere,
 including DMs — a member who can see the bot can ask it a question about a price.
 
@@ -144,6 +144,7 @@ including DMs — a member who can see the bot can ask it a question about a pri
 | --- | --- | --- | --- |
 | `/price` | snapshots, cache | — | none |
 | `/graph` | vendor trade history (cached) | — | none |
+| `/trades` | vendor trade summary (cached), item catalogue names | — | none |
 | `/watch` | — | `watchlists` | none |
 | `/unwatch`, `/watchlist` | `watchlists` | `watchlists` | none |
 | `/digest add\|remove\|list\|interval` | `digest_channels` | `digest_channels` | **Discord** (default Manage Server) |
@@ -285,8 +286,8 @@ and ~2.1 GB. The daily tier adds ~40 MB/year.
   script uses the caller's clock, which is sound because exactly one bot process
   exists; a second process would need a server-side clock.
 - The cap itself lives in one table, `LIMITS` in `src/utils/RateLimiter.ts`, one
-  row per surface: seven identical copies of `5` and `60_000` across the command
-  files made a per-command tweak a silent divergence. Every refusal is logged
+  row per surface: repeated `5` and `60_000` literals across command files made
+  a per-command tweak a silent divergence. Every refusal is logged
   (`[RATE] rate limited`, user, command, `retryAfterMs`), because the log is the
   only evidence that 5 is the right number — a spent averages budget and a
   failed Redis are logged for the same reason.
@@ -298,7 +299,11 @@ and ~2.1 GB. The daily tier adds ~40 MB/year.
   answer from DB state (the price card and alerts from `price_snapshots`,
   autocomplete from the local `ItemCatalogue`); `/graph` uses the vendor
   trade-history endpoint through `getTradeHistoryCached()` (a separate 10 calls/min
-  budget and per-period cache). The trade-average exception *was* `/price` and the
+  budget and per-period cache). `/trades` uses the vendor trade-summary endpoint through
+  `getTradePulseCached()`: key `dee:tradepulse:<period>` (1d 120 s, 7d 600 s, 30d 1800 s, 1y
+  7200 s), schema-v1 validated, behind a shared 10 calls/min `tradePulse` Redis window; only
+  `tradeVolume`, `lastTradeTimestamp` and `maxTradePrice` are read. Redis get and spend are
+  fail-open, so a Redis outage can bypass that window. The trade-average exception *was* `/price` and the
   digest calling the comprehensive endpoint on every use; `/price`, the digest and the
   `Sell & buy orders` button now share one comprehensive snapshot (`dee:comprehensive:<id>`)
   through `getPriceAveragesCached()` / `getOfferBookCached()`, behind one shared 20 calls/min

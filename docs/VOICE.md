@@ -74,13 +74,17 @@ server there, and it is written as one short line, not as a pitch.
 
 ## Claims
 
-Every number is a **sell price** from a stated snapshot. No profit promises, no "worth it", no
-"you should". Assumptions are listed on the surface that uses them, not hidden.
+Every quoted price is a **sell price**, **buy order**, **trade price** or **trade average** from a
+stated source and window; the surface names which. Units traded are counts, never listed depth. No
+profit promises, no "worth it", no "you should". Assumptions are listed on the surface that uses
+them, not hidden.
 
 Price is not a claim. The bot is free and takes donations without perks; that is the business
 model, not a reason to install, so no user-facing line leads with it. The reason to install is
-the shared snapshot: every answer comes from the same 2-minute snapshot, so two players comparing
-notes in the same minute see the same number.
+the shared snapshot for live price and alert answers: `/price` and alerts read the same 2-minute
+snapshot, so two players comparing notes in the same minute see the same number. Trade history and
+the trade summary are the game's own published facts and their surfaces say so; they never claim
+to come from that snapshot.
 
 ## Check before shipping copy
 

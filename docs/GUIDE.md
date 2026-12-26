@@ -4,26 +4,28 @@ Who reads this: a server owner or player installing and using the bot — when: 
 Neighbours: [SETUP.md](SETUP.md) · [ENVIRONMENTS.md](ENVIRONMENTS.md) · [DISCORD-TESTING.md](DISCORD-TESTING.md) · [ARCHITECTURE.md](ARCHITECTURE.md).
 
 Everything a server owner or player needs, from the invite to every command.
-Written against the shipped bot (**9 commands**, v1.8.3); every output below was
-observed on a real server, not copied from the code.
+Written against the current bot (**10 commands**); outputs below record server observations,
+with the `/trades` section marked until its dev live check is recorded.
 
 ---
 
 ## 1. What the bot is
 
-It answers from the game's own market API, on a 2-minute snapshot:
+It answers from the game's own market API:
 
 - **Prices** — an item's sell price and buy orders right now, with the average
   traded price over 24 h, 7 d and 30 d.
 - **Trends** — a price chart built from the game's trade history.
+- **Trades** — the most traded items and highest-priced single trades over 24 h, 7 d, 30 d or 1 y.
 - **Alerts** — a DM when an item crosses a price you set.
 - **Digest** — one channel per server gets the notable market moves, on a
   schedule you choose. It never pushes a notification.
 - **Clan vault** — follows a clan's public vault log in a channel you choose.
 
-It does **not** trade, read inventories, create channels, or forecast. Every
-number comes from the same snapshot, so two players quoting a price in the same
-minute see the same number.
+It does **not** trade, read inventories, create channels, or forecast. Every number is a market
+fact, or arithmetic over market facts. Live prices and alerts come from the same snapshot, so two
+players quoting a price in the same minute see the same number; history and the trade summary are
+the game's own published data.
 
 ---
 
@@ -84,8 +86,8 @@ upstream API; a normal session never meets it.
 Shows the sell price with the units at it, the best buy order, and the 1 d / 7 d / 30 d trade
 average. Four buttons sit under the card: `Watch below` / `Watch above` open `/watch` already
 filled in with this item, its direction and its sell price; `Sell & buy orders` shows up to 10
-prices for sell orders and 10 for buy orders, with units at each price, total units, and a
-reminder that these are current orders, not completed trades; `Post to channel` posts it.
+prices for sell orders and 10 for buy orders, with units at each price and total units;
+`Post to channel` posts it.
 
 - Type part of an item name and pick the entry from autocomplete; the command reads the
   catalogue id behind it, so a typed name on its own is not matched.
@@ -102,6 +104,20 @@ reminder that these are current orders, not completed trades; `Post to channel` 
 Draws the average traded price from the game's trade history, with the change
 over the range and the traded price band. `range` is `24h`, `7d`, `30d` or `1y`;
 the chart has buttons to switch range in place.
+
+### `/trades` — market-wide trade pulse
+> **Dev live check pending** (recorded in `DISCORD-TESTING.md` when run).
+
+```
+/trades range:7d
+```
+
+Shows the top five **Most traded** items by units traded and the top five
+**Highest-priced single trades**, with totals, the latest trade window and fetch time,
+for `range` `24h` (default), `7d`, `30d` or `1y`. `Post to channel` posts the card; the
+range menu switches window in place. These are completed trades, not current sell prices
+or buy orders; units traded are not listed depth. A window with no trades is a muted card
+(`No trades recorded in the last 24 hours. Try another range.`).
 
 ### `/watch` — a DM at your price
 

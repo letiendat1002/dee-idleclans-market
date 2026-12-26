@@ -22,6 +22,7 @@ import {
   getPriceAveragesCached,
   getPriceAveragesCachedOnly,
   getOfferBookCached,
+  getTradePulseCached,
   getPricesLatest,
   IdleClansApiError,
 } from './IdleClansApi.js';
@@ -448,5 +449,168 @@ describe('IdleClansApi comprehensive cache validation', () => {
     });
 
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+const pulseFetchedAt = Date.parse('2026-11-21T07:00:00Z');
+const pulsePayload = {
+  '0': {
+    itemId: 0,
+    tradeVolume: 300,
+    lastTradeTimestamp: '2026-11-21T06:30:00Z',
+    maxTradePrice: 90,
+    averagePrice: 1,
+    prices: [1],
+    volumes: [1],
+  },
+  '8': {
+    itemId: 8,
+    tradeVolume: 500,
+    lastTradeTimestamp: '2026-11-21T07:00:00Z',
+    maxTradePrice: 120,
+  },
+};
+const pulseSnapshot = {
+  schemaVersion: 1,
+  mostTraded: [
+    { itemId: 8, tradeVolume: 500, maxTradePrice: 120 },
+    { itemId: 0, tradeVolume: 300, maxTradePrice: 90 },
+  ],
+  highestPriced: [
+    { itemId: 8, tradeVolume: 500, maxTradePrice: 120 },
+    { itemId: 0, tradeVolume: 300, maxTradePrice: 90 },
+  ],
+  itemsTraded: 2,
+  totalUnits: 800,
+  latestTradeAt: Date.parse('2026-11-21T07:00:00Z'),
+  fetchedAt: pulseFetchedAt,
+};
+
+describe('IdleClansApi.getTradePulseCached', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(pulseFetchedAt);
+    cacheGet.mockResolvedValue(null);
+    cacheSet.mockResolvedValue(undefined);
+    consumeBudget.mockResolvedValue(true);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('answers from a valid period cache without spending the budget', async () => {
+    cacheGet.mockResolvedValue(pulseSnapshot);
+
+    await expect(getTradePulseCached('7d')).resolves.toEqual(pulseSnapshot);
+
+    expect(cacheGet).toHaveBeenCalledWith('dee:tradepulse:7d');
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(consumeBudget).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['1d', 120],
+    ['7d', 600],
+    ['30d', 1800],
+    ['1y', 7200],
+  ])('uses the summary URL and TTL for %s', async (period, ttl) => {
+    fetchMock.mockResolvedValue(response(pulsePayload));
+
+    await expect(getTradePulseCached(period as '1d' | '7d' | '30d' | '1y')).resolves.toEqual(
+      pulseSnapshot,
+    );
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      `https://api.test/PlayerMarket/items/prices/summary?period=${period}`,
+    );
+    expect(consumeBudget).toHaveBeenCalledWith('tradePulse', 10, 60_000);
+    expect(cacheSet).toHaveBeenCalledWith(`dee:tradepulse:${period}`, pulseSnapshot, ttl);
+  });
+
+  it('treats an invalid cache entry as a miss and refetches', async () => {
+    cacheGet.mockResolvedValue({ ...pulseSnapshot, schemaVersion: 2 });
+    fetchMock.mockResolvedValue(response(pulsePayload));
+
+    await expect(getTradePulseCached('1d')).resolves.toEqual(pulseSnapshot);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith('trade pulse cache entry ignored', { period: '1d' });
+  });
+
+  it('spends the shared budget before fetching and answers null when it is spent', async () => {
+    consumeBudget.mockResolvedValue(false);
+    fetchMock.mockResolvedValue(response(pulsePayload));
+
+    await expect(getTradePulseCached('30d')).resolves.toBeNull();
+
+    expect(consumeBudget).toHaveBeenCalledWith('tradePulse', 10, 60_000);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledWith('trade summary skipped: the minute budget is spent', {
+      period: '30d',
+    });
+  });
+
+  it.each([429, 500, 503])(
+    'answers null and does not cache when upstream returns %s',
+    async (status) => {
+      fetchMock.mockResolvedValue(response('down', { ok: false, status }));
+
+      await expect(getTradePulseCached('7d')).resolves.toBeNull();
+
+      expect(cacheSet).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith('trade summary unavailable', {
+        period: '7d',
+        error: expect.stringContaining(String(status)),
+      });
+    },
+  );
+
+  it('answers null and does not cache a summary missing a trade field', async () => {
+    fetchMock.mockResolvedValue(
+      response({ ...pulsePayload, '8': { ...pulsePayload['8'], tradeVolume: undefined } }),
+    );
+
+    await expect(getTradePulseCached('7d')).resolves.toBeNull();
+
+    expect(cacheSet).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledWith('trade summary malformed', { period: '7d' });
+  });
+
+  it('answers null when the request throws', async () => {
+    fetchMock.mockRejectedValue(new Error('network down'));
+
+    await expect(getTradePulseCached('1y')).resolves.toBeNull();
+
+    expect(logger.warn).toHaveBeenCalledWith('trade summary unavailable', {
+      period: '1y',
+      error: 'network down',
+    });
+  });
+
+  it('still fetches and answers when every Redis operation throws', async () => {
+    cacheGet.mockRejectedValue(new Error('redis down'));
+    consumeBudget.mockRejectedValue(new Error('redis down'));
+    cacheSet.mockRejectedValue(new Error('redis down'));
+    fetchMock.mockResolvedValue(response(pulsePayload));
+
+    await expect(getTradePulseCached('30d')).resolves.toEqual(pulseSnapshot);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith('trade pulse cache read unavailable', {
+      period: '30d',
+      error: 'redis down',
+    });
+    expect(logger.warn).toHaveBeenCalledWith(
+      'trade pulse budget check unavailable; allowing the fetch',
+      {
+        period: '30d',
+        error: 'redis down',
+      },
+    );
+    expect(logger.warn).toHaveBeenCalledWith('trade pulse cache write unavailable', {
+      period: '30d',
+      error: 'redis down',
+    });
   });
 });

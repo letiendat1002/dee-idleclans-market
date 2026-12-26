@@ -68,8 +68,17 @@ output.**
 | `lowestPriceVolume` | ask-side depth | units |
 | `dailyAveragePrice` / `averagePrice` | **trade average** — a different unit | never compare with an ask |
 
-Never compare an ask with a trade average. `prices/summary` and `dailyAveragePrice` are excluded
-from the plan for exactly this reason.
+Never compare an ask with a trade average. `dailyAveragePrice` and the averages/bucket arrays in
+`prices/summary` are excluded for exactly this reason.
+
+Trade-only facts are a separate unit, never book quotes: `prices/summary` may contribute only
+`tradeVolume` (units traded in the window), `maxTradePrice` (the highest single trade price for
+that item in the window) and `lastTradeTimestamp` (the start of the latest reported trade window;
+verified equal to the latest non-empty history bucket for item 31 on 1d/7d/30d/1y, 2026-12-26).
+`tradeVolume` is not listed depth; `maxTradePrice` is a completed trade price, never a sell price or
+buy order, and is never compared with an ask. Never call it a "largest trade": the field carries no
+quantity. The `/trades` card labels it `Highest-priced single trades` and calls
+`lastTradeTimestamp` the `Latest trade window`.
 
 On screen the two book sides are named after the player's action, never after the API field:
 **ask → `sell price`**, **bid → `buy order`** (`VOICE.md`, `UI-DESIGN.md`). "Buy price"

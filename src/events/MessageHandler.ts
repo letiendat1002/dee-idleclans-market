@@ -111,7 +111,7 @@ export function buildShowcaseEmbed(
     `${ICONS.alert} \`/watch\` and \`/digest\` — a DM when a price crosses your threshold, and the notable moves in your channel`,
     'Server admins can run `/digest add` to choose where the digest posts.',
     '',
-    'Every answer comes from the same 2-minute snapshot, so two players quoting a price in the same minute see the same number.',
+    'Live price and alert answers come from the same 2-minute snapshot, so two players quoting a price in the same minute see the same number.',
   ].join('\n');
 
   const embed = new EmbedBuilder()

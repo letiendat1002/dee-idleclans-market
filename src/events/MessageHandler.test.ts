@@ -308,7 +308,9 @@ describe('showcase content', () => {
     expect(embed.description).toContain(
       'Server admins can run `/digest add` to choose where the digest posts.',
     );
-    expect(embed.description).toContain('same 2-minute snapshot');
+    expect(embed.description).toContain(
+      'Live price and alert answers come from the same 2-minute snapshot',
+    );
   });
 
   it('links the invite with the five permissions the bot uses', () => {

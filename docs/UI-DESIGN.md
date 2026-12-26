@@ -57,7 +57,7 @@ the plain-text `/unwatch` reply named here no longer exist.
 | Alert DM               | blue, one description block                                                                          | title says "Price Alert — X" for both directions; the number the user waited for is the third line, not the title                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `/profile`             | `#5865f2` (Discord's own blurple)                                                                    | brand colour borrowed from the platform; "Hours offline" is a raw number with `h`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `/help`                | green, five text fields, timestamp                                                                   | dense, undifferentiated; timestamp on a static reference is noise; no bot image                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `@mention` showcase    | blue, author line + thumbnail + description + two link buttons (`Add to server`, `Community server`) | the only public surface that advertises; the author line is what makes the reply recognisable, so it carries the name and avatar instead of repeating them in the title. The second button is the community server, not the game wiki: the label must name where it goes. The closing line claims only what is checkable -- every answer from the same 2-minute snapshot, so two readers in the same minute see the same number -- and not the price (`free`), which is the business model rather than a reason to install, nor "never stores your data", which the database contradicts |
+| `@mention` showcase    | blue, author line + thumbnail + description + two link buttons (`Add to server`, `Community server`) | the only public surface that advertises; the author line is what makes the reply recognisable, so it carries the name and avatar instead of repeating them in the title. The second button is the community server, not the game wiki: the label must name where it goes. The closing line claims only what is checkable -- live price and alert answers from the same 2-minute snapshot, so two readers in the same minute see the same number -- and not the price (`free`), which is the business model rather than a reason to install, nor "never stores your data", which the database contradicts |
 
 Colour today means nothing: blue = info, green = success, blurple = borrowed, digest = none.
 
@@ -123,23 +123,31 @@ Gold is written the way the game writes it: `formatMoney(1000)` → `1,000g`. No
 bare number as a price, and no surface appends the word "gold" to a figure. Rounding is
 deliberate: a fractional figure is not a tradeable price.
 
-Two units exist and never mix:
+The market's units never mix:
 
 - **ask** — the lowest price someone is selling at, what a buyer pays. The code and the database
   call it `ask`; **the UI never prints that word**, it says _sell price_ (`Sell prices · snapshot
-05:56 UTC` in the footer). Every table figure, every margin and every alert threshold is a sell
-  price.
+05:56 UTC` in the footer). Every order-book figure, every margin and every alert threshold is a
+  sell price; trade prices and traded units below are separate trade facts.
 - **trade average** — the game's own `averagePrice1Day/7Days/30Days` from
   `/PlayerMarket/items/prices/latest/comprehensive/{id}`, the mean of prices that _traded_. It is
   labelled `trade avg` on its own line, with the window beside each figure (`1d 3,378g · 7d 3,391g
 · 30d 3,388g`), and is never compared with a sell price or used in a margin. A failed request omits the
   line; it never guesses one.
 
+- **trade price / traded units** — `prices/summary` contributes only `tradeVolume`, `maxTradePrice`
+  and `lastTradeTimestamp` to `/trades`: units are units that changed hands (never listed depth),
+  `maxTradePrice` is the highest-priced single trade for an item (never a sell price or buy order,
+  never compared with an ask, and no quantity, so never "largest trade"), and
+  `lastTradeTimestamp` is the start of the latest reported trade window (`Latest trade window` on the
+  card), not an exact fill time. `prices[]`, `volumes[]` and every summary average stay excluded.
+
 A third figure is not a third unit but the other side of the book: the **bid**, the highest price
 someone is paying, i.e. what a seller receives. The UI says **buy order** (`Buy order 56g · 1,302
 units`). It is not called "buy price": that reads as the price you pay when buying, which is the
-sell price. Only `/price` and its Offer book card print a bid; every other surface quotes asks, because a comparison of
-purchases compares asks throughout.
+sell price. Only `/price` and its Offer book card print a bid. `/graph` and `/trades` report
+completed trade facts (trade prices, trade averages or traded units), never book quotes; never
+compare them with an ask or buy order.
 
 The brand appears once per embed: the author line. A title that repeats `Dee IdleClans Market`
 reads like a form letter, so a title names the surface or the subject instead (`Commands`,
@@ -225,6 +233,19 @@ Evidence, the rejected rounds, the measurements and the working files: [LOGO.md]
   its one-year axis reads "20 Nov … 19 Nov", which this card does not copy. No thumbnail: at a
   309px message the avatar column took 80px of roughly 300, and the fence broke to one word per
   line — measured, not feared.
+- **trades** — brand colour; author line; title `Market trades — last 24 hours` (other ranges read
+  `last 7 days` / `last 30 days` / `last 1 year`); no thumbnail. Description: bold totals line
+  `**546** items traded · **40.30m** units traded`; when available, `-# Latest trade window
+  21 Nov, 07:30 UTC`; blank then `**Most traded**` with up to five numbered
+  `1. **Coal ore** — 11.19m units`; blank then `**Highest-priced single trades**` with up to five
+  numbered `1. **Silhenik's lunar belt** — 510,000,000g`. Footer
+  `Traded units · vendor trade summary · fetched 07:46 UTC`. The range select menu and
+  `Post to channel` sit in two rows like `/graph`. An empty summary turns the card muted with
+  `No trades recorded in the last 24 hours. Try another range.`, footer `Traded units · no trades`,
+  and only the range menu; an unavailable summary is an ephemeral warning line (no embed, no
+  controls), including on a share refresh, which never posts. Trade prices never read as sell
+  prices, and units traded never read as listed depth; an unknown catalogue row reads
+  `Unknown item` without an item id.
 - **digest post** — author line; title `Market Watch — HH:MM UTC`; one header line states the
   scope (`3 liquid items tracked · 2 notable moves since 13:30 UTC`); no fenced table. Each item is
   `<icon> **name**  avg → now  (+x.x%)` followed by two `-#` lines: `at 24h low · volume` (the
@@ -296,7 +317,7 @@ again.`). `/digest remove` answers with a brand embed (`Digest off — #channel`
   description opens with the current Cursed flax sample from the newest snapshot when the item
   appeared in the last two polls and has an order (omitted when absent or the read fails), then
   names what it answers (`/price`, then `/watch` and `/digest`), the server-admin `/digest add`
-  cue, and the one checkable claim (every answer from the same 2-minute snapshot); three link
+  cue, and the one checkable claim (live price and alert answers from the same 2-minute snapshot); three link
   buttons: `Add to server`, `Community server`, `Source on GitHub`. The footer stamps the sample
   with its snapshot clock.
 - **help** — brand colour, author line, thumbnail = bot avatar; one field per group, commands in
@@ -312,13 +333,13 @@ again.`). `/digest remove` answers with a brand embed (`Digest off — #channel`
 
 Every command replies **ephemerally**. The digest, insight and vault _jobs_ post publicly by design; the commands only configure them.
 
-**The range is a command option, and a menu.** `/graph item` takes `range` (`24h`, `7d`, `30d`,
-`1y`, default `24h`), so the same answer is reachable from the palette, in a channel where the
-message is never seen again, and with no component state. The card also carries a range select menu
-(4 options, the current one marked default), so a reader already looking at a chart switches window
-without retyping the command.
+**The range is a command option, and a menu.** `/graph item` and `/trades` take `range` (`24h`,
+`7d`, `30d`, `1y`, default `24h`), so the same answer is reachable from the palette, in a channel
+where the message is never seen again, and with no component state. Each card carries a range select
+menu (4 options, the current one marked default), so a reader already looking at a chart or trade
+pulse switches window without retyping the command.
 
-**`Post to channel`** sits on every public market surface: `/graph item` and `/price`. `/price`
+**`Post to channel`** sits on every public market surface: `/graph item`, `/trades` and `/price`. `/price`
 also carries `Watch below` and `Watch above`: a button cannot hold a choice, so the card holds one
 button per direction instead of making the reader type `below` or `above` into a form field. Each
 opens the same modal as `/watch`, with the item and price pre-filled and only the number left to
@@ -327,20 +348,23 @@ state or settings.
 
 Constraints, all of them load-bearing:
 
-- `customId` carries the item id (and the range on `/graph`), never the rendered card: the message
-  outlives the process, so a restart must not leave a dead button.
-- The menu acknowledges with `deferUpdate()` and edits with the new `files` **and** `attachments: []`;
-  without the empty array Discord appends a second chart under the first instead of replacing it.
-- The post is the same embed and PNG, prefixed by a muted `-# requested by @user`, and the ephemeral
-  reply is edited to `Posted in #channel`.
+- `customId` carries the state a control needs (the item id and range on `/graph`, the range on
+  `/trades`), never the rendered card: the message outlives the process, so a restart must not leave
+  a dead button.
+- The menu acknowledges with `deferUpdate()` and edits the card; `/graph` also passes `attachments: []`
+  so the old chart is replaced. If the acknowledgement itself fails, log and stop: never call
+  `followUp` on an unacknowledged component.
+- The post is the same embed (and PNG on `/graph`), prefixed by a muted `-# requested by @user`, and
+  the ephemeral reply is edited to `Posted in #channel`.
 - `SEND_MESSAGES` is checked before anything is rendered and the refusal names the permission.
 - One post per user per card per minute (`src/ui/share.ts`). A muted `/price` card carries no button:
   it holds nothing to quote.
-- No second rate limit: both controls spend the command's own 5-per-minute bucket, because the work
-  is a DB read plus a render, not an upstream call.
+- No second rate limit: both controls spend the command's own 5-per-minute bucket. `/trades` can
+  read a cached or newly fetched vendor summary on a refresh; a share refresh that has no data is
+  refused before any channel post.
 
 Shared code: `src/ui/share.ts` (`shareButton`, `postToChannel`, `selfAvatar`); routes in
-`src/index.ts` (`graph:range:`, `graph:share:`, `price:share:`).
+`src/index.ts` (`graph:range:`, `graph:share:`, `trades:range:`, `trades:share:`, `price:share:`).
 
 **`/help` identity block** — built. `/help` ends with one `Links` field: the invite, the community
 server as `Community server`, `Support on Ko-fi`, then `Privacy · Terms`. The credit
@@ -388,6 +412,9 @@ the credit is a person, not a second brand.
 - A failed command is an ephemeral plain-text line with the `warning` icon; no embed, so no accent colour. The old `danger` token was removed because no surface draws it.
 - Prices go through `formatMoney`; `0`/`null` prints as a sentence, never as a number.
 - The UI never says ask or bid; it says sell price and buy order.
+- Trade prices and units traded are trade facts: format trade prices with `formatMoney`, never call
+  them sell prices, never turn traded units into listed depth, and write `Highest-priced single
+  trades`, never `largest`.
 - An empty state is a muted embed that names the next step.
 - Copy obeys `docs/VOICE.md`.
 
@@ -413,5 +440,5 @@ the credit is a person, not a second brand.
 - No multi-item graph. Every range reads the vendor's trade history for that window, bucketed by
   the range (30 minutes / 6 hours / 1 day / 1 week); the card does not read our `price_daily`
   rollup, so it cannot silently mix a rollup with vendor rows.
-- No share button on a personal surface. `/price` and `/graph` can post a public copy; `/watch`,
-  `/unwatch`, `/watchlist` and `/help` never do.
+- No share button on a personal surface. `/price`, `/graph` and `/trades` can post a public copy;
+  `/watch`, `/unwatch`, `/watchlist` and `/help` never do.

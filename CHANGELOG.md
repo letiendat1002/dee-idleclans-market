@@ -15,7 +15,8 @@ referenced here; it keeps its own history.
 ## [Unreleased]
 ### Added
 
-- `/price` now carries an **Offer book** button. Its ephemeral card shows up to the top 10 sell prices and buy orders, with units at each level and cumulative units, on demand; it keeps the nine commands, stamps the fetch time, and fails closed when the vendor's book is unavailable or malformed.
+- `/trades` adds a market-wide trade pulse: the top five most traded items and highest-priced single trades over 24h, 7d, 30d or 1y, with items traded, units traded, the latest trade window and the fetch time; it is the tenth slash command, with a range menu and `Post to channel`.
+- `/price` now carries an **Offer book** button. Its ephemeral card shows up to the top 10 sell prices and buy orders, with units at each level and cumulative units, on demand; it adds no slash command, stamps the fetch time, and fails closed when the vendor's book is unavailable or malformed.
 
 ### Changed
 
@@ -24,6 +25,8 @@ referenced here; it keeps its own history.
 - The public @mention showcase now opens with a live Cursed flax sample from the newest snapshot, with its snapshot clock, and names the server-admin `/digest add` setup cue; the sample is omitted when the item missed the last two polls, has no order, or the read fails.
 
 Docs: `docs/UI-DESIGN.md` now specifies the Offer book button and card, its top-10 scope and naming; `docs/DATA-PROVENANCE.md` records the top-10 offer levels and the combined `dee:comprehensive` cache; `docs/ARCHITECTURE.md` records the six schedulers, the `TradeIngestJob` → `trade_buckets` path, no command reading `price_daily`, and the combined cache; `docs/GUIDE.md` lists the four `/price` buttons; `docs/DISCORD-TESTING.md` records the 2026-12-20 live Offer book check and empty-buy-side pass; `docs/ROADMAP.md` records the current production head and the unreleased `develop` commits; `docs/VOICE.md` now carries the self-explaining-surface rule and `docs/UI-DESIGN.md` records the shorter card.
+
+Docs: `/trades` is specified in `docs/UI-DESIGN.md`, its trade-only fields in `docs/CONVENTIONS.md` §2.2 and `docs/DATA-PROVENANCE.md`; `docs/ARCHITECTURE.md` records `dee:tradepulse:<period>`, TTLs and the shared 10 calls/min budget; `docs/GUIDE.md`, `README.md` and `/help` list the tenth command; `docs/VOICE.md`, `docs/UI-DESIGN.md`, `PRODUCT.md` and the site now scope the snapshot claim to live price and alert answers.
 
 ## [1.11.0] - 2026-12-15
 

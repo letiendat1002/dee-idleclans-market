@@ -21,8 +21,12 @@ and when it was last checked. If a number is not in this table, the bot must not
 | Sell tax | `GET /Configuration/market-settings` | `sellTaxPercentage` | live | `1` (percent, sell side, offers ≥ 100 gold) |
 | 24h average ask / range | our own `price_snapshots.ask` | derived | **partial** | the window is 24 h *of rows we hold*; after an outage it is shorter (see audit finding 7). `/graph` now prints the covered span instead of calling a 1.7 h move a 24 h move; measured 2026-11-21: 52 polls / 1.65 h in the window, **609 of 609** quoted items under 20.4 h |
 | Trade average 1d/7d/30d | `GET /PlayerMarket/items/prices/latest/comprehensive/{id}` | `averagePrice1Day`, `averagePrice7Days`, `averagePrice30Days`, `tradeVolume1Day` | 2026-12-20, live, cached 5 min | `dee:comprehensive:<id>`, TTL 300 s, behind a shared 20 calls/min budget that answers a missing snapshot rather than waiting; a failed call is a missing line, never a failed card |
+| Units traded (per item, window) | `GET /PlayerMarket/items/prices/summary?period=1d\|7d\|30d\|1y` | `tradeVolume` | 2026-12-26, live | units that changed hands in the window, never listed depth; public for all four periods; 546/637/662/672 item entries; `/trades` shows the top 5 by it |
+| Highest-priced single trade (per item) | same | `maxTradePrice` | 2026-12-26, live | the highest single trade price for that item in the window; no quantity; `/trades` sorts items by it, calls the list `Highest-priced single trades`, never says largest, and never treats it as a sell price |
+| Latest trade window | same | `lastTradeTimestamp` | 2026-12-26, live | the start of the latest trade bucket; equals the latest non-empty history bucket for item 31 on 1d/7d/30d/1y; `/trades` says `Latest trade window`, not an exact fill time |
+| Items traded / units traded | derived from the summary | count of `tradeVolume > 0`; sum of `tradeVolume` | derived | `546` items / `40.30m` units at the 1d probe; top lists one row per item; `prices[]`, `volumes[]` and every summary average stay excluded |
 | Median of the window averages | `GET /PlayerMarket/items/prices/history/{id}?period=1d\|7d\|30d\|1y` | `averagePrice` per bucket | derived | the middle of the averages `/graph` draws, unweighted — **not** a median sale price: the vendor publishes only per-bucket aggregates, so no per-sale row exists to take a median of |
-| Trade average | **never used** | `dailyAveragePrice` / `prices/summary` | rejected by design | not read anywhere in `src/` |
+| Trade average | **never used** | `dailyAveragePrice` / averages inside `prices/summary` | rejected by design | not read anywhere in `src/`; only the three trade-only summary fields above are read |
 
 | Figure (unused) | Source | Field | Verified | Note |
 |---|---|---|---|---|

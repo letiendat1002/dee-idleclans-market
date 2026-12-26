@@ -47,6 +47,12 @@ import {
   handleShareButton,
 } from './commands/graph.js';
 import {
+  builder as tradesBuilder,
+  handle as tradesHandle,
+  handleRangeMenu as handleTradesRangeMenu,
+  handleShareButton as handleTradesShareButton,
+} from './commands/trades.js';
+import {
   builder as priceBuilder,
   handle as priceHandle,
   autocomplete as priceAutocomplete,
@@ -110,6 +116,7 @@ const commandMap: Record<string, CommandHandler> = {
   unwatch: { builder: unwatchBuilder, handle: unwatchHandle, autocomplete: unwatchAutocomplete },
   watchlist: { builder: watchlistBuilder, handle: watchlistHandle },
   graph: { builder: graphBuilder, handle: graphHandle, autocomplete: graphAutocomplete },
+  trades: { builder: tradesBuilder, handle: tradesHandle },
   price: { builder: priceBuilder, handle: priceHandle, autocomplete: priceAutocomplete },
   digest: { builder: digestBuilder, handle: digestHandle, autocomplete: digestAutocomplete },
   insight: { builder: insightBuilder, handle: insightHandle, autocomplete: insightAutocomplete },
@@ -373,6 +380,16 @@ client.on('interactionCreate', async (interaction) => {
 
   if (interaction.isButton() && interaction.customId.startsWith('graph:share:')) {
     await handleShareButton(interaction);
+    return;
+  }
+
+  if (interaction.isStringSelectMenu() && interaction.customId.startsWith('trades:range:')) {
+    await handleTradesRangeMenu(interaction);
+    return;
+  }
+
+  if (interaction.isButton() && interaction.customId.startsWith('trades:share:')) {
+    await handleTradesShareButton(interaction);
     return;
   }
 

@@ -28,11 +28,11 @@ A healthy start logs, in order: `Redis connected`, `Logged in as DIH Dev#5813`, 
 summary (`Skipping …` for every applied file), `Synced guild: DeeLY's test server`, then
 
 ```
-[REGISTER] Registered 9 commands globally
+[REGISTER] Registered 10 commands globally
 [REGISTER] Cleared the guild-scoped commands of guild <dev-guild-id>
 ```
 
-Nine = `/price`, `/graph item`, `/watch`, `/unwatch`, `/watchlist`, `/digest`, `/vault`,
+Ten = `/price`, `/graph item`, `/trades`, `/watch`, `/unwatch`, `/watchlist`, `/digest`, `/vault`,
 `/insight`, `/help`. Only the global set is written: registering the same names on a guild as
 well makes Discord list each command twice in the picker. Global propagation takes up to an
 hour, so a new command may show up late on a client that cached the old list.
