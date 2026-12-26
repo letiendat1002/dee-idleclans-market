@@ -79,10 +79,10 @@ Biến thứ năm quyết định card có hiện đúng như production không:
 
 Application emoji thuộc đúng **một** application, nên bot dev không render được id của production:
 card hiện `:digest:` dạng chữ thay vì ảnh. Upload cùng bộ tên — `margin`, `wiki`, `up`, `down`,
-`alert`, `digest`, `warning`, `clock`, `vault` — vào application dev rồi đặt trong `.env.dev`:
+`alert`, `digest`, `warning`, `clock`, `vault`, `dim` — vào application dev rồi đặt trong `.env.dev`:
 
 ```bash
-ICONS_JSON={"margin":"<id>","wiki":"<id>","up":"<id>","down":"<id>","alert":"<id>","digest":"<id>","warning":"<id>","clock":"<id>","vault":"<id>"}
+ICONS_JSON={"margin":"<id>","wiki":"<id>","up":"<id>","down":"<id>","alert":"<id>","digest":"<id>","warning":"<id>","clock":"<id>","vault":"<id>","dim":"<id>"}
 ```
 
 Ảnh lấy nguyên từ app production (`GET https://cdn.discordapp.com/emojis/<id>.png?size=128`) rồi

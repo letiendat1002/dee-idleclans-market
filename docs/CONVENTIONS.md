@@ -364,9 +364,8 @@ Rules that follow:
   `VIEW_CHANNEL | SEND_MESSAGES | EMBED_LINKS | ATTACH_FILES | USE_APPLICATION_COMMANDS`.
   Omitting `USE_APPLICATION_COMMANDS` gives the invited bot slash commands that do not work;
   omitting `ATTACH_FILES` leaves `/graph` unable to upload its PNG.
-- **The showcase's second button** points at `https://idleclans.wiki/w/<Name_with_underscores>`
-  (verified 200; the `idleclans.com/wiki/...` form is a 404). The second button ("Website") is
-  the owner's placeholder — keep it in one named constant.
+- **The showcase's second button** is `Community server` and points at
+  `https://discord.gg/cx4qgupseq`, the same URL `/help` uses; the game wiki is not linked.
 - **The bot ignores bot-authored messages**, so an @mention test must come from a user.
 
 ---

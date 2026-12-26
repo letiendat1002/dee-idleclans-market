@@ -97,8 +97,9 @@ stay readable.
 | `vault`       | Card file box                 | vault feed, `/vault recent`, `/vault list`, `/help` clan block |
 | `warning`     | Warning                       | an unexpected-error reply, a blocked-DM row                    |
 | `clock`       | Mantelpiece clock             | rate limit, a fired watchlist row                              |
+| `dim`         | Official app icon (DIM)       | `/help` invite link next to user-facing links                   |
 
-Nine tokens, and every one is drawn on a surface that exists — `craft`, `buy`, `depth`, `note`,
+Ten tokens, and every one is drawn on a surface that exists — `craft`, `buy`, `depth`, `note`,
 `watchlist`, `paused` and `lock` were uploaded for fields that the 2026-11-21 `/buy-or-craft`
 removal took with it, so they were deleted rather than left as documented dead weight. A token is
 added when its surface ships, not before.

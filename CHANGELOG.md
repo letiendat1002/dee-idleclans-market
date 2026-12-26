@@ -28,7 +28,7 @@ Docs: `docs/UI-DESIGN.md` now specifies the Offer book button and card, its top-
 
 Docs: `/trades` is specified in `docs/UI-DESIGN.md`, its trade-only fields in `docs/CONVENTIONS.md` §2.2 and `docs/DATA-PROVENANCE.md`; `docs/ARCHITECTURE.md` records `dee:tradepulse:<period>`, TTLs and the shared 10 calls/min budget; `docs/GUIDE.md`, `README.md` and `/help` list the tenth command; `docs/VOICE.md`, `docs/UI-DESIGN.md`, `PRODUCT.md` and the site now scope the snapshot claim to live price and alert answers; `docs/DISCORD-TESTING.md` §13 records the 2026-12-26 dev live pass.
 
-Docs: `docs/UI-DESIGN.md` and `docs/VOICE.md` now list the Top.gg vote entry on `/help` and the fourth showcase button; `docs/GUIDE.md` describes the same links; `PRODUCT.md` lists `/trades` and the `/price` sell & buy orders capability; `docs/ROADMAP.md` records the live Top.gg listing and the remaining dashboard update.
+Docs: `docs/UI-DESIGN.md` and `docs/VOICE.md` now list the Top.gg vote entry on `/help` and the fourth showcase button; `docs/GUIDE.md` describes the same links; `PRODUCT.md` lists `/trades` and the `/price` sell & buy orders capability; `docs/ROADMAP.md` records the live Top.gg listing and the remaining dashboard update; `docs/DISCORD-TESTING.md` §14 records the 2026-12-26 live pass.
 
 ## [1.11.0] - 2026-12-15
 
