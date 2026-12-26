@@ -40,9 +40,10 @@ Distribution is a public listing (top.gg) plus the README and repo docs. Self-ho
 
 ## Capabilities and Constraints
 
-Ships `/price`, `/graph`, `/watch`, `/unwatch`, `/watchlist`, `/digest`, `/insight`, `/vault`,
-`/help`, and an @mention public showcase embed. No profit advice, no profit estimate, no
-undisclosed formula (decision D3); no game formula may be applied without an explicit user input
+Ships `/price`, `/graph`, `/trades`, `/watch`, `/unwatch`, `/watchlist`, `/digest`, `/insight`, `/vault`,
+`/help`, and an @mention public showcase embed; the `/price` card opens sell & buy orders on demand.
+No profit advice, no profit estimate, no undisclosed formula (decision D3); no game formula may be
+applied without an explicit user input
 or a stated assumption. Units are strict: ask = `lowestSellPrice` = "sell price", bid =
 `highestBuyPrice` = "buy order", never mixed with a trade average; "buy price" is banned. A price
 of `0` means "no offer", never "free". Tradeable comes from `items.tradeable`, not from having a

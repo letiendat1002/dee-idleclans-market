@@ -187,15 +187,14 @@ day its numbers describe, the fact and the price are bold, the footer is gone, t
 `window_end` rather than `fired_at`, and one card goes out per due tick instead of the whole day's
 quota in one second. Copy of record: `MARKET-INSIGHTS.md`; `VOICE.md` and `UI-DESIGN.md` follow it.
 
-### T12 — Marketing · in progress (top.gg đã submit, chờ duyệt)
+### T12 — Marketing · in progress (top.gg live; cập nhật description + commands sau release)
 
-Copy đã chốt từ 2026-11-16; phần còn lại là **đưa nó ra thế giới**: avatar thật, top.gg, ảnh demo,
-đồng bộ copy portal ↔ docs, và một phép đo tối thiểu. 25 mục, chia blocker / gap / debt / question /
-verify; thứ tự đề xuất ở §4.6. **MK-B2 đã xong 2026-12-02** (site publish, PR #218); owner skip MK-B1/MK-B3/MK-B4 — avatar placeholder,
-top.gg và ảnh showcase vẫn mở nhưng có chủ ý. Hai kênh đã nghiên cứu và copy viết sẵn trong
-`dee-idleclans-private/docs-private/MARKETING-COPY.md` §9 (private repo): forum `3rd-party-tools` (6 post cũ, 5 quy luật, post hoàn chỉnh) và gói
-top.gg (short 136/139, 12 category, long description, 3 screenshot). Còn mở: MK-B5 autoposter
-top.gg, MK-B6 đăng post forum.
+Copy đã chốt từ 2026-11-16; **top.gg listing live từ 2026-12-21** (avatar placeholder MK-B1 và ảnh
+showcase MK-B4 vẫn owner skip chủ ý). Commands page đã import 9 lệnh ngày 2026-12-25; description
+và payload 10 lệnh có `/trades` nằm ở `dee-idleclans-private/docs-private/MARKETING-COPY.md` §9.3d,
+chờ production release rồi owner dán vào dashboard. `develop` có thêm link `Vote on Top.gg` ở README,
+`/help` và nút trên `@mention` showcase (2026-12-26). Còn mở: MK-B5 autoposter top.gg (cần token),
+MK-B6 đăng post forum.
 
 ### T13 — Metrics · shipped in v1.9.0 (2026-12-03)
 
@@ -507,6 +506,9 @@ until after the first PRD release and the bot is hosted in the Horde server. Sti
 the Portal description (advice in §6 there), creating the bot category in the Horde server
 (announcements, feedback), and retaking the showcase screenshot in a clean channel -- the current
 capture has a raw OAuth URL and an admin "kick and re-invite" line in frame.
+
+**Update 2026-12-26:** top.gg listing live (approved 2026-12-21); the post-release description and
+10-command update is in `dee-idleclans-private/docs-private/MARKETING-COPY.md` §9.3d.
 
 The server behind `https://discord.gg/fepAZKG2Ss` is the **Horde** clan server, not a bot support
 server; the clan is `DeeCorp` today and due a rename, which is why no user-facing string names the

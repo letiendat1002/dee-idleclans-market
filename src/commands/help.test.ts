@@ -104,6 +104,9 @@ describe('/help', () => {
     expect(JSON.stringify(embed)).toContain(
       '[Source on GitHub](https://github.com/letiendat1002/dee-idleclans-market)',
     );
+    expect(JSON.stringify(embed)).toContain(
+      '[Vote on Top.gg](https://top.gg/bot/1569644838012325968/vote)',
+    );
   });
 
   it('answers with a reference id when the embed cannot be sent', async () => {

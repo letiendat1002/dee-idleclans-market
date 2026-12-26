@@ -317,12 +317,18 @@ describe('showcase content', () => {
     const buttons = buildShowcaseRow().toJSON().components;
 
     const labels = buttons.map((button) => ('label' in button ? button.label : null));
-    expect(labels).toEqual(['Add to server', 'Community server', 'Source on GitHub']);
+    expect(labels).toEqual([
+      'Add to server',
+      'Community server',
+      'Source on GitHub',
+      'Vote on Top.gg',
+    ]);
     const urls = buttons.map((button) => ('url' in button ? button.url : null));
     expect(urls[0]).toContain('client_id=1234567890');
     expect(urls[0]).toContain('scope=bot+applications.commands');
     expect(urls[0]).toContain('permissions=2147535872');
     expect(urls[1]).toBe('https://discord.gg/cx4qgupseq');
     expect(urls[2]).toBe('https://github.com/letiendat1002/dee-idleclans-market');
+    expect(urls[3]).toBe('https://top.gg/bot/1569644838012325968/vote');
   });
 });

@@ -11,6 +11,7 @@
 <p align="center">
   <a href="https://discord.com/oauth2/authorize?client_id=1569644838012325968&permissions=2147535872&scope=bot%20applications.commands"><img src="https://img.shields.io/badge/Add_to_Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Add the bot to a server"></a>
   <a href="https://letiendat1002.github.io/dee-idleclans-market/"><img src="https://img.shields.io/badge/Website-0B1622?style=for-the-badge" alt="Website"></a>
+  <a href="https://top.gg/bot/1569644838012325968/vote"><img src="https://img.shields.io/badge/Vote_on_Top.gg-ff3366?style=for-the-badge" alt="Vote on Top.gg"></a>
 </p>
 
 <p align="center">

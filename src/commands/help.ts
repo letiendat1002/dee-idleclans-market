@@ -28,6 +28,9 @@ const POLICY_URL = 'https://letiendat1002.github.io/dee-idleclans-market';
 /** The public source. The code is MIT; the site links here as "Source on GitHub". */
 const SOURCE_URL = 'https://github.com/letiendat1002/dee-idleclans-market';
 
+/** The Top.gg vote page: the 12-hour vote supports public discovery. */
+const TOPGG_URL = 'https://top.gg/bot/1569644838012325968/vote';
+
 /**
  * The support page. Ko-fi takes a card or PayPal without an account, which is what
  * a player has; GitHub Sponsors needs a GitHub account and stays in the README.
@@ -109,6 +112,7 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
             `[Website · commands and FAQ](${POLICY_URL})`,
             `[Community server](${COMMUNITY_URL})`,
             `[Source on GitHub](${SOURCE_URL})`,
+            `[Vote on Top.gg](${TOPGG_URL})`,
             `[Support on Ko-fi](${SPONSOR_URL})`,
             '',
             `[Privacy](${POLICY_URL}/privacy.html) · [Terms](${POLICY_URL}/terms.html)`,
