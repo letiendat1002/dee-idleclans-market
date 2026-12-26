@@ -23,8 +23,8 @@ market exactly (proved by tests and docs, never by assertion).
 ## Positioning
 
 Facts, not forecasts. Every number printed is a market fact or arithmetic over market facts, and
-live price and alert answers come from the same two-minute snapshot, and each answer names the
-snapshot it used. Trade history and the trade summary are the game's own
+live price and alert answers come from the same two-minute snapshot. Trade history and the trade
+summary are the game's own
 published facts. A neighbouring profit calculator cannot truthfully copy this because
 its output *is* the unverifiable part: this product was built after a profit command proved wrong
 by 720,000× and has refused to reintroduce one. The DB is also the only long-term price record —

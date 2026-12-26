@@ -20,7 +20,7 @@ referenced here; it keeps its own history.
 
 ### Changed
 - `/help`, the README and the public @mention showcase now link to the Top.gg vote page; the showcase button row adds `Vote on Top.gg` after `Source on GitHub`.
-- The shared-snapshot claim no longer promises an identical price for two readers in the same wall-clock minute: live price and alert answers come from the same 2-minute snapshot and each answer names the snapshot it used.
+- The shared-snapshot claim now states only that live price and alert answers come from the same 2-minute snapshot; it no longer promises an identical price in the same wall-clock minute or that every answer names its snapshot.
 - The `Sell & buy orders` card no longer prints parenthetical side labels or the two explanatory footnotes; the top-10 limit now sits in its footer.
 - Weekly metrics report now names the latest daily rollup day, feature and trade-bucket item coverage, distinct watcher users, and logged command days, so coverage and adoption do not hide behind row totals.
 - The public @mention showcase now opens with a live Cursed flax sample from the newest snapshot, with its snapshot clock, and names the server-admin `/digest add` setup cue; the sample is omitted when the item missed the last two polls, has no order, or the read fails.
@@ -31,7 +31,7 @@ Docs: `/trades` is specified in `docs/UI-DESIGN.md`, its trade-only fields in `d
 
 Docs: `docs/UI-DESIGN.md` and `docs/VOICE.md` now list the Top.gg vote entry on `/help` and the fourth showcase button; `docs/GUIDE.md` describes the same links; `PRODUCT.md` lists `/trades` and the `/price` sell & buy orders capability; `docs/ROADMAP.md` records the live Top.gg listing and the remaining dashboard update; `docs/DISCORD-TESTING.md` §14 records the 2026-12-26 live pass.
 
-Docs: the README, `PRODUCT.md`, `docs/GUIDE.md`, `docs/VOICE.md`, `docs/UI-DESIGN.md` and the site source now say live price and alert answers share the 2-minute snapshot and each answer names the snapshot it used; `docs/UI-DESIGN.md` lists the four showcase buttons and the `dim` token; `docs/ENVIRONMENTS.md` adds `dim` to the dev icon mapping.
+Docs: the README, `PRODUCT.md`, `docs/GUIDE.md`, `docs/VOICE.md`, `docs/UI-DESIGN.md` and the site source now say live price and alert answers come from the same 2-minute snapshot; `docs/UI-DESIGN.md` lists the four showcase buttons and the `dim` token; `docs/ENVIRONMENTS.md` adds `dim` to the dev icon mapping.
 
 ## [1.11.0] - 2026-12-15
 

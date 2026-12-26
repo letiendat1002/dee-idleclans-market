@@ -83,7 +83,7 @@ them, not hidden.
 Price is not a claim. The bot is free and takes donations without perks; that is the business
 model, not a reason to install, so no user-facing line leads with it. The reason to install is
 the shared snapshot for live price and alert answers: `/price` and alerts read the same 2-minute
-snapshot, and each answer names the snapshot it used. Trade history and
+snapshot. Trade history and
 the trade summary are the game's own published facts and their surfaces say so; they never claim
 to come from that snapshot.
 
