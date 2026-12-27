@@ -296,7 +296,7 @@ Checked on the machine and in git, not inferred from docs. Re-check only if real
 | Fact | Value |
 | --- | --- |
 | branches | `master` (origin HEAD), `develop` (working), `production` (deploy) |
-| divergence | `origin/production` = `b869f45` (tag `v1.12.0`); `develop` = `cfc50aa` is ahead only by the release-record docs PR #348; no code divergence after merge-back #347 `e940715` |
+| divergence | `origin/production` = `b869f45` (tag `v1.12.0`); `develop` is ahead only by post-release docs commits; no code divergence after merge-back #347 `e940715` |
 | `dist/` and `node_modules/` | gitignored, so a deploy host **must** run `npm ci && npm run build` before the image build |
 | migrations | each `.sql` is applied by one `pool.query(file)` — a multi-statement file is one implicit Postgres transaction, but the `schema_migrations` insert is a separate statement, so a crash between the two replays the file and must stay idempotent |
 | test DB | unit suites mock `db/pool.js`; three suites (`SnapshotStore`, `WatchlistService`, `insight.integration`) require live Postgres/Redis. CI supplies both; on 2026-12-27 a disposable local Postgres (127.0.0.1:55433) and Redis (127.0.0.1:56380), with migrations 001–022 and item 8 seeded, made all **65 test files / 1151 tests** pass (the 2026-12-21 gate was 62 files / 1090 tests). Without those services the 3 suites fail; this is an environment gap, not a code defect. |
