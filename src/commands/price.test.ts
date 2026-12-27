@@ -55,6 +55,7 @@ interface EmbedJson {
   description?: string;
   color?: number;
   footer?: { text: string };
+  fields?: Array<{ name: string; value: string }>;
 }
 
 interface Payload {
@@ -251,12 +252,36 @@ describe('/price', () => {
     );
   });
 
-  it('carries the snapshot in the footer', async () => {
+  it('names the trade-average source when the card shows an average', async () => {
+    getPriceAverages.mockResolvedValue({
+      avg1d: 162,
+      avg7d: null,
+      avg30d: null,
+      tradeVolume1d: 5000,
+    });
     const { interaction, editReply } = fakeHandle();
 
     await handle(interaction);
 
-    expect(lastEmbed(editReply).footer?.text).toBe('Sell prices · snapshot 11:40 UTC');
+    const data = lastEmbed(editReply).fields?.find((field) => field.name === 'Data');
+    expect(data?.value).toContain(
+      'Trade avg · completed trades in g · Idle Clans trade history · 1d / 7d / 30d',
+    );
+    expect(data?.value).not.toMatch(/\bask\b|\bbid\b/i);
+  });
+
+  it('carries the Data field and no footer on a populated card', async () => {
+    const { interaction, editReply } = fakeHandle();
+
+    await handle(interaction);
+
+    const embed = lastEmbed(editReply);
+    const data = embed.fields?.find((field) => field.name === 'Data');
+    expect(embed.footer).toBeUndefined();
+    expect(data?.value).toContain('Live quote');
+    expect(data?.value).toContain('snapshot 11:40 UTC');
+    expect(data?.value).toContain('Sell & buy orders');
+    expect(data?.value).not.toContain('Trade avg');
   });
 
   it('asks the user to pick from the list when the item is unknown', async () => {
@@ -374,13 +399,15 @@ describe('/price data reliability', () => {
     expect(description).not.toContain('trade avg');
   });
 
-  it('stamps the quote with the item own capture time, not the newest poll', async () => {
+  it('uses the item own capture time in the Data field, not the newest poll', async () => {
     latestQuoteAt.mockResolvedValue(new Date(Date.UTC(2026, 10, 14, 11, 38)));
     const { interaction, editReply } = fakeHandle();
 
     await handle(interaction);
 
-    expect(lastEmbed(editReply).footer?.text).toBe('Sell prices · snapshot 11:38 UTC');
+    const data = lastEmbed(editReply).fields?.find((field) => field.name === 'Data');
+    expect(data?.value).toContain('snapshot 11:38 UTC');
+    expect(data?.value).not.toContain('snapshot 11:40 UTC');
   });
 
   it('stamps an off-market card with the feed time, not an old item row', async () => {
@@ -500,6 +527,8 @@ describe('/price offer book', () => {
     return {
       interaction: {
         customId,
+        id: 'interaction-1',
+        createdTimestamp: Date.now() - 1000,
         user: { id: 'user-1' },
         client: { user: { displayAvatarURL: () => 'https://cdn.example/avatar.png' } },
         deferReply,
@@ -651,6 +680,27 @@ describe('/price offer book', () => {
     await expect(handleDepthButton(interaction)).resolves.toBeUndefined();
 
     expect(logger.warn).toHaveBeenCalled();
+    expect(getOfferBook).not.toHaveBeenCalled();
+  });
+
+  it('logs the interaction context when the first defer is rejected', async () => {
+    const { interaction, deferReply } = fakeDepthClick('price:depth:46');
+    deferReply.mockRejectedValueOnce(new Error('Unknown interaction'));
+
+    await expect(handleDepthButton(interaction)).resolves.toBeUndefined();
+
+    expect(deferReply).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith(
+      'offer book could not open',
+      expect.objectContaining({
+        interactionId: 'interaction-1',
+        customId: 'price:depth:46',
+        userId: 'user-1',
+        ageMs: expect.any(Number),
+        elapsedMs: expect.any(Number),
+        error: 'Unknown interaction',
+      }),
+    );
     expect(getOfferBook).not.toHaveBeenCalled();
   });
 

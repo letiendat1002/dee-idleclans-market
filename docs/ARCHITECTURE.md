@@ -200,7 +200,7 @@ keeps a single replica: two replicas keep two cadences.
 | Table | Rows now | Grows | Purpose |
 | --- | --- | --- | --- |
 | `price_snapshots` | 291 k | ~452 k/day (628 quotes × 720 polls) | every price observation, indexed `(item_id, captured_at desc)`; raw tier, pruned at 30 days |
-| `price_daily` | 1 821 | ~628/day | one row per item per UTC day: ask OHLC + bid OHLC, `samples` per side; **never pruned** |
+| `price_daily` | 26 061 (2026-12-27) | ~628/day | one row per item per UTC day: ask OHLC + bid OHLC, `samples` per side; **never pruned** |
 | `trade_buckets` | — | fresh vendor buckets | the vendor's trade history: one row per item, window and bucket with the average, low, high and units traded (nullable when nothing traded), source vendor/derived; filled by `TradeIngestJob`; `1d` buckets pruned after 45 days |
 | `items` | 1 009 | on patch | catalogue + derived recipes |
 | `watchlists` | — | per user | per-user item watch |
@@ -253,12 +253,14 @@ long-term record:
                           └──▶ nightly dump + monthly archive ──▶ B2
 ```
 
-- **No reader yet.** No command reads `price_daily` today: `/graph` draws the
-  vendor's trade history through `getTradeHistoryCached`, and the daily tier is the
-  archive that lets a price outlive the raw 30-day window. Any future
-  listing-history card that reads it must state the per-item calendar coverage it
-  actually holds. The table exists so a price outlives the raw window — do not
-  delete it because the raw path is the one most commands use.
+- **Public archive reader (X01).** No Discord command reads `price_daily` today: `/graph` draws
+  the vendor's trade history through `getTradeHistoryCached`, and the daily tier lets a price
+  outlive the raw 30-day window. The X01 static export (`scripts/export-archive.ts`, run by an
+  operator on a trusted host with read-only SELECTs) reads daily sell-price closes, the latest
+  raw snapshot and `market_index_daily` for the 45 completed UTC-day window; it writes static
+  `site/assets/archive-data.json` for the public archive page. There is no public runtime API,
+  no bot-host endpoint and no GitHub-CI database credential. The archive states per-item calendar
+  coverage and leaves missing days empty.
 
 `alert_cooldowns` is never pruned: it is keyed
 `(guild_id, item_id, direction)` and bounded by the number of watched items, so
@@ -276,9 +278,21 @@ and ~2.1 GB. The daily tier adds ~40 MB/year.
 - Keys are namespaced `dee:<domain>:<id>`. `TTL.catalogueIndex` is 40 minutes,
   deliberately longer than the 30-minute sync: a shorter TTL expires the entry
   just before the refresh and sends every reader to Postgres for nothing.
-- `CacheService` is **fail-open**: any Redis error logs a warning and serves
-  the request. Rate limiting is a courtesy, not a security control, so an
-  outage must not take the commands down with it.
+- Autocomplete item lookups use the remaining three-second acknowledgement
+  budget (750 ms reserved for the callback round-trip). A SQL fallback warms
+  `dee:catalogue:index` in the background, and a pre-callback failure answers
+  an empty choice list once; an attempted callback is never retried, even when
+  Discord rejects it or the handler throws after the response.
+- Catalogue sync marks cache invalidation before the write transaction, waits for any
+  in-flight background warm before deleting `dee:catalogue:index`, and bypasses cached
+  reads and warming while invalidating. If the post-commit delete fails, reads and
+  warming stay bypassed until a later sync completes invalidation. Sync calls are serialized
+  by a promise queue so overlapping retries cannot clear another call's invalidation; a
+  rollback restores the invalidation state that predated that call.
+- `CacheService` is **fail-open** for normal reads and writes: any Redis error logs a warning
+  and serves the request. Rate limiting is a courtesy, not a security control, so an outage
+  must not take the commands down with it. Catalogue invalidation uses `delStrict`, which
+  surfaces the error so sync keeps cached reads and warming bypassed.
 - `retryStrategy` reconnects forever with a delay capped at 10 s. Returning
   `null` (giving up) is wrong here: ioredis would drop the connection for good
   after one restart and every later call would silently fail open.

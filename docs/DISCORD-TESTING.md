@@ -768,3 +768,24 @@ secret checks clean.
 
 Full artifacts: `internal/M01-M03-RELEASE-AUDIT-2026-12-26/README.md`, final screenshots, Redis/API JSON,
 Discord REST showcase JSON, Top.gg snapshots and `UX-UI-AUDIT.md` (18/20 adapted). No production release/deploy.
+
+## 15. Release 1.12.0 production smoke (2026-12-27)
+
+Production `Dee IdleClans Market#7997` (app `1569644838012325968`) on HORDE (guild
+`1150269874514440294`), `#「🤖」idle-bots` (`1574695305432010792`), driven as the owner user
+session in a copied Chrome profile. Deploy `b869f45c1c6f` / tag `v1.12.0`; 4/4 containers
+healthy, restarts 0, error/fatal 0, snapshot age 40 s, image version 1.12.0, `.deployed-sha`
+`b869f45c1c6f`, 10 commands including `/trades`.
+
+| Check | How | Observed |
+| --- | --- | --- |
+| stale first attempt | `/help` in `#idle-bots` | `The application did not respond`; bot log `[REPLY] Failed to reply to interaction … {"error":"Unknown interaction"}` once; gateway Ready. Page reload cleared it; retry succeeded. |
+| `/help` | owner user session | Ephemeral `Commands`: `/price <item> — sell price, buy order, trade averages and Sell & buy orders`; `/graph item <item> [range]`; `/trades [range] — most traded items and highest-priced single trades`; 10-command set; Links include `Vote on Top.gg`; `catalogue 06:14 UTC`. |
+| `/trades` | owner user session | Ephemeral `Market trades — last 24 hours`; `549 items traded · 34.87m units traded`; latest window `27 Dec, 06:00 UTC`; top-5 `Coal ore 12.07m`, `Titanium ore 3.29m`, `Titanium bar 1.28m`, `Cooked tuna 1.13m`, `Cursed flax 704.7k`; highest-priced top-5 starting `Silheniks Lunar Belt 509,999,998g`; buttons `24 hours`, `Post to channel`; footer `fetched 06:29 UTC`. |
+| `/price item: Teak log` | owner user session | Ephemeral `Teak log`; `Sell price 135g · 1,893,213 units`; `Buy order 46g · 9,596 units`; `trade avg 1d 120g · 7d 60g · 30d 55g · 386,141 traded (1d)`; snapshot 06:30 UTC; buttons `Watch below`, `Watch above`, `Sell & buy orders`, `Post to channel`. |
+| `Sell & buy orders` | click button on the `/price` card | Ephemeral `Teak log — sell & buy orders`; sell orders 5 rows (`135g 1,893,213`, `139g 188,147`, `190g 249`, `194g 674`, `265g 88,637`), cumulative to `2,170,920`; buy orders 8 rows (`46g 9,596` through `16g 172,932`), cumulative to `1,079,797`; footer `Sell & buy orders · up to 10 prices per table · fetched 06:31 UTC`. |
+
+Screenshots and DOM text: `internal/RELEASE-1.12.0-2026-12-27/` (`rel-1120-*.png`,
+`production-smoke-text-20261227.txt`). Physical-phone layout and forced upstream failure paths remain
+covered by unit/CI tests, not forced live here. This closes the mandatory real-slash gate for this
+release on production.

@@ -18,7 +18,7 @@ import {
   type StringSelectMenuInteraction,
 } from 'discord.js';
 import type { Period } from '../domain/market.js';
-import type { TradePulseItem } from '../domain/tradePulse.js';
+import { TRADE_PULSE_TOP, type TradePulseItem } from '../domain/tradePulse.js';
 import { getTradePulseCached } from '../services/IdleClansApi.js';
 import { ItemCatalogue } from '../services/ItemCatalogue.js';
 import { rateLimiter } from '../utils/RateLimiter.js';
@@ -27,6 +27,7 @@ import { safeReply } from '../ui/reply.js';
 import { createLogger } from '../utils/logger.js';
 import { answerRefusal } from '../ui/guard.js';
 import { postToChannel, shareButton, type ChannelCard } from '../ui/share.js';
+import { DATA_FIELD_NAME, tradesDataField } from '../ui/dataField.js';
 import {
   COLORS,
   ICONS,
@@ -34,7 +35,6 @@ import {
   formatMoney,
   formatNumber,
   formatUnits,
-  formatUtcClock,
   formatUtcDateTime,
   selfAvatar,
 } from '../ui/theme.js';
@@ -80,14 +80,12 @@ function nameOf(itemId: number, items: Map<number, { name: string }>): string {
   return items.get(itemId)?.name ?? 'Unknown item';
 }
 
-function rankedLines(
+function plainItemLines(
   entries: TradePulseItem[],
   items: Map<number, { name: string }>,
   format: (item: TradePulseItem) => string,
 ): string[] {
-  return entries.map(
-    (entry, index) => `${index + 1}. **${nameOf(entry.itemId, items)}** — ${format(entry)}`,
-  );
+  return entries.map((entry) => `${nameOf(entry.itemId, items)} — ${format(entry)}`);
 }
 
 async function renderCard(range: TradesRange, avatarUrl: string | null): Promise<CardState> {
@@ -125,7 +123,7 @@ async function renderCard(range: TradesRange, avatarUrl: string | null): Promise
   if (snapshot.mostTraded.length > 0) {
     lines.push('', '**Most traded**');
     lines.push(
-      ...rankedLines(
+      ...plainItemLines(
         snapshot.mostTraded,
         items,
         (entry) => `${formatUnits(entry.tradeVolume)} units`,
@@ -135,7 +133,7 @@ async function renderCard(range: TradesRange, avatarUrl: string | null): Promise
   if (snapshot.highestPriced.length > 0) {
     lines.push('', '**Highest-priced single trades**');
     lines.push(
-      ...rankedLines(snapshot.highestPriced, items, (entry) => formatMoney(entry.maxTradePrice)),
+      ...plainItemLines(snapshot.highestPriced, items, (entry) => formatMoney(entry.maxTradePrice)),
     );
   }
 
@@ -146,8 +144,14 @@ async function renderCard(range: TradesRange, avatarUrl: string | null): Promise
         base
           .setColor(COLORS.brand)
           .setDescription(lines.join('\n'))
-          .setFooter({
-            text: `Traded units · vendor trade summary · fetched ${formatUtcClock(new Date(snapshot.fetchedAt))} UTC`,
+          .addFields({
+            name: DATA_FIELD_NAME,
+            value: tradesDataField({
+              rangeLabel: RANGE_LABEL[range],
+              fetchedAt: new Date(snapshot.fetchedAt),
+              itemsTraded: snapshot.itemsTraded,
+              topCount: TRADE_PULSE_TOP,
+            }),
           }),
       ],
     },

@@ -46,6 +46,7 @@ import {
   tradeAverageText,
 } from '../ui/theme.js';
 import { postToChannel, shareButton, watchButtons, type ChannelCard } from '../ui/share.js';
+import { DATA_FIELD_NAME, priceDataField } from '../ui/dataField.js';
 import { buildModal, isDirection } from './watch.js';
 
 const logger = createLogger('PRICE');
@@ -79,8 +80,7 @@ async function renderPriceCard(item: ItemRow, avatarUrl: string | null): Promise
   const embed = new EmbedBuilder()
     .setAuthor(brandAuthor(avatarUrl))
     .setTitle(item.name)
-    .setThumbnail(avatarUrl)
-    .setFooter({ text: priceFooter(quoteAt ?? snapshotAt) });
+    .setThumbnail(avatarUrl);
 
   if (!seen.has(item.itemId)) {
     return {
@@ -119,7 +119,20 @@ async function renderPriceCard(item: ItemRow, avatarUrl: string | null): Promise
 
   return {
     onMarket: true,
-    card: { embeds: [embed.setColor(COLORS.brand).setDescription(lines.join('\n'))] },
+    card: {
+      embeds: [
+        embed
+          .setColor(COLORS.brand)
+          .setDescription(lines.join('\n'))
+          .addFields({
+            name: DATA_FIELD_NAME,
+            value: priceDataField({
+              snapshotAt: quoteAt ?? snapshotAt,
+              hasTradeAverages: average !== null,
+            }),
+          }),
+      ],
+    },
   };
 }
 
@@ -246,10 +259,21 @@ function depthItemId(customId: string): number | null {
  * The Offer Book button: fetch the top ten levels of both sides and reply with the card.
  */
 export async function handleDepthButton(interaction: ButtonInteraction): Promise<void> {
+  const startedAt = performance.now();
   try {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   } catch (err) {
-    logger.warn('offer book could not open', { error: errorMessage(err) });
+    logger.warn('offer book could not open', {
+      interactionId: interaction.id,
+      customId: interaction.customId,
+      userId: interaction.user.id,
+      ageMs:
+        typeof interaction.createdTimestamp === 'number'
+          ? Date.now() - interaction.createdTimestamp
+          : null,
+      elapsedMs: Math.round(performance.now() - startedAt),
+      error: errorMessage(err),
+    });
     return;
   }
 

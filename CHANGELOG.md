@@ -14,6 +14,26 @@ referenced here; it keeps its own history.
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-27
+
+### Added
+
+- X01: the public Market archive (`site/archive.html`) adds a static daily sell-price record and market pulse for all eligible items over 45 completed UTC days; it reads a generated static JSON file, not a runtime API, and preserves gaps, the separate latest snapshot, the method version and contributor counts.
+- T01: populated `/price` and `/trades` cards now carry a `Data` field naming source, snapshot/window, unit and coverage; the old footer remains on muted/empty cards and other surfaces.
+
+### Changed
+
+- `/trades` top lists now show one plain item per line with no numbering and no bold on item names; ordering, totals and section headings are kept.
+
+### Fixed
+
+- Autocomplete now guards every handler: a rate-limit or lookup failure before any callback answers an empty choice list, and the item lookup is bounded by the remaining three-second acknowledgement budget (leaving room for the callback). The SQL fallback warms `dee:catalogue:index` in the background; a callback attempt is never retried, even after a rejected response or an exception after a successful one. Production logs showed a `/price` interaction callback near the three-second deadline and one `Unknown interaction` error in the same window; the aggregate PERF maxima cannot tie them to one interaction.
+- Catalogue cache invalidation is serialized with the catalogue sync and waits for an in-flight background warm before deleting the index through a strict delete; a failed delete or sync rollback no longer turns an old index into a fresh cache read.
+- Offer-book open failures now log the interaction id, custom id, user, interaction age, elapsed time and error, and client errors include Discord's error code. No automatic defer or follow-up retry is added: a click that never reaches the bot or misses the acknowledgement deadline is left to the player's retry.
+
+Docs: `docs/ARCHITECTURE.md` records the autocomplete reply budget, guarded callback fallback and background catalogue warm.
+Docs: `docs/UI-DESIGN.md` now specifies the T01 Data field on `/price` and `/trades`, the plain `/trades` item lines and the static Market archive; `docs/DATA-PROVENANCE.md` records the T01 source labels and X01 archive figures; `docs/ARCHITECTURE.md` records the read-only archive export and no-runtime-API boundary; `docs/SETUP.md` records the operator export command.
+
 ## [1.12.0] - 2026-12-27
 
 ### Added
