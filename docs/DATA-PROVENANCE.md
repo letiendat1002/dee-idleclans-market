@@ -6,6 +6,9 @@ Neighbours: [GAME-MECHANICS.md](GAME-MECHANICS.md) · [CHART.md](CHART.md) · [C
 The bot reports market facts. Every number must trace to a source; this file records that source
 and when it was last checked. If a number is not in this table, the bot must not print it.
 
+The T01 **Data** field names these sources explicitly: `Idle Clans public market API` for the live
+quote, `Idle Clans trade history` for trade averages, and `Idle Clans trade summary` for `/trades`.
+
 **Last live verification:** `2026-11-14T02:06:13Z` — `game-data` build **1.6800**,
 `/Configuration/market-settings` → `sellTaxPercentage: 1`.
 

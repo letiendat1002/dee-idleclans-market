@@ -165,7 +165,7 @@
       <div class="ledger-panels">
         <div class="panel is-active" id="panel-price" role="tabpanel" aria-labelledby="tab-price" tabindex="0">
           <div class="specimen">
-            <div class="dc" role="img" aria-label="Example Discord reply from the price command: Cursed flax, sell price 128 gold with 372,068 units for sale, buy order 121 gold with 109,770 units wanted, trade averages 128, 136 and 136 gold.">
+            <div class="dc" role="img" aria-label="Example Discord reply from the price command: Cursed flax, sell price 128 gold with 372,068 units for sale, buy order 121 gold with 109,770 units wanted, trade averages 128, 136 and 136 gold, and a Data field naming the public market API, 2-minute poll, completed trades and top 10 order rows.">
               <div class="dc-bar" aria-hidden="true"></div>
               <div class="dc-body">
                 <div class="dc-author">
@@ -177,7 +177,12 @@
                 <p class="dc-title">Cursed flax</p>
                 <p class="dc-desc"><strong>Sell price 128g</strong><span class="dc-vol">372,068 units for sale</span><strong>Buy order 121g</strong><span class="dc-vol">109,770 units wanted</span></p>
                 <p class="dc-sub">Trade avg 1d 128g · 7d 136g · 30d 136g</p>
-                <p class="dc-footer">Sell prices · snapshot 04:28 UTC</p>
+                <div class="dc-data" role="note" aria-label="Data">
+                  <span class="dc-data-label">Data</span>
+                  <span class="dc-data-line">Live quote · sell price &amp; buy order in g · Idle Clans public market API · snapshot 04:28 UTC · 2-min poll</span>
+                  <span class="dc-data-line">Trade avg · completed trades in g · Idle Clans trade history · 1d / 7d / 30d</span>
+                  <span class="dc-data-line">Sell &amp; buy orders · top 10 rows per side, on request</span>
+                </div>
               </div>
             </div>
             <p class="caption">Specimen from <code>/price Cursed flax</code>. Production snapshot, 2 Dec 2026 04:28 UTC.</p>

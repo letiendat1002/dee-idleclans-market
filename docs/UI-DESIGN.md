@@ -154,9 +154,10 @@ The brand appears once per embed: the author line. A title that repeats `Dee Idl
 reads like a form letter, so a title names the surface or the subject instead (`Commands`,
 `Market Watch — 08:26 UTC`, `Pine log — 24h`). Wording follows `docs/VOICE.md`.
 
-Footer is provenance, not metadata: `Sell prices · snapshot 05:56 UTC`. Item ids, guild ids and
-alert ids never appear in the UI; they belong in logs. `/help` is the one documented exception: its
-footer carries `Made by HRDDee · 5 uses per minute per command (except /help) · digest, insights
+Footer is provenance, not metadata: `Sell prices · snapshot 05:56 UTC`. The populated `/price`
+and `/trades` cards carry the same kind of provenance in a `Data` field (T01); muted/empty cards
+and the other surfaces keep their footers. Item ids, guild ids and alert ids never appear in the UI;
+they belong in logs. `/help` is the one documented exception: its footer carries `Made by HRDDee · 5 uses per minute per command (except /help) · digest, insights
 and vault post publicly`, plus ` · catalogue HH:MM UTC` when this process knows the catalogue's
 last sync, because the reader who was just refused looks for the rule on that card.
 
@@ -193,11 +194,15 @@ Evidence, the rejected rounds, the measurements and the working files: [LOGO.md]
 
 - **price** — brand colour; author line; title = the item name (`Teak log`), thumbnail allowed
   because there are two lines only; `Sell price **115g** · 20,367 units`, then
-  `Buy order **56g** · 1,302 units`, then the trade averages on their own `-#` line; footer =
-  provenance. The action row carries `Watch below`, `Watch above`, `Sell & buy orders` and `Post to
-  channel`. A side with no order prints as a sentence (`No sell order right now.`) instead of a
-  zero; both sides empty turns the card muted with `No sell order and no buy order right now.`
-  Unknown depth prints the price alone rather than `0 units`.
+  `Buy order **56g** · 1,302 units`, then the trade averages on their own `-#` line. A populated
+  card carries a **Data** field instead of its footer: `Live quote · sell price & buy order in g ·
+  Idle Clans public market API · snapshot 05:56 UTC · 2-min poll`; `Trade avg · completed trades
+  in g · Idle Clans trade history · 1d / 7d / 30d` only when an average is shown;
+  `Sell & buy orders · top 10 rows per side, on request`. Muted and empty cards keep
+  `Sell prices · snapshot HH:MM UTC`. The action row carries `Watch below`, `Watch above`,
+  `Sell & buy orders` and `Post to channel`. A side with no order prints as a sentence (`No sell
+  order right now.`) instead of a zero; both sides empty turns the card muted with `No sell order
+  and no buy order right now.` Unknown depth prints the price alone rather than `0 units`.
 - **offer book (label `Sell & buy orders`)** — opened by the `Sell & buy orders` button under
   `/price` as a separate ephemeral reply; brand colour; author line; title `<item> — sell & buy
   orders`; no thumbnail (two dense tables, same reason as the digest); two compact fenced tables,
@@ -237,11 +242,14 @@ Evidence, the rejected rounds, the measurements and the working files: [LOGO.md]
 - **trades** — brand colour; author line; title `Market trades — last 24 hours` (other ranges read
   `last 7 days` / `last 30 days` / `last 1 year`); no thumbnail. Description: bold totals line
   `**546** items traded · **40.30m** units traded`; when available, `-# Latest trade window
-  21 Nov, 07:30 UTC`; blank then `**Most traded**` with up to five numbered
-  `1. **Coal ore** — 11.19m units`; blank then `**Highest-priced single trades**` with up to five
-  numbered `1. **Silhenik's lunar belt** — 510,000,000g`. Footer
-  `Traded units · vendor trade summary · fetched 07:46 UTC`. The range select menu and
-  `Post to channel` sit in two rows like `/graph`. An empty summary turns the card muted with
+  21 Nov, 07:30 UTC`; blank then `**Most traded**` with up to five plain
+  `Coal ore — 11.19m units` (one item per line, no numbering and no bold on item names); blank then
+  `**Highest-priced single trades**` with up to five plain
+  `Silhenik's lunar belt — 510,000,000g`. A populated card carries a **Data** field instead of
+  its footer: `Trade summary · Idle Clans trade summary · last 24 hours · fetched 07:46 UTC`;
+  `Units · completed trades`; `Coverage · 546 items with trades · top 5 most traded · top 5
+  highest-priced single trades`. The range select menu and `Post to channel` sit in two rows like
+  `/graph`. An empty summary turns the card muted with
   `No trades recorded in the last 24 hours. Try another range.`, footer `Traded units · no trades`,
   and only the range menu; an unavailable summary is an ephemeral warning line (no embed, no
   controls), including on a share refresh, which never posts. Trade prices never read as sell

@@ -29,6 +29,7 @@ interface EmbedJson {
   description?: string;
   color?: number;
   footer?: { text: string };
+  fields?: Array<{ name: string; value: string }>;
 }
 
 interface Payload {
@@ -238,7 +239,7 @@ describe('/trades', () => {
     expect(getTradePulse).toHaveBeenCalledWith('1d');
   });
 
-  it('prints totals, the latest window, both top lists and prices once', async () => {
+  it('prints totals, the latest window, plain item lines and prices once', async () => {
     const { interaction, editReply } = fakeHandle();
 
     await handle(interaction);
@@ -246,19 +247,43 @@ describe('/trades', () => {
     const description = lastEmbed(editReply).description ?? '';
     expect(description).toContain('**546** items traded · **40.30m** units traded');
     expect(description).toContain('-# Latest trade window 21 Nov, 07:30 UTC');
-    expect(description).toContain('**Most traded**');
-    expect(description).toContain('1. **Coal ore** — 11.19m units');
-    expect(description).toContain('5. **Cursed flax** — 2.22m units');
-    expect(description).toContain('**Highest-priced single trades**');
-    expect(description).toContain("1. **Silhenik's lunar belt** — 510,000,000g");
+    expect(description).toContain(
+      [
+        '**Most traded**',
+        'Coal ore — 11.19m units',
+        'Onion — 4.03m units',
+        'Titanium ore — 2.68m units',
+        'Steel arrow — 2.34m units',
+        'Cursed flax — 2.22m units',
+      ].join('\n'),
+    );
+    expect(description).toContain(
+      [
+        '**Highest-priced single trades**',
+        "Silhenik's lunar belt — 510,000,000g",
+        'Otherworldly bow — 337,999,000g',
+        'Otherworldly gloves — 316,000,000g',
+        'Otherworldly saw — 280,000,000g',
+        'Otherworldly leather — 210,000,000g',
+      ].join('\n'),
+    );
+    expect(description).not.toContain('1. **');
+    expect(description).not.toContain('**Coal ore**');
     expect(description).not.toContain('510,000,000gg');
     expect(description).not.toContain('largest');
     expect(description).not.toContain('ask');
     expect(description).not.toContain('bid');
     expect(description).not.toContain('trade avg');
-    expect(lastEmbed(editReply).color).toBe(COLORS.brand);
-    expect(lastEmbed(editReply).footer?.text).toBe(
-      'Traded units · vendor trade summary · fetched 07:46 UTC',
+
+    const embed = lastEmbed(editReply);
+    expect(embed.color).toBe(COLORS.brand);
+    expect(embed.footer).toBeUndefined();
+    expect(embed.fields?.find((field) => field.name === 'Data')?.value).toBe(
+      [
+        'Trade summary · Idle Clans trade summary · last 24 hours · fetched 07:46 UTC',
+        'Units · completed trades',
+        'Coverage · 546 items with trades · top 5 most traded · top 5 highest-priced single trades',
+      ].join('\n'),
     );
   });
 
@@ -275,8 +300,8 @@ describe('/trades', () => {
     expect(getByIds).toHaveBeenCalledTimes(1);
     expect(getByIds).toHaveBeenCalledWith([0, 9999]);
     const description = lastEmbed(editReply).description ?? '';
-    expect(description).toContain('1. **Spruce log** — 500 units');
-    expect(description).toContain('1. **Unknown item** — 100g');
+    expect(description).toContain('Spruce log — 500 units');
+    expect(description).toContain('Unknown item — 100g');
     expect(description).not.toContain('9999');
   });
 

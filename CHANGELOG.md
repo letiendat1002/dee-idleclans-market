@@ -14,6 +14,16 @@ referenced here; it keeps its own history.
 
 ## [Unreleased]
 
+### Added
+
+- T01: populated `/price` and `/trades` cards now carry a `Data` field naming source, snapshot/window, unit and coverage; the old footer remains on muted/empty cards and other surfaces.
+
+### Changed
+
+- `/trades` top lists now show one plain item per line with no numbering and no bold on item names; ordering, totals and section headings are kept.
+
+Docs: `docs/UI-DESIGN.md` now specifies the T01 Data field on `/price` and `/trades` and the plain `/trades` item lines; `docs/DATA-PROVENANCE.md` records the T01 source labels.
+
 ## [1.12.0] - 2026-12-27
 
 ### Added
