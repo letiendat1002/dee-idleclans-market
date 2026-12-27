@@ -14,6 +14,8 @@ referenced here; it keeps its own history.
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-27
+
 ### Added
 
 - X01: the public Market archive (`site/archive.html`) adds a static daily sell-price record and market pulse for all eligible items over 45 completed UTC days; it reads a generated static JSON file, not a runtime API, and preserves gaps, the separate latest snapshot, the method version and contributor counts.
