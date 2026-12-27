@@ -41,12 +41,15 @@ Everything is `restart: unless-stopped`; Docker is the supervisor, there is no
 systemd unit and no process manager inside the container.
 
 One thing does leave the host: an hourly systemd timer runs `scripts/backup-db.sh`,
-which dumps the database and copies the newest dump plus the monthly `price_daily`
-archive to a private Backblaze B2 bucket through `rclone`. The dump file is named
-after the UTC day and rewritten on every tick, so the newest backup is never more
-than an hour old and the bucket keeps one object per day. That is the only
-outbound dependency besides Discord, the API and the chart renderer, and the only
-copy of the data that survives a dead disk.
+which dumps the database locally so the newest local dump is at most an hour old.
+It uploads the monthly `price_daily` archive and the first successful daily dump
+of each UTC day to a private Backblaze B2 bucket through `rclone`. The local file
+is named after the UTC day and rewritten hourly; the B2 copy is uploaded only once
+per UTC day (later ticks skip an existing object, retrying if that upload failed),
+so hourly hidden versions cannot fill the free B2 cap. Off-site data is at most 24
+hours old, while local data is at most one hour. That is the only outbound
+dependency besides Discord and the API, and the only copy of the data that survives
+a dead disk.
 
 There is no chart renderer call any more. `/graph` used to POST a Chart.js config to
 `quickchart.io`; since 2026-11-22 the picture is drawn in-process by

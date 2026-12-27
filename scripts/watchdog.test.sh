@@ -44,7 +44,7 @@ STUB
 
 cat >"$work/bin/rclone" <<'STUB'
 #!/usr/bin/env bash
-printf '[]\n'
+printf '%s\n' "${STUB_RCLONE_JSON:-[]}"
 STUB
 chmod +x "$work/bin"/*
 
@@ -59,6 +59,12 @@ run() { # <health>
       BACKUP_DIR="$work/backups" SERVICES=bot STUB_HEALTH="$1" STUB_HOOK="$hook" \
       ALERT_ENV="$work/alert.env" ALERT_COOLDOWN_S=0 \
       bash scripts/watchdog.sh ) >"$work/last.log" 2>&1
+}
+run_remote() {
+  ( cd "$work/repo" && env PATH="$work/bin:$PATH" REPO_DIR="$work/repo" STATE_FILE="$state" \
+      BACKUP_DIR="$work/backups" SERVICES=bot STUB_HEALTH=healthy STUB_HOOK="$hook" \
+      ALERT_ENV="$work/alert.env" ALERT_COOLDOWN_S=0 RCLONE_REMOTE=b2:bucket \
+      STUB_RCLONE_JSON="$1" bash scripts/watchdog.sh ) >"$work/last.log" 2>&1
 }
 count() { grep -c '^{' "$hook" 2>/dev/null || true; }
 fail() { echo "FAIL $1"; sed 's/^/    /' "$work/last.log" | tail -5; exit 1; }
@@ -108,4 +114,18 @@ touch -d '46 days ago' "$work/backups/.last-drill"
 run healthy
 grep -q 'RESTORE DRILL OVERDUE' "$hook.calls" || fail 'an overdue drill raised no alarm'
 
-echo 'watchdog: 8 cases ok'
+# A daily off-site copy is up to 24h old: 25h is inside the 26h default, 27h is not.
+touch "$work/backups/idleclans-test.sql.gz"
+touch "$work/backups/.last-drill"
+: >"$hook.calls"
+recent=$(date -u -d '25 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+run_remote "[{\"Path\":\"daily/idleclans-test.sql.gz\",\"ModTime\":\"$recent\"}]"
+if grep -q 'OFF-SITE BACKUP STALE' "$hook.calls"; then
+  fail 'a 25h off-site copy raised the stale alarm under the 26h default'
+fi
+: >"$hook.calls"
+old=$(date -u -d '27 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+run_remote "[{\"Path\":\"daily/idleclans-test.sql.gz\",\"ModTime\":\"$old\"}]"
+grep -q 'OFF-SITE BACKUP STALE' "$hook.calls" || fail 'a 27h off-site copy raised no stale alarm'
+
+echo 'watchdog: 10 cases ok'
