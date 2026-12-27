@@ -19,7 +19,7 @@ import { redis } from './cache/CacheService.js';
 import { errorMessage, DeeError } from './utils/errors.js';
 import { createLogger } from './utils/logger.js';
 import { instrumentInteraction, recordDuration, startReporter } from './utils/metrics.js';
-import { rateLimiter } from './utils/RateLimiter.js';
+import { runAutocomplete } from './commands/autocomplete.js';
 import { registerCommands } from './registerCommands.js';
 import { safeReply } from './ui/reply.js';
 import { ICONS } from './ui/theme.js';
@@ -142,7 +142,14 @@ const client = new Client({
 // and an event with no listener is thrown by node: one expired Watch click took
 // the whole process down. Log it and stay up.
 client.on('error', (err) => {
-  logger.error('Client error', { error: errorMessage(err) });
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? (err as { code?: string | number }).code
+      : undefined;
+  logger.error('Client error', {
+    error: errorMessage(err),
+    ...(code === undefined ? {} : { code }),
+  });
 });
 
 // The socket can stay open, heartbeat acknowledged, while inbound dispatch stops:
@@ -349,16 +356,9 @@ client.on('interactionCreate', async (interaction) => {
   instrumentInteraction(interaction, interactionLabel, receivedAt);
 
   if (interaction.isAutocomplete()) {
-    const commandName = interaction.commandName;
-    const handler = commandMap[commandName];
+    const handler = commandMap[interaction.commandName];
     if (handler?.autocomplete) {
-      // The choice list is the only answer autocomplete accepts, so a refused
-      // request answers with none rather than the shared error card.
-      if (!(await rateLimiter.allow(interaction.user.id, 'autocomplete'))) {
-        await interaction.respond([]);
-        return;
-      }
-      await handler.autocomplete(interaction);
+      await runAutocomplete(interaction, handler.autocomplete);
     }
     return;
   }
