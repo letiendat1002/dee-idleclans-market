@@ -105,6 +105,16 @@ export class CacheService {
     }
   }
 
+  /** Delete and surface a failure; cache invalidation must not fail open. */
+  async delStrict(key: string): Promise<void> {
+    try {
+      await redis.del(key);
+    } catch (err) {
+      logger.warn(`Failed to delete cache key ${key}`, { error: (err as Error).message });
+      throw err;
+    }
+  }
+
   /**
    * Spend one unit of a process-shared budget.
    *

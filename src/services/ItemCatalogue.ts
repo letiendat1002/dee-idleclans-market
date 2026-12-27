@@ -185,6 +185,10 @@ function rowToItem(row: ItemDbRow): ItemRow {
 export class ItemCatalogue {
   private static timer: NodeJS.Timeout | null = null;
   private static syncing = false;
+  private static invalidating = false;
+  private static warming: Promise<void> | null = null;
+  private static indexGeneration = 0;
+  private static syncQueue: Promise<void> = Promise.resolve();
 
   /**
    * When the catalogue last matched the game build, or null before the first
@@ -271,12 +275,25 @@ export class ItemCatalogue {
       ItemCatalogue.timer = null;
     }
   }
+  /** Serialize the whole sync so one call cannot clear another call's cache invalidation. */
   static async sync(force = false): Promise<{ changed: boolean; version: string; items: number }> {
+    const run = ItemCatalogue.syncQueue.then(() => ItemCatalogue.runSync(force));
+    ItemCatalogue.syncQueue = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
+  private static async runSync(
+    force: boolean,
+  ): Promise<{ changed: boolean; version: string; items: number }> {
     const { latestBuildVersion } = await getBuildVersions();
 
     const storedVersion = await readMetaValue(VERSION_KEY);
 
     if (!force && storedVersion === latestBuildVersion) {
+      if (ItemCatalogue.invalidating) await ItemCatalogue.finishInvalidation();
       const count = await countItems();
       ItemCatalogue.lastSyncedAt = new Date();
       return { changed: false, version: latestBuildVersion, items: count };
@@ -300,54 +317,62 @@ export class ItemCatalogue {
     const metaById = new Map<number, ItemMetadata>();
     for (const m of metadata) metaById.set(Number(m.id), m);
 
-    await writeCatalogue(async (writer) => {
-      for (const gi of gameItems) {
-        const meta = metaById.get(Number(gi.ItemId));
-        if (!meta) throw new Error(`missing metadata for item ${gi.ItemId}`);
+    const wasInvalidating = ItemCatalogue.invalidating;
+    ItemCatalogue.invalidating = true;
+    try {
+      await writeCatalogue(async (writer) => {
+        for (const gi of gameItems) {
+          const meta = metaById.get(Number(gi.ItemId));
+          if (!meta) throw new Error(`missing metadata for item ${gi.ItemId}`);
 
-        const rawName = typeof meta.name === 'string' ? meta.name.trim() : '';
-        const displayName = humanizeItemName(rawName);
-        if (!displayName) {
-          throw new Error(`item ${gi.ItemId} has no display name in the metadata`);
+          const rawName = typeof meta.name === 'string' ? meta.name.trim() : '';
+          const displayName = humanizeItemName(rawName);
+          if (!displayName) {
+            throw new Error(`item ${gi.ItemId} has no display name in the metadata`);
+          }
+
+          if (typeof meta.tradeable !== 'boolean') {
+            logger.warn(
+              'item metadata has a non-boolean tradeable flag, storing it as not tradeable',
+              {
+                itemId: Number(gi.ItemId),
+                tradeable: meta.tradeable,
+              },
+            );
+          }
+
+          const skillId =
+            gi.AssociatedSkill === null || gi.AssociatedSkill === undefined
+              ? null
+              : Number(gi.AssociatedSkill);
+          const itemRecipes = recipes.get(Number(gi.ItemId)) ?? [];
+          const hasRecipe = itemRecipes.length > 0;
+
+          const row: CatalogueItemWrite = {
+            itemId: Number(gi.ItemId),
+            name: displayName,
+            locKey: gi.Name ?? null,
+            tradeable: meta.tradeable === true,
+            baseValue:
+              gi.BaseValue === null || gi.BaseValue === undefined ? null : Number(gi.BaseValue),
+            skillId,
+            category: deriveCategory(skillId),
+            hasRecipe,
+            recipes: JSON.stringify(itemRecipes),
+          };
+
+          await writer.insertItem(row);
         }
 
-        if (typeof meta.tradeable !== 'boolean') {
-          logger.warn(
-            'item metadata has a non-boolean tradeable flag, storing it as not tradeable',
-            {
-              itemId: Number(gi.ItemId),
-              tradeable: meta.tradeable,
-            },
-          );
-        }
+        await writer.putVersion(VERSION_KEY, latestBuildVersion);
+      });
+    } catch (err) {
+      // The write rolled back; restore whatever invalidation state predated this attempt.
+      ItemCatalogue.invalidating = wasInvalidating;
+      throw err;
+    }
 
-        const skillId =
-          gi.AssociatedSkill === null || gi.AssociatedSkill === undefined
-            ? null
-            : Number(gi.AssociatedSkill);
-        const itemRecipes = recipes.get(Number(gi.ItemId)) ?? [];
-        const hasRecipe = itemRecipes.length > 0;
-
-        const row: CatalogueItemWrite = {
-          itemId: Number(gi.ItemId),
-          name: displayName,
-          locKey: gi.Name ?? null,
-          tradeable: meta.tradeable === true,
-          baseValue:
-            gi.BaseValue === null || gi.BaseValue === undefined ? null : Number(gi.BaseValue),
-          skillId,
-          category: deriveCategory(skillId),
-          hasRecipe,
-          recipes: JSON.stringify(itemRecipes),
-        };
-
-        await writer.insertItem(row);
-      }
-
-      await writer.putVersion(VERSION_KEY, latestBuildVersion);
-    });
-
-    await cacheService.del(CacheKeys.catalogueIndex);
+    await ItemCatalogue.finishInvalidation();
 
     ItemCatalogue.lastSyncedAt = new Date();
     return { changed: true, version: latestBuildVersion, items: gameItems.length };
@@ -360,8 +385,11 @@ export class ItemCatalogue {
     const limit = Math.max(1, Math.min(opts?.limit ?? 25, 100));
     const q = term.toLowerCase();
 
-    const cached = await cacheService.get<ItemRow[]>(CacheKeys.catalogueIndex);
-    if (cached) {
+    const generation = ItemCatalogue.indexGeneration;
+    const cached = ItemCatalogue.invalidating
+      ? null
+      : await cacheService.get<ItemRow[]>(CacheKeys.catalogueIndex);
+    if (!ItemCatalogue.invalidating && generation === ItemCatalogue.indexGeneration && cached) {
       try {
         const filtered = cached.filter((row) => {
           if (opts?.recipeOnly && !row.hasRecipe) return false;
@@ -391,15 +419,42 @@ export class ItemCatalogue {
       })
     ).map(rowToItem);
 
-    // warm the cache with the full index for future autocomplete calls
-    try {
-      const allRows = (await selectAllItems()).map(rowToItem);
-      await cacheService.set(CacheKeys.catalogueIndex, allRows, TTL.catalogueIndex);
-    } catch {
-      // cache warming is best-effort
-    }
+    // Warm the full index for the next autocomplete in the background; this
+    // search's caller does not wait for the extra full-table read and Redis set.
+    ItemCatalogue.warmIndex(ItemCatalogue.indexGeneration);
 
     return rows;
+  }
+
+  /** Wait for a running warm, then delete the index; readers stay bypassed while DEL fails. */
+  private static async finishInvalidation(): Promise<void> {
+    if (ItemCatalogue.warming !== null) {
+      await ItemCatalogue.warming.catch(() => undefined);
+    }
+    await cacheService.delStrict(CacheKeys.catalogueIndex);
+    ItemCatalogue.indexGeneration += 1;
+    ItemCatalogue.invalidating = false;
+  }
+
+  /** Fill the cache after a SQL fallback without extending this search's deadline. */
+  private static warmIndex(generation: number): void {
+    if (ItemCatalogue.invalidating || ItemCatalogue.warming !== null) return;
+    const task = Promise.resolve()
+      .then(async () => {
+        try {
+          const allRows = (await selectAllItems()).map(rowToItem);
+          if (ItemCatalogue.invalidating || generation !== ItemCatalogue.indexGeneration) {
+            return;
+          }
+          await cacheService.set(CacheKeys.catalogueIndex, allRows, TTL.catalogueIndex);
+        } catch {
+          // cache warming is best-effort
+        }
+      })
+      .finally(() => {
+        ItemCatalogue.warming = null;
+      });
+    ItemCatalogue.warming = task;
   }
 
   static async resolve(raw: string | number): Promise<ItemRow | null> {

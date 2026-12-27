@@ -259,10 +259,21 @@ function depthItemId(customId: string): number | null {
  * The Offer Book button: fetch the top ten levels of both sides and reply with the card.
  */
 export async function handleDepthButton(interaction: ButtonInteraction): Promise<void> {
+  const startedAt = performance.now();
   try {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   } catch (err) {
-    logger.warn('offer book could not open', { error: errorMessage(err) });
+    logger.warn('offer book could not open', {
+      interactionId: interaction.id,
+      customId: interaction.customId,
+      userId: interaction.user.id,
+      ageMs:
+        typeof interaction.createdTimestamp === 'number'
+          ? Date.now() - interaction.createdTimestamp
+          : null,
+      elapsedMs: Math.round(performance.now() - startedAt),
+      error: errorMessage(err),
+    });
     return;
   }
 

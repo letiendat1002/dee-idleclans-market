@@ -74,6 +74,14 @@ describe('CacheService.get / set / del', () => {
     redis.del.mockRejectedValue(new Error('down'));
     await expect(cache.del('k')).resolves.toBeUndefined();
   });
+
+  it('surfaces a delete failure so invalidation cannot fail open', async () => {
+    redis.del.mockRejectedValue(new Error('down'));
+
+    await expect(cache.delStrict('k')).rejects.toThrow('down');
+    expect(redis.del).toHaveBeenCalledWith('k');
+    expect(logger.warn).toHaveBeenCalled();
+  });
 });
 
 describe('CacheService.checkRateLimit', () => {

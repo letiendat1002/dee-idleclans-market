@@ -527,6 +527,8 @@ describe('/price offer book', () => {
     return {
       interaction: {
         customId,
+        id: 'interaction-1',
+        createdTimestamp: Date.now() - 1000,
         user: { id: 'user-1' },
         client: { user: { displayAvatarURL: () => 'https://cdn.example/avatar.png' } },
         deferReply,
@@ -678,6 +680,27 @@ describe('/price offer book', () => {
     await expect(handleDepthButton(interaction)).resolves.toBeUndefined();
 
     expect(logger.warn).toHaveBeenCalled();
+    expect(getOfferBook).not.toHaveBeenCalled();
+  });
+
+  it('logs the interaction context when the first defer is rejected', async () => {
+    const { interaction, deferReply } = fakeDepthClick('price:depth:46');
+    deferReply.mockRejectedValueOnce(new Error('Unknown interaction'));
+
+    await expect(handleDepthButton(interaction)).resolves.toBeUndefined();
+
+    expect(deferReply).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith(
+      'offer book could not open',
+      expect.objectContaining({
+        interactionId: 'interaction-1',
+        customId: 'price:depth:46',
+        userId: 'user-1',
+        ageMs: expect.any(Number),
+        elapsedMs: expect.any(Number),
+        error: 'Unknown interaction',
+      }),
+    );
     expect(getOfferBook).not.toHaveBeenCalled();
   });
 

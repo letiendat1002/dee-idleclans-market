@@ -146,7 +146,7 @@ vi.mock('../db/pool.js', () => {
 });
 
 vi.mock('../cache/CacheService.js', () => ({
-  cacheService: { get: vi.fn(), set: vi.fn(), del: vi.fn() },
+  cacheService: { get: vi.fn(), set: vi.fn(), del: vi.fn(), delStrict: vi.fn() },
   CacheKeys: { catalogueIndex: 'dee:catalogue:index' },
   TTL: { catalogueIndex: 600 },
   redis: { get: vi.fn(), setex: vi.fn() },
@@ -445,6 +445,69 @@ describe('ItemCatalogue.sync', () => {
 
     expect(pool.connect).not.toHaveBeenCalled();
   });
+
+  it('serializes overlapping syncs', async () => {
+    let releaseFirst: () => void = () => {};
+    const version = {
+      requiredBuildVersion: '1.6800',
+      latestBuildVersion: '1.6800',
+      configVersion: 1,
+    };
+    vi.mocked(getBuildVersions)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            releaseFirst = () => resolve(version);
+          }),
+      )
+      .mockResolvedValue(version);
+    vi.mocked(query).mockImplementation(async (sql: string) => {
+      if (sql.includes('catalogue_meta')) {
+        return { rows: [{ value: '1.6800' }], rowCount: 1 } as never;
+      }
+      if (sql.includes('COUNT(*)')) {
+        return { rows: [{ c: 0 }], rowCount: 1 } as never;
+      }
+      return { rows: [], rowCount: 0 } as never;
+    });
+
+    const first = ItemCatalogue.sync();
+    const second = ItemCatalogue.sync();
+    await vi.waitFor(() => expect(getBuildVersions).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(getBuildVersions).toHaveBeenCalledTimes(1);
+
+    releaseFirst();
+    await first;
+    await second;
+    expect(getBuildVersions).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the sync queue alive after a failed sync', async () => {
+    const version = {
+      requiredBuildVersion: '1.6800',
+      latestBuildVersion: '1.6800',
+      configVersion: 1,
+    };
+    vi.mocked(getBuildVersions)
+      .mockRejectedValueOnce(new Error('vendor down'))
+      .mockResolvedValue(version);
+    vi.mocked(query).mockImplementation(async (sql: string) => {
+      if (sql.includes('catalogue_meta')) {
+        return { rows: [{ value: '1.6800' }], rowCount: 1 } as never;
+      }
+      if (sql.includes('COUNT(*)')) {
+        return { rows: [{ c: 0 }], rowCount: 1 } as never;
+      }
+      return { rows: [], rowCount: 0 } as never;
+    });
+
+    const first = ItemCatalogue.sync();
+    const second = ItemCatalogue.sync();
+    await expect(first).rejects.toThrow('vendor down');
+    await expect(second).resolves.toMatchObject({ changed: false, version: '1.6800' });
+    expect(getBuildVersions).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('ItemCatalogue.search', () => {
@@ -571,6 +634,137 @@ describe('ItemCatalogue.search', () => {
     const { params } = sqlCalls()[0];
     expect(params[0]).toBe('%a\\%b\\_c%');
     expect(params[1]).toBe('a\\%b\\_c%');
+  });
+
+  it('returns SQL rows before the background cache warm completes', async () => {
+    vi.mocked(cacheService.get).mockResolvedValue(null);
+    let finishWarm: (result: { rows: unknown[] }) => void = () => {};
+    vi.mocked(query).mockImplementation((sql: string) => {
+      if (sql.includes('lower(name) LIKE')) {
+        return Promise.resolve({ rows: [SQL_ROW], rowCount: 1 }) as never;
+      }
+      if (sql.includes('WHERE')) {
+        return Promise.resolve({ rows: [], rowCount: 0 }) as never;
+      }
+      return new Promise((resolve) => {
+        finishWarm = resolve as unknown as (result: { rows: unknown[] }) => void;
+      }) as never;
+    });
+
+    const rows = await ItemCatalogue.search('titanium bar');
+
+    expect(rows).toHaveLength(1);
+    expect(cacheService.set).not.toHaveBeenCalled();
+
+    finishWarm({ rows: [] });
+    await vi.waitFor(() => expect(cacheService.set).toHaveBeenCalled());
+  });
+
+  it('discards a cache read that was in flight when the catalogue changed', async () => {
+    let finishRead: (rows: unknown) => void = () => {};
+    vi.mocked(cacheService.get).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishRead = resolve as unknown as (rows: unknown) => void;
+      }) as never,
+    );
+    vi.mocked(getBuildVersions).mockResolvedValue({ latestBuildVersion: '1.6800' });
+    vi.mocked(getGameData).mockResolvedValue(JSON.stringify(GAME_DATA));
+    vi.mocked(getItemsMetadata).mockResolvedValue(META);
+    stubSql();
+    stubClient();
+
+    const search = ItemCatalogue.search('titanium bar');
+    await ItemCatalogue.sync(true);
+
+    vi.mocked(query).mockImplementation((sql: string) => {
+      if (sql.includes('lower(name) LIKE')) {
+        return Promise.resolve({ rows: [SQL_ROW], rowCount: 1 }) as never;
+      }
+      return Promise.resolve({ rows: [], rowCount: 0 }) as never;
+    });
+    finishRead([{ itemId: 999, name: 'Stale item', tradeable: true }]);
+
+    const rows = await search;
+
+    expect(rows.map((row) => row.itemId)).toEqual([46]);
+    expect(rows[0].name).toBe('Titanium bar');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
+  it('waits for an in-flight warm before deleting and publishing invalidation', async () => {
+    vi.mocked(cacheService.get).mockResolvedValue(null);
+    let finishSet: () => void = () => {};
+    vi.mocked(cacheService.set).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishSet = resolve as unknown as () => void;
+      }) as never,
+    );
+    vi.mocked(query).mockImplementation((sql: string) => {
+      if (sql.includes('lower(name) LIKE')) {
+        return Promise.resolve({ rows: [SQL_ROW], rowCount: 1 }) as never;
+      }
+      return Promise.resolve({ rows: [], rowCount: 0 }) as never;
+    });
+    const rows = await ItemCatalogue.search('titanium bar');
+    expect(rows).toHaveLength(1);
+    await vi.waitFor(() => expect(cacheService.set).toHaveBeenCalled());
+
+    vi.mocked(getBuildVersions).mockResolvedValue({ latestBuildVersion: '1.6800' });
+    vi.mocked(getGameData).mockResolvedValue(JSON.stringify(GAME_DATA));
+    vi.mocked(getItemsMetadata).mockResolvedValue(META);
+    const client = stubClient();
+    const sync = ItemCatalogue.sync(true);
+    await vi.waitFor(() => expect(client.query).toHaveBeenCalledWith('COMMIT'));
+    expect(cacheService.delStrict).not.toHaveBeenCalled();
+    finishSet();
+    await sync;
+    expect(cacheService.delStrict).toHaveBeenCalledTimes(1);
+
+    const setOrder = vi.mocked(cacheService.set).mock.invocationCallOrder[0];
+    const delOrder = vi.mocked(cacheService.delStrict).mock.invocationCallOrder[0];
+    expect(setOrder).toBeDefined();
+    expect(delOrder).toBeDefined();
+    expect(setOrder).toBeLessThan(delOrder);
+  });
+
+  it('keeps pending invalidation when a later forced write rolls back', async () => {
+    vi.mocked(getBuildVersions).mockResolvedValue({ latestBuildVersion: '1.6800' });
+    vi.mocked(getGameData).mockResolvedValue(JSON.stringify(GAME_DATA));
+    vi.mocked(getItemsMetadata)
+      .mockResolvedValueOnce(META)
+      .mockResolvedValueOnce([{ ...META[0], name: undefined }, META[1]]);
+    vi.mocked(query).mockResolvedValue({ rows: [], rowCount: 0 } as never);
+    vi.mocked(cacheService.delStrict).mockRejectedValueOnce(new Error('redis down'));
+    stubClient();
+    await expect(ItemCatalogue.sync(true)).rejects.toThrow('redis down');
+
+    stubClient();
+    await expect(ItemCatalogue.sync(true)).rejects.toThrow(/display name/);
+
+    vi.mocked(cacheService.get).mockResolvedValue([
+      { itemId: 999, name: 'Stale item', tradeable: true },
+    ]);
+    vi.mocked(query).mockImplementation(async (sql: string) => {
+      if (sql.includes('lower(name) LIKE')) {
+        return { rows: [SQL_ROW], rowCount: 1 } as never;
+      }
+      return { rows: [], rowCount: 0 } as never;
+    });
+    const rows = await ItemCatalogue.search('titanium bar');
+    expect(rows[0].itemId).toBe(46);
+    expect(cacheService.get).not.toHaveBeenCalled();
+
+    vi.mocked(query).mockImplementation(async (sql: string) => {
+      if (sql.includes('catalogue_meta')) {
+        return { rows: [{ value: '1.6800' }], rowCount: 1 } as never;
+      }
+      if (sql.includes('COUNT(*)')) {
+        return { rows: [{ c: 0 }], rowCount: 1 } as never;
+      }
+      return { rows: [], rowCount: 0 } as never;
+    });
+    await expect(ItemCatalogue.sync()).resolves.toMatchObject({ changed: false });
+    expect(cacheService.delStrict).toHaveBeenCalledTimes(2);
   });
 });
 
