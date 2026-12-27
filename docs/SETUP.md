@@ -111,3 +111,20 @@ Trong Discord: gõ `/help`, `/price` (chọn "Teak log"), `/graph item` (chọn 
 - **Bật backup trước khi coi là xong**: DB không tái tạo được từ upstream. `scripts/backup-db.sh` +
   systemd timer hourly (local; B2 upload once per day) + `RCLONE_REMOTE` (B2) theo hướng dẫn vận hành riêng của operator; không có bước này thì mọi thứ khác
   trên máy mới vẫn chỉ là một bản duy nhất.
+
+## 7. Xuất archive công khai (X01)
+
+Trang archive là **file tĩnh**; nó không tạo API runtime và không gọi bot host/DB.
+
+```bash
+# Chạy trên host có quyền đọc DB (chỉ SELECT, không cần quyền ghi).
+DATABASE_URL="postgresql://..." npm run archive:export
+```
+
+- Lệnh đọc `price_daily` (chỉ daily sell-price closes), `price_snapshots` (latest snapshot mỗi item)
+  và `market_index_daily` trong cửa sổ 45 ngày UTC; ghi ra `site/assets/archive-data.json`.
+- Không đưa DB credentials vào GitHub Actions/CI. Không thêm endpoint API công khai; traffic web chỉ
+  chạm static host/CDN.
+- Publish file tĩnh qua PR `develop` → `production` để Pages dựng lại site. Đây là publish site,
+  không phải release bot; release/deploy bot vẫn cần owner yêu cầu rõ.
+- Sample/traffic QA không cần bot host chạy; trang archive vẫn phục vụ bản tĩnh.

@@ -200,7 +200,7 @@ keeps a single replica: two replicas keep two cadences.
 | Table | Rows now | Grows | Purpose |
 | --- | --- | --- | --- |
 | `price_snapshots` | 291 k | ~452 k/day (628 quotes × 720 polls) | every price observation, indexed `(item_id, captured_at desc)`; raw tier, pruned at 30 days |
-| `price_daily` | 1 821 | ~628/day | one row per item per UTC day: ask OHLC + bid OHLC, `samples` per side; **never pruned** |
+| `price_daily` | 26 061 (2026-12-27) | ~628/day | one row per item per UTC day: ask OHLC + bid OHLC, `samples` per side; **never pruned** |
 | `trade_buckets` | — | fresh vendor buckets | the vendor's trade history: one row per item, window and bucket with the average, low, high and units traded (nullable when nothing traded), source vendor/derived; filled by `TradeIngestJob`; `1d` buckets pruned after 45 days |
 | `items` | 1 009 | on patch | catalogue + derived recipes |
 | `watchlists` | — | per user | per-user item watch |
@@ -253,12 +253,14 @@ long-term record:
                           └──▶ nightly dump + monthly archive ──▶ B2
 ```
 
-- **No reader yet.** No command reads `price_daily` today: `/graph` draws the
-  vendor's trade history through `getTradeHistoryCached`, and the daily tier is the
-  archive that lets a price outlive the raw 30-day window. Any future
-  listing-history card that reads it must state the per-item calendar coverage it
-  actually holds. The table exists so a price outlives the raw window — do not
-  delete it because the raw path is the one most commands use.
+- **Public archive reader (X01).** No Discord command reads `price_daily` today: `/graph` draws
+  the vendor's trade history through `getTradeHistoryCached`, and the daily tier lets a price
+  outlive the raw 30-day window. The X01 static export (`scripts/export-archive.ts`, run by an
+  operator on a trusted host with read-only SELECTs) reads daily sell-price closes, the latest
+  raw snapshot and `market_index_daily` for the 45 completed UTC-day window; it writes static
+  `site/assets/archive-data.json` for the public archive page. There is no public runtime API,
+  no bot-host endpoint and no GitHub-CI database credential. The archive states per-item calendar
+  coverage and leaves missing days empty.
 
 `alert_cooldowns` is never pruned: it is keyed
 `(guild_id, item_id, direction)` and bounded by the number of watched items, so

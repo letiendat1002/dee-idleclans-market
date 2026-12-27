@@ -99,3 +99,14 @@ All confirmed in `items` at the check above.
 
 A test never asserts a live price; it asserts arithmetic over a fixture. The live values above are
 recorded so the fixtures can be refreshed against a real market day.
+
+## 6. Public archive figures (X01)
+
+The public archive is generated from read-only copies; it is not a Discord card and has no runtime
+API. It publishes only daily sell-price closes and the stored market pulse.
+
+| Figure | Source | Verified | Note |
+|---|---|---|---|
+| Daily sell-price close | our `price_daily.close` | production SELECT 2026-12-27 | last observed sell price per UTC day; 26,061 item-days over 672 items in the 45-day window ending 2026-12-26; only `close`, never bid/open/low/high/samples in the public JSON |
+| Latest snapshot (separate) | latest `price_snapshots` row per item | same | ask/bid shown as sell price/buy order; `0`/`null` means no offer; capture time printed; never folded into the daily series |
+| Market pulse | `market_index_daily` (`value`, `items_count`, `method_version`) | same | 6 rows (14–18 Dec, 26 Dec); daily median return, 105–110 contributors, method v2; not an index level or forecast |

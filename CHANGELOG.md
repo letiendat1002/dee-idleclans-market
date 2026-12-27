@@ -16,13 +16,14 @@ referenced here; it keeps its own history.
 
 ### Added
 
+- X01: the public Market archive (`site/archive.html`) adds a static daily sell-price record and market pulse for all eligible items over 45 completed UTC days; it reads a generated static JSON file, not a runtime API, and preserves gaps, the separate latest snapshot, the method version and contributor counts.
 - T01: populated `/price` and `/trades` cards now carry a `Data` field naming source, snapshot/window, unit and coverage; the old footer remains on muted/empty cards and other surfaces.
 
 ### Changed
 
 - `/trades` top lists now show one plain item per line with no numbering and no bold on item names; ordering, totals and section headings are kept.
 
-Docs: `docs/UI-DESIGN.md` now specifies the T01 Data field on `/price` and `/trades` and the plain `/trades` item lines; `docs/DATA-PROVENANCE.md` records the T01 source labels.
+Docs: `docs/UI-DESIGN.md` now specifies the T01 Data field on `/price` and `/trades`, the plain `/trades` item lines and the static Market archive; `docs/DATA-PROVENANCE.md` records the T01 source labels and X01 archive figures; `docs/ARCHITECTURE.md` records the read-only archive export and no-runtime-API boundary; `docs/SETUP.md` records the operator export command.
 
 ## [1.12.0] - 2026-12-27
 
