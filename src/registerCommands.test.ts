@@ -33,7 +33,7 @@ beforeEach(() => {
 });
 
 describe('registerCommands', () => {
-  it('registers the nine commands globally and clears every joined guild', async () => {
+  it('registers the ten commands globally and clears every joined guild', async () => {
     await registerCommands(['guild-1', 'guild-2']);
 
     expect(put).toHaveBeenCalledTimes(3);
@@ -45,6 +45,7 @@ describe('registerCommands', () => {
       'unwatch',
       'watchlist',
       'graph',
+      'trades',
       'price',
       'digest',
       'insight',
@@ -60,7 +61,7 @@ describe('registerCommands', () => {
   it('logs both registrations', async () => {
     await registerCommands(['guild-1']);
 
-    expect(logger.info).toHaveBeenCalledWith(expect.stringContaining('Registered 9 commands'));
+    expect(logger.info).toHaveBeenCalledWith(expect.stringContaining('Registered 10 commands'));
     expect(logger.info).toHaveBeenCalledWith(expect.stringContaining('1 guild'), {
       guildIds: ['guild-1'],
     });

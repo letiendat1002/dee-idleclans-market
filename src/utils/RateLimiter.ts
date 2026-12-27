@@ -22,6 +22,7 @@ const logger = createLogger('RATE');
 export const LIMITS = {
   price: { max: 5, windowMs: 60_000 },
   graph: { max: 5, windowMs: 60_000 },
+  trades: { max: 5, windowMs: 60_000 },
   watch: { max: 5, windowMs: 60_000 },
   unwatch: { max: 5, windowMs: 60_000 },
   watchlist: { max: 5, windowMs: 60_000 },

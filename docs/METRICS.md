@@ -28,7 +28,9 @@ or **outside** (answered by a dashboard we do not own).
 
 `scripts/metrics-report.sh` answers 5, 6 and 8 in one message and posts it to the owner on Monday
 08:00 ICT (`dee-idleclans-metrics.timer`). It reads aggregates only, writes nothing, and prints
-instead of sending when `TELEGRAM_*` is absent. Run it by hand with
+instead of sending when `TELEGRAM_*` is absent. The report also states the latest `price_daily`
+day, `item_features` and `trade_buckets` item breadth, distinct watcher users and logged command
+days, so data coverage and adoption cannot hide behind row totals. Run it by hand with
 `PRINT=1 bash scripts/metrics-report.sh`; the formatting rules are covered by
 `bash scripts/metrics-report.test.sh`.
 

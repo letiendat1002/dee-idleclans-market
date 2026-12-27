@@ -36,7 +36,7 @@ import { rateLimiter } from '../utils/RateLimiter.js';
 import { ErrCodes, DeeError, formatUnexpectedError, userError } from '../utils/errors.js';
 import { createLogger } from '../utils/logger.js';
 import { answerRefusal } from '../ui/guard.js';
-import { COLORS, brandAuthor, formatMoney, selfAvatar } from '../ui/theme.js';
+import { COLORS, brandAuthor, formatMoney, formatUnits, selfAvatar } from '../ui/theme.js';
 import { renderHistoryPng, tradedRange, type HistoryPoint } from '../ui/chartHistory.js';
 import { median } from '../domain/insight/stats.js';
 import { postToChannel, shareButton, type ChannelCard } from '../ui/share.js';
@@ -77,19 +77,6 @@ function parseRange(value: string | null | undefined): GraphRange {
 function stamp(at: number, range: GraphRange): string {
   const iso = new Date(at).toISOString();
   return range === '24h' ? `${iso.slice(0, 10)} ${iso.slice(11, 16)}` : iso.slice(0, 10);
-}
-
-/**
- * A unit count in the shortest form that keeps three significant figures.
- *
- * The vendor page writes 4.78b for 4,776,123,456; a plain comma group would
- * push the line past the fence and lose the reading.
- */
-function formatUnits(value: number): string {
-  if (value >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(2)}b`;
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(2)}m`;
-  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}k`;
-  return Math.round(value).toLocaleString('en-US');
 }
 
 /** The signed change from the first bucket to the last, or null for one bucket. */

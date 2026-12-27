@@ -28,6 +28,10 @@ STUB
 cat >"$stubs/rclone" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"${STUB_RCLONE_LOG:?}"
+if [ "${1:-}" = lsf ]; then
+  [ "${STUB_RCLONE_LSF_FAIL:-0}" = 1 ] && exit 7
+  printf '%s\n' "${STUB_RCLONE_LSF:-}"
+fi
 exit 0
 STUB
 
@@ -51,6 +55,8 @@ run() {
     BACKUP_DIR="$work/backups" \
     STUB_DOCKER_LOG="$work/docker.log" \
     STUB_RCLONE_LOG="$work/rclone.log" \
+    STUB_RCLONE_LSF="${STUB_RCLONE_LSF:-}" \
+    STUB_RCLONE_LSF_FAIL="${STUB_RCLONE_LSF_FAIL:-}" \
     bash "$root/scripts/backup-db.sh" >"$work/out" 2>&1
   code=$?
   set -e
@@ -151,7 +157,36 @@ grep -q '^OnFailure=dee-idleclans-backup-alert.service' "$root/deploy/dee-idlecl
 grep -q 'alert-telegram' "$root/deploy/dee-idleclans-backup-alert.service" ||
   note "backup alert: alert unit does not run the alerter"
 
+# 12. A daily dump already on B2 is not overwritten by the next hourly tick.
+reset
+STUB_RCLONE_LSF="daily/idleclans-$(date +%F).sql.gz" RCLONE_REMOTE=b2:bucket run
+if [ "$code" -ne 0 ]; then note "daily already present: exited $code"; fi
+if grep -q 'copy .*idleclans-.* b2:bucket/daily' "$work/rclone.log"; then
+  note "daily already present: uploaded again"
+fi
+grep -q 'daily already on b2:bucket' "$work/out" || note "daily already present: no skip log"
+grep -q 'copy .*price_daily-.* b2:bucket' "$work/rclone.log" || note "daily already present: archive not copied"
+
+# 13. An archive already on B2 is not overwritten, while the daily dump still uploads.
+reset
+STUB_RCLONE_LSF="price_daily-$(date +%Y-%m).sql.gz" RCLONE_REMOTE=b2:bucket run
+if [ "$code" -ne 0 ]; then note "archive already present: exited $code"; fi
+if grep -q 'copy .*price_daily-.* b2:bucket' "$work/rclone.log"; then
+  note "archive already present: uploaded again"
+fi
+grep -q 'archive already on b2:bucket' "$work/out" || note "archive already present: no skip log"
+grep -q 'copy .*idleclans-.* b2:bucket/daily' "$work/rclone.log" || note "archive already present: daily not copied"
+
+# 14. A failed B2 listing aborts off-site work instead of assuming the object is missing.
+reset
+STUB_RCLONE_LSF_FAIL=1 RCLONE_REMOTE=b2:bucket run
+if [ "$code" -eq 0 ]; then note "lsf failure: exited 0"; fi
+[ -e "$today" ] || note "lsf failure: local dump missing"
+if grep -q 'copy ' "$work/rclone.log"; then note "lsf failure: upload attempted"; fi
+if grep -q 'delete ' "$work/rclone.log"; then note "lsf failure: retention ran"; fi
+grep -q 'refusing off-site' "$work/out" || note "lsf failure: no refusal log"
+
 if [ "$failed" -ne 0 ]; then
   exit 1
 fi
-echo "backup-db: 10 cases behaved"
+echo "backup-db: 13 cases behaved"

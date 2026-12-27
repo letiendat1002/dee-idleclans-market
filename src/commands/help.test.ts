@@ -81,7 +81,10 @@ describe('/help', () => {
     expect(text).toContain('/insight');
     expect(text).not.toContain('/profile');
     expect(text).toContain('/price');
+    expect(text).toContain('Sell & buy orders');
     expect(text).toContain('average traded price over 24h, 7d, 30d or 1y');
+    expect(text).toContain('/trades');
+    expect(text).toContain('most traded items and highest-priced single trades');
     expect(text).toContain('client_id=1234567890');
     expect(text).toContain('permissions=2147535872');
     expect(text).toContain('https://discord.gg/cx4qgupseq');
@@ -100,6 +103,9 @@ describe('/help', () => {
     );
     expect(JSON.stringify(embed)).toContain(
       '[Source on GitHub](https://github.com/letiendat1002/dee-idleclans-market)',
+    );
+    expect(JSON.stringify(embed)).toContain(
+      '[Vote on Top.gg](https://top.gg/bot/1569644838012325968/vote)',
     );
   });
 

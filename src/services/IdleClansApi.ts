@@ -2,9 +2,28 @@ import { createLogger } from '../utils/logger.js';
 import { cacheService } from '../cache/CacheService.js';
 import { pathLabel, recordCount, recordDuration } from '../utils/metrics.js';
 import { errorMessage } from '../utils/errors.js';
-import type { PriceAverages } from '../domain/market.js';
+import { isComprehensiveSnapshot, parseOfferBook } from '../domain/market.js';
+import {
+  TRADE_PULSE_SCHEMA_VERSION,
+  isTradePulseSnapshot,
+  parseTradePulseSummary,
+  type TradePulseSnapshot,
+} from '../domain/tradePulse.js';
+import type {
+  ComprehensiveSnapshot,
+  OfferBook,
+  Period,
+  OfferBookSnapshot,
+  PriceAverages,
+} from '../domain/market.js';
 
-export type { PriceAverages };
+export type {
+  ComprehensiveSnapshot,
+  OfferBook,
+  OfferBookSnapshot,
+  PriceAverages,
+  TradePulseSnapshot,
+};
 
 const BASE = process.env.IDLECLANS_API_BASE ?? 'https://query.idleclans.com/api';
 const CLIENT_ID = process.env.IDLECLANS_CLIENT_ID;
@@ -170,6 +189,48 @@ function readOptionalNumber(value: unknown): number | null {
 }
 
 /**
+ * Read the game's three trade-average windows from a comprehensive payload.
+ *
+ * Returns `null` when none of the three windows is published, even if the
+ * offer-book side of the payload is valid.
+ */
+function parseAverages(payload: unknown): PriceAverages | null {
+  if (typeof payload !== 'object' || payload === null) return null;
+  const row = payload as Record<string, unknown>;
+  const averages: PriceAverages = {
+    avg1d: readOptionalNumber(row.averagePrice1Day),
+    avg7d: readOptionalNumber(row.averagePrice7Days),
+    avg30d: readOptionalNumber(row.averagePrice30Days),
+    tradeVolume1d: readOptionalNumber(row.tradeVolume1Day),
+  };
+
+  if (averages.avg1d === null && averages.avg7d === null && averages.avg30d === null) return null;
+  return averages;
+}
+
+/**
+ * Fetch one comprehensive payload and read both the trade averages and the offer book.
+ *
+ * The payload has no vendor timestamp, so `fetchedAt` is the local fetch time.
+ */
+async function getComprehensiveSnapshot(
+  itemId: number,
+  timeoutMs = REQUEST_TIMEOUT_MS,
+): Promise<ComprehensiveSnapshot> {
+  const payload = await get<unknown>(
+    `/PlayerMarket/items/prices/latest/comprehensive/${itemId}`,
+    timeoutMs,
+  );
+
+  return {
+    schemaVersion: 2,
+    averages: parseAverages(payload),
+    book: parseOfferBook(payload),
+    fetchedAt: Date.now(),
+  };
+}
+
+/**
  * The trade-price averages the game publishes for one item (1, 7 and 30 days).
  *
  * A trade average is not an ask: it is the mean of prices that actually traded,
@@ -180,20 +241,8 @@ export async function getPriceAverages(
   itemId: number,
   timeoutMs = REQUEST_TIMEOUT_MS,
 ): Promise<PriceAverages | null> {
-  const payload = await get<Record<string, unknown>>(
-    `/PlayerMarket/items/prices/latest/comprehensive/${itemId}`,
-    timeoutMs,
-  );
-
-  const averages: PriceAverages = {
-    avg1d: readOptionalNumber(payload.averagePrice1Day),
-    avg7d: readOptionalNumber(payload.averagePrice7Days),
-    avg30d: readOptionalNumber(payload.averagePrice30Days),
-    tradeVolume1d: readOptionalNumber(payload.tradeVolume1Day),
-  };
-
-  if (averages.avg1d === null && averages.avg7d === null && averages.avg30d === null) return null;
-  return averages;
+  const snapshot = await getComprehensiveSnapshot(itemId, timeoutMs);
+  return snapshot.averages;
 }
 
 /** The four windows the game publishes trade history for. */
@@ -315,27 +364,74 @@ export async function getTradeHistoryCached(
   }
 }
 
-/** How long one item's trade averages are reused, in seconds. */
-const AVERAGES_TTL_S = 300;
+/** How long one item's comprehensive market data is reused, in seconds. */
+const COMPREHENSIVE_TTL_S = 300;
 
 /**
- * Upstream calls the averages may spend in one minute.
+ * Upstream calls the comprehensive endpoint may spend in one minute.
  *
  * The game allows 50 requests/min per IP, and the poller needs its share: a
  * burst of `/price` must never take the snapshot feed's budget, because every
  * other surface reads that feed. Redis holds the window so every bot process
  * competes for the same allowance.
  */
-const AVERAGES_CALLS_PER_MINUTE = 20;
+const COMPREHENSIVE_CALLS_PER_MINUTE = 20;
 
 /**
- * Read a trade average from cache only.
+ * Read trade averages from cache only.
  *
  * Background fanout uses this so it never spends the shared upstream budget
  * that `/price` and the digest depend on.
  */
 export async function getPriceAveragesCachedOnly(itemId: number): Promise<PriceAverages | null> {
-  return cacheService.get<PriceAverages>(`dee:averages:${itemId}`);
+  const cached = await cacheService.get<unknown>(`dee:comprehensive:${itemId}`);
+  return isComprehensiveSnapshot(cached) ? cached.averages : null;
+}
+
+/**
+ * Load the combined averages + offer-book snapshot from cache or upstream.
+ *
+ * One payload serves both readers: `/price` reads the averages and its Offer
+ * Book button reads the top ten levels. Cached values are validated; an
+ * invalid entry is treated as a miss. Never throws; a missing data source
+ * answers `null` instead of waiting, so the poller's share of the upstream limit
+ * is safe.
+ */
+async function getComprehensiveCached(itemId: number): Promise<ComprehensiveSnapshot | null> {
+  const key = `dee:comprehensive:${itemId}`;
+
+  const cached = await cacheService.get<unknown>(key);
+  if (isComprehensiveSnapshot(cached)) {
+    recordCount('cache.averages.hit');
+    return cached;
+  }
+  if (cached !== null) {
+    logger.warn('comprehensive cache entry ignored', { itemId });
+  }
+  recordCount('cache.averages.miss');
+
+  const allowed = await cacheService.consumeBudget(
+    'averages',
+    COMPREHENSIVE_CALLS_PER_MINUTE,
+    60_000,
+  );
+  if (!allowed) {
+    recordCount('upstream.budget_skipped.averages');
+    logger.warn('comprehensive market data skipped: the minute budget is spent', { itemId });
+    return null;
+  }
+
+  try {
+    const snapshot = await getComprehensiveSnapshot(itemId, AVERAGES_TIMEOUT_MS);
+    await cacheService.set(key, snapshot, COMPREHENSIVE_TTL_S);
+    return snapshot;
+  } catch (err) {
+    logger.warn('comprehensive market data unavailable', {
+      itemId,
+      error: errorMessage(err),
+    });
+    return null;
+  }
 }
 
 /**
@@ -346,31 +442,95 @@ export async function getPriceAveragesCachedOnly(itemId: number): Promise<PriceA
  * share of the upstream limit is safe.
  */
 export async function getPriceAveragesCached(itemId: number): Promise<PriceAverages | null> {
-  const key = `dee:averages:${itemId}`;
+  const snapshot = await getComprehensiveCached(itemId);
+  return snapshot?.averages ?? null;
+}
 
-  const cached = await cacheService.get<PriceAverages>(key);
-  if (cached !== null) {
-    recordCount('cache.averages.hit');
+/**
+ * The offer book of one item, from the same five-minute cache as its averages.
+ *
+ * Returns `null` when the source is unavailable (or the budget is spent); a
+ * valid snapshot with a malformed book returns `{ book: null, fetchedAt }` so
+ * the card fails closed with the fetch time intact.
+ */
+export async function getOfferBookCached(itemId: number): Promise<OfferBookSnapshot | null> {
+  const snapshot = await getComprehensiveCached(itemId);
+  if (snapshot === null) return null;
+  return { book: snapshot.book, fetchedAt: snapshot.fetchedAt };
+}
+
+/** How long one range of the summary is reused, in seconds. */
+const TRADE_PULSE_TTL_S: Record<Period, number> = {
+  '1d': 120,
+  '7d': 600,
+  '30d': 1800,
+  '1y': 7200,
+};
+
+/** Upstream summary calls one minute may spend, shared across processes. */
+const TRADE_PULSE_CALLS_PER_MINUTE = 10;
+
+/**
+ * The market-wide trade pulse summary, from the period cache or upstream.
+ *
+ * Only tradeVolume, lastTradeTimestamp and maxTradePrice are read from the vendor
+ * payload. Never throws: an unavailable, malformed or budget-spent summary
+ * answers null, so the card can fail without taking the bot down. Redis is
+ * fail-open: an outage may bypass the shared budget, which is the existing
+ * cache policy.
+ */
+export async function getTradePulseCached(period: Period): Promise<TradePulseSnapshot | null> {
+  const key = `dee:tradepulse:${period}`;
+  let cached: unknown = null;
+  try {
+    cached = await cacheService.get<unknown>(key);
+  } catch (err) {
+    logger.warn('trade pulse cache read unavailable', { period, error: errorMessage(err) });
+  }
+  if (isTradePulseSnapshot(cached)) {
+    recordCount('cache.trades.hit');
     return cached;
   }
-  recordCount('cache.averages.miss');
+  if (cached !== null) {
+    logger.warn('trade pulse cache entry ignored', { period });
+  }
+  recordCount('cache.trades.miss');
 
-  const allowed = await cacheService.consumeBudget('averages', AVERAGES_CALLS_PER_MINUTE, 60_000);
+  let allowed = true;
+  try {
+    allowed = await cacheService.consumeBudget('tradePulse', TRADE_PULSE_CALLS_PER_MINUTE, 60_000);
+  } catch (err) {
+    logger.warn('trade pulse budget check unavailable; allowing the fetch', {
+      period,
+      error: errorMessage(err),
+    });
+  }
   if (!allowed) {
-    recordCount('upstream.budget_skipped.averages');
-    logger.warn('trade averages skipped: the minute budget is spent', { itemId });
+    recordCount('upstream.budget_skipped.trades');
+    logger.warn('trade summary skipped: the minute budget is spent', { period });
     return null;
   }
 
   try {
-    const averages = await getPriceAverages(itemId, AVERAGES_TIMEOUT_MS);
-    if (averages !== null) await cacheService.set(key, averages, AVERAGES_TTL_S);
-    return averages;
+    const payload = await get<unknown>(`/PlayerMarket/items/prices/summary?period=${period}`);
+    const summary = parseTradePulseSummary(payload);
+    if (summary === null) {
+      logger.warn('trade summary malformed', { period });
+      return null;
+    }
+    const snapshot: TradePulseSnapshot = {
+      schemaVersion: TRADE_PULSE_SCHEMA_VERSION,
+      ...summary,
+      fetchedAt: Date.now(),
+    };
+    try {
+      await cacheService.set(key, snapshot, TRADE_PULSE_TTL_S[period]);
+    } catch (err) {
+      logger.warn('trade pulse cache write unavailable', { period, error: errorMessage(err) });
+    }
+    return snapshot;
   } catch (err) {
-    logger.warn('trade averages unavailable: the card shows the snapshot alone', {
-      itemId,
-      error: errorMessage(err),
-    });
+    logger.warn('trade summary unavailable', { period, error: errorMessage(err) });
     return null;
   }
 }

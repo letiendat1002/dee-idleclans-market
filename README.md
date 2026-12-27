@@ -11,6 +11,7 @@
 <p align="center">
   <a href="https://discord.com/oauth2/authorize?client_id=1569644838012325968&permissions=2147535872&scope=bot%20applications.commands"><img src="https://img.shields.io/badge/Add_to_Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Add the bot to a server"></a>
   <a href="https://letiendat1002.github.io/dee-idleclans-market/"><img src="https://img.shields.io/badge/Website-0B1622?style=for-the-badge" alt="Website"></a>
+  <a href="https://top.gg/bot/1569644838012325968/vote"><img src="https://img.shields.io/badge/Vote_on_Top.gg-ff3366?style=for-the-badge" alt="Vote on Top.gg"></a>
 </p>
 
 <p align="center">
@@ -24,22 +25,24 @@ Ask about an item and the bot answers with the numbers the game shows: the **sel
 pays, the **buy order** a seller receives, the units sitting on each side of the book, and the
 24-hour trend.
 
-Every answer comes from the same 2-minute snapshot, so two players comparing notes in the same
-minute see the same price. Nothing is a forecast: every number is a market fact, or arithmetic over
-market facts.
+Live prices and alerts come from the same 2-minute snapshot. Trade history and the trade summary are
+the game's own published
+facts. Nothing is a forecast: every number is a market fact, or arithmetic over market facts.
 
 | Command | The question it answers |
 | --- | --- |
 | `/price` | what does this item cost right now, with listed depth and trade averages? |
 | `/graph` | what did it trade at over the last 24 hours, 7 days, 30 days or 1 year? |
+| `/trades` | what is most traded, and what are the highest-priced single trades, over 24 hours, 7 days, 30 days or 1 year? |
 | `/watch`, `/unwatch`, `/watchlist` | DM me when the sell price crosses my threshold |
 | `/digest` | post the market summary to a channel on a cadence |
 | `/insight` | post an item whose sell side has been empty for a day or more |
 | `/vault` | post clan vault activity to a channel |
 | `/help` | the summary, in one message |
 
-The `/price` and `/graph` cards carry a `Post to channel` button, and `/graph` a range menu, so a
-chart can change window or be shared without retyping a command.
+The `/price`, `/graph` and `/trades` cards carry a `Post to channel` button; `/graph` and
+`/trades` also carry a range menu, so a chart can change window or a trade view can change its
+range or be shared without retyping a command.
 
 ## Installing
 

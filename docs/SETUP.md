@@ -109,5 +109,5 @@ Trong Discord: gõ `/help`, `/price` (chọn "Teak log"), `/graph item` (chọn 
 - Token Discord đã từng bị lộ trong chat → nếu nghi ngờ thì **Reset Token** trên Discord Developer Portal. Không bao giờ paste token vào chat, code, hoặc commit.
 - Tailscale-only: không mở port nào ra WAN.
 - **Bật backup trước khi coi là xong**: DB không tái tạo được từ upstream. `scripts/backup-db.sh` +
-  cron 04:00 + `RCLONE_REMOTE` (B2) theo hướng dẫn vận hành riêng của operator; không có bước này thì mọi thứ khác
+  systemd timer hourly (local; B2 upload once per day) + `RCLONE_REMOTE` (B2) theo hướng dẫn vận hành riêng của operator; không có bước này thì mọi thứ khác
   trên máy mới vẫn chỉ là một bản duy nhất.

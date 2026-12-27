@@ -9,6 +9,7 @@
 import {
   ActionRowBuilder,
   ButtonBuilder,
+  ButtonStyle,
   SlashCommandBuilder,
   EmbedBuilder,
   MessageFlags,
@@ -19,7 +20,8 @@ import {
 import { ItemCatalogue, type ItemRow } from '../services/ItemCatalogue.js';
 import { respondWithItemChoices } from './itemChoices.js';
 import { SnapshotStore } from '../services/SnapshotStore.js';
-import { getPriceAveragesCached } from '../services/IdleClansApi.js';
+import type { OfferBook, OfferLevel } from '../domain/market.js';
+import { getOfferBookCached, getPriceAveragesCached } from '../services/IdleClansApi.js';
 import { rateLimiter } from '../utils/RateLimiter.js';
 import {
   errorMessage,
@@ -30,11 +32,16 @@ import {
 } from '../utils/errors.js';
 import { createLogger } from '../utils/logger.js';
 import { answerRefusal } from '../ui/guard.js';
+import { safeReply } from '../ui/reply.js';
 import {
   COLORS,
+  ICONS,
   brandAuthor,
   formatMoney,
+  formatNumber,
+  formatUtcClock,
   priceFooter,
+  quoteSide,
   selfAvatar,
   tradeAverageText,
 } from '../ui/theme.js';
@@ -49,16 +56,6 @@ export const builder = new SlashCommandBuilder()
   .addStringOption((opt) =>
     opt.setName('item').setDescription('Item name').setRequired(true).setAutocomplete(true),
   );
-
-/** A side of the market: a price, and how many units sit at it when known. */
-function side(price: number | null | undefined, volume: number | null | undefined): string | null {
-  if (price === null || price === undefined || price <= 0) return null;
-  if (volume === null || volume === undefined) return `**${formatMoney(price)}**`;
-
-  const count = `${volume.toLocaleString('en-US')} ${volume === 1 ? 'unit' : 'units'}`;
-
-  return `**${formatMoney(price)}** · ${count}`;
-}
 
 /** A card and whether it stands behind a quote: a muted card cannot be posted. */
 interface PriceCard {
@@ -76,8 +73,8 @@ async function renderPriceCard(item: ItemRow, avatarUrl: string | null): Promise
   ]);
 
   const live = seen.has(item.itemId) ? quote : null;
-  const sell = side(live?.ask, live?.askVolume);
-  const buy = side(live?.bid, live?.bidVolume);
+  const sell = quoteSide(live?.ask, live?.askVolume);
+  const buy = quoteSide(live?.bid, live?.bidVolume);
 
   const embed = new EmbedBuilder()
     .setAuthor(brandAuthor(avatarUrl))
@@ -126,6 +123,66 @@ async function renderPriceCard(item: ItemRow, avatarUrl: string | null): Promise
   };
 }
 
+/**
+ * One side of the offer book as a fenced table: price, units at that level, total units.
+ *
+ * The total column adds this level and every better-priced level above it.
+ */
+function renderOfferTable(levels: OfferLevel[]): string {
+  let cumulative = 0;
+  const rows = levels.map((level) => {
+    cumulative += level.units;
+    return [formatMoney(level.price), formatNumber(level.units), formatNumber(cumulative)];
+  });
+  const header = ['price', 'units', 'total units'];
+  const widths = header.map((label, index) =>
+    Math.max(label.length, ...rows.map((row) => (row[index] ?? '').length)),
+  );
+  const formatRow = (cells: string[]): string =>
+    cells
+      .map((cell, index) => cell.padStart(widths[index] ?? 0))
+      .join('  ')
+      .trimEnd();
+  return ['```', formatRow(header), ...rows.map(formatRow), '```'].join('\n');
+}
+
+/**
+ * Render the on-demand offer-book card.
+ *
+ * Both sides use the UI's sell-order and buy-order names; current orders are not
+ * completed trades, and the card never shows a trade average.
+ */
+function renderOfferBookCard(
+  item: ItemRow,
+  book: OfferBook,
+  fetchedAt: number,
+  avatarUrl: string | null,
+): EmbedBuilder {
+  const limit = book.asks.length > 0 || book.bids.length > 0 ? ' · up to 10 prices per table' : '';
+  const footer = `Sell & buy orders${limit} · fetched ${formatUtcClock(new Date(fetchedAt))} UTC`;
+  const embed = new EmbedBuilder()
+    .setAuthor(brandAuthor(avatarUrl))
+    .setTitle(`${item.name} — sell & buy orders`)
+    .setFooter({ text: footer });
+
+  if (book.asks.length === 0 && book.bids.length === 0) {
+    return embed.setColor(COLORS.muted).setDescription('No sell order and no buy order right now.');
+  }
+
+  const lines: string[] = [];
+  if (book.asks.length === 0) {
+    lines.push('No sell order right now.');
+  } else {
+    lines.push('**Sell orders**', renderOfferTable(book.asks));
+  }
+  if (book.bids.length === 0) {
+    lines.push('No buy order right now.');
+  } else {
+    lines.push('**Buy orders**', renderOfferTable(book.bids));
+  }
+  return embed.setColor(COLORS.brand).setDescription(lines.join('\n'));
+}
+
 export async function handle(interaction: ChatInputCommandInteraction): Promise<void> {
   const userId = interaction.user.id;
 
@@ -155,6 +212,10 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
         ? [
             new ActionRowBuilder<ButtonBuilder>().addComponents(
               ...watchButtons(item.itemId),
+              new ButtonBuilder()
+                .setCustomId(`price:depth:${item.itemId}`)
+                .setLabel('Sell & buy orders')
+                .setStyle(ButtonStyle.Secondary),
               ...shareButton(`price:share:${item.itemId}`).components,
             ),
           ]
@@ -163,6 +224,73 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
   } catch (err) {
     logger.error('/price failed', { userId, error: err });
     await interaction.editReply({ content: formatUnexpectedError('/price', err) });
+  }
+}
+
+/**
+ * Parse the complete decimal item id from a `price:depth:<id>` button.
+ *
+ * An empty, non-decimal, unsafe or trailing token rejects instead of turning
+ * into item 0 or another real item.
+ */
+function depthItemId(customId: string): number | null {
+  const parts = customId.split(':');
+  if (parts.length !== 3 || parts[0] !== 'price' || parts[1] !== 'depth') return null;
+  const raw = parts[2];
+  if (raw === undefined || !/^(0|[1-9]\d*)$/.test(raw)) return null;
+  const itemId = Number(raw);
+  return Number.isSafeInteger(itemId) ? itemId : null;
+}
+
+/**
+ * The Offer Book button: fetch the top ten levels of both sides and reply with the card.
+ */
+export async function handleDepthButton(interaction: ButtonInteraction): Promise<void> {
+  try {
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  } catch (err) {
+    logger.warn('offer book could not open', { error: errorMessage(err) });
+    return;
+  }
+
+  const userId = interaction.user.id;
+  try {
+    await rateLimiter.check(userId, 'price');
+  } catch (err) {
+    if (await answerRefusal(interaction, err)) return;
+    logger.error('/price offer book rate limit failed', { userId, error: err });
+    await safeReply(interaction, { content: formatUnexpectedError('/price', err) });
+    return;
+  }
+
+  try {
+    const itemId = depthItemId(interaction.customId);
+    if (itemId === null) {
+      await safeReply(interaction, { content: 'That item is gone from the catalogue.' });
+      return;
+    }
+    const item = await ItemCatalogue.resolve(itemId);
+    if (!item) {
+      await safeReply(interaction, { content: 'That item is gone from the catalogue.' });
+      return;
+    }
+
+    const snapshot = await getOfferBookCached(item.itemId);
+    if (snapshot === null || snapshot.book === null) {
+      await safeReply(interaction, {
+        content: `${ICONS.warning} Sell & buy orders are unavailable right now. Try again shortly.`,
+      });
+      return;
+    }
+
+    await safeReply(interaction, {
+      embeds: [
+        renderOfferBookCard(item, snapshot.book, snapshot.fetchedAt, selfAvatar(interaction)),
+      ],
+    });
+  } catch (err) {
+    logger.error('/price offer book failed', { userId, error: err });
+    await safeReply(interaction, { content: formatUnexpectedError('/price', err) });
   }
 }
 

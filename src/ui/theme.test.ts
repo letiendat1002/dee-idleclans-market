@@ -7,6 +7,7 @@ import {
   brandAuthor,
   iconToken,
   formatMoney,
+  formatUnits,
   formatUtcClock,
   priceFooter,
   tradeAverageText,
@@ -17,6 +18,16 @@ describe('formatMoney', () => {
     expect(formatMoney(1000)).toBe('1,000g');
     expect(formatMoney(3395.6)).toBe('3,396g');
     expect(formatMoney(0)).toBe('0g');
+  });
+});
+
+describe('formatUnits', () => {
+  it('compacts unit counts in thousands, millions and billions', () => {
+    expect(formatUnits(999)).toBe('999');
+    expect(formatUnits(1000)).toBe('1.0k');
+    expect(formatUnits(40_303_443)).toBe('40.30m');
+    expect(formatUnits(4_776_123_456)).toBe('4.78b');
+    expect(formatUnits(1_000_000_000)).toBe('1.00b');
   });
 });
 

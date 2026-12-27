@@ -47,11 +47,18 @@ import {
   handleShareButton,
 } from './commands/graph.js';
 import {
+  builder as tradesBuilder,
+  handle as tradesHandle,
+  handleRangeMenu as handleTradesRangeMenu,
+  handleShareButton as handleTradesShareButton,
+} from './commands/trades.js';
+import {
   builder as priceBuilder,
   handle as priceHandle,
   autocomplete as priceAutocomplete,
   handleShareButton as handlePriceShare,
   handleWatchButton as handlePriceWatch,
+  handleDepthButton as handlePriceDepth,
 } from './commands/price.js';
 import {
   builder as digestBuilder,
@@ -109,6 +116,7 @@ const commandMap: Record<string, CommandHandler> = {
   unwatch: { builder: unwatchBuilder, handle: unwatchHandle, autocomplete: unwatchAutocomplete },
   watchlist: { builder: watchlistBuilder, handle: watchlistHandle },
   graph: { builder: graphBuilder, handle: graphHandle, autocomplete: graphAutocomplete },
+  trades: { builder: tradesBuilder, handle: tradesHandle },
   price: { builder: priceBuilder, handle: priceHandle, autocomplete: priceAutocomplete },
   digest: { builder: digestBuilder, handle: digestHandle, autocomplete: digestAutocomplete },
   insight: { builder: insightBuilder, handle: insightHandle, autocomplete: insightAutocomplete },
@@ -375,8 +383,23 @@ client.on('interactionCreate', async (interaction) => {
     return;
   }
 
+  if (interaction.isStringSelectMenu() && interaction.customId.startsWith('trades:range:')) {
+    await handleTradesRangeMenu(interaction);
+    return;
+  }
+
+  if (interaction.isButton() && interaction.customId.startsWith('trades:share:')) {
+    await handleTradesShareButton(interaction);
+    return;
+  }
+
   if (interaction.isButton() && interaction.customId.startsWith('price:share:')) {
     await handlePriceShare(interaction);
+    return;
+  }
+
+  if (interaction.isButton() && interaction.customId.startsWith('price:depth:')) {
+    await handlePriceDepth(interaction);
     return;
   }
 

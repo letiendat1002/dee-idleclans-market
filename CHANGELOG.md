@@ -14,6 +14,32 @@ referenced here; it keeps its own history.
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-27
+
+### Added
+
+- `/trades` adds a market-wide trade pulse: the top five most traded items and highest-priced single trades over 24h, 7d, 30d or 1y, with items traded, units traded, the latest trade window and the fetch time; it is the tenth slash command, with a range menu and `Post to channel`.
+- `/price` now carries a **Sell & buy orders** button. Its ephemeral card shows up to the top 10 sell prices and buy orders, with units at each level and cumulative units, on demand; it adds no slash command, stamps the fetch time, and fails closed when the vendor's book is unavailable or malformed.
+
+### Changed
+- `/help`, the README and the public @mention showcase now link to the Top.gg vote page; the showcase button row adds `Vote on Top.gg` after `Source on GitHub`.
+- The shared-snapshot claim now states only that live price and alert answers come from the same 2-minute snapshot; it no longer promises an identical price in the same wall-clock minute or that every answer names its snapshot.
+- The `Sell & buy orders` card no longer prints parenthetical side labels or the two explanatory footnotes; the top-10 limit now sits in its footer.
+- Weekly metrics report now names the latest daily rollup day, feature and trade-bucket item coverage, distinct watcher users, and logged command days, so coverage and adoption do not hide behind row totals.
+- The public @mention showcase now opens with a live Cursed flax sample from the newest snapshot, with its snapshot clock, and names the server-admin `/digest add` setup cue; the sample is omitted when the item missed the last two polls, has no order, or the read fails.
+- The hourly backup still rewrites only the local dump; B2 receives the daily dump once per UTC day (and the monthly archive once), so hourly hidden versions can no longer fill the 10 GB free-tier cap. The watchdog's off-site freshness limit is now 26h while the local limit stays 3h.
+- If the B2 listing fails, the backup refuses off-site work (exits nonzero) instead of assuming the daily object is absent, so a listing failure cannot silently recreate hourly versions; the local hourly dump still completes.
+
+Docs: `docs/UI-DESIGN.md` now specifies the Offer book button and card, its top-10 scope and naming; `docs/DATA-PROVENANCE.md` records the top-10 offer levels and the combined `dee:comprehensive` cache; `docs/ARCHITECTURE.md` records the six schedulers, the `TradeIngestJob` → `trade_buckets` path, no command reading `price_daily`, and the combined cache; `docs/GUIDE.md` lists the four `/price` buttons; `docs/DISCORD-TESTING.md` records the 2026-12-20 live Offer book check and empty-buy-side pass; `docs/ROADMAP.md` records the current production head and the unreleased `develop` commits; `docs/VOICE.md` now carries the self-explaining-surface rule and `docs/UI-DESIGN.md` records the shorter card.
+
+Docs: `/trades` is specified in `docs/UI-DESIGN.md`, its trade-only fields in `docs/CONVENTIONS.md` §2.2 and `docs/DATA-PROVENANCE.md`; `docs/ARCHITECTURE.md` records `dee:tradepulse:<period>`, TTLs and the shared 10 calls/min budget; `docs/GUIDE.md`, `README.md` and `/help` list the tenth command; `docs/VOICE.md`, `docs/UI-DESIGN.md`, `PRODUCT.md` and the site now scope the snapshot claim to live price and alert answers; `docs/DISCORD-TESTING.md` §13 records the 2026-12-26 dev live pass.
+
+Docs: `docs/UI-DESIGN.md` and `docs/VOICE.md` now list the Top.gg vote entry on `/help` and the fourth showcase button; `docs/GUIDE.md` describes the same links; `PRODUCT.md` lists `/trades` and the `/price` sell & buy orders capability; `docs/ROADMAP.md` records the live Top.gg listing and the remaining dashboard update; `docs/DISCORD-TESTING.md` §14 records the 2026-12-26 live pass.
+
+Docs: `docs/ARCHITECTURE.md` records the once-daily B2 upload and the 3h local / 26h off-site freshness limits; `docs/SETUP.md` names the hourly local timer with daily B2 copy.
+
+Docs: the README, `PRODUCT.md`, `docs/GUIDE.md`, `docs/VOICE.md`, `docs/UI-DESIGN.md` and the site source now say live price and alert answers come from the same 2-minute snapshot; `docs/UI-DESIGN.md` lists the four showcase buttons and the `dim` token; `docs/ENVIRONMENTS.md` adds `dim` to the dev icon mapping.
+
 ## [1.11.0] - 2026-12-15
 
 ### Added

@@ -28,6 +28,10 @@ A book with nothing on sale is **no sell orders**. `Off the board` is the databa
 this vocabulary: it reads trade averages and its title is the item and the day its numbers describe
 (`Iron ore — 29 Nov`); see [MARKET-INSIGHTS.md](MARKET-INSIGHTS.md).
 
+The expanded `/price` card is **sell & buy orders**, never `offer book`, `order book`, `depth`
+or `cumulative` on screen. Its rows are current orders, not completed trades; the footer names
+the top-10 limit, and nothing on the card explains a column.
+
 ## State or event
 
 Two kinds of fact, two shapes, and the item never repeats in the body. A **state** is still true
@@ -44,6 +48,8 @@ dress an event as a state.
 `traded` means units that changed hands, a different unit. Never say "trades" or "traded" about a
 filter built from listed depth.
 
+**Make the surface explain itself.** Labels and layout carry the meaning: no parenthetical glosses of a standard term, no instructional footnotes, and no prose that repeats a heading or explains a column. If a label is unclear, improve the label first. A footnote is for a fact the reader cannot infer (a data limit or provenance), never for a definition of a market term.
+
 ## Banned shapes
 
 These are the tells that made the old copy read as generated:
@@ -59,8 +65,9 @@ These are the tells that made the old copy read as generated:
 
 `Made by HRDDee` is the only credit, and it lives in the `/help` footer next to the rate limit:
 one plain line, because a footer renders as plain text and cannot mangle a markdown link. The
-`Links` field above it carries what a reader can act on: the invite, the community server,
-`Support on Ko-fi`, and `Privacy · Terms`. It is a fact about who runs the bot, not a pitch, and it
+`Links` field above it carries what a reader can act on: the invite, the website, the community
+server, the source, `Vote on Top.gg`, `Support on Ko-fi`, and `Privacy · Terms`. It is a fact about
+who runs the bot, not a pitch, and it
 never moves into a chart, a digest or an alert. A listing page carries the same links in its own
 fields; it does not print them in the description. The Discord application
 description is the one exception: it has no link fields, so a raw URL is the only way to carry the
@@ -68,13 +75,17 @@ server there, and it is written as one short line, not as a pitch.
 
 ## Claims
 
-Every number is a **sell price** from a stated snapshot. No profit promises, no "worth it", no
-"you should". Assumptions are listed on the surface that uses them, not hidden.
+Every quoted price is a **sell price**, **buy order**, **trade price** or **trade average** from a
+stated source and window; the surface names which. Units traded are counts, never listed depth. No
+profit promises, no "worth it", no "you should". Assumptions are listed on the surface that uses
+them, not hidden.
 
 Price is not a claim. The bot is free and takes donations without perks; that is the business
 model, not a reason to install, so no user-facing line leads with it. The reason to install is
-the shared snapshot: every answer comes from the same 2-minute snapshot, so two players comparing
-notes in the same minute see the same number.
+the shared snapshot for live price and alert answers: `/price` and alerts read the same 2-minute
+snapshot. Trade history and
+the trade summary are the game's own published facts and their surfaces say so; they never claim
+to come from that snapshot.
 
 ## Check before shipping copy
 
