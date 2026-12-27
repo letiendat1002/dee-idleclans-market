@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Market archive — Dee IdleClans Market</title>
+<meta name="description" content="A public static archive of daily Idle Clans sell prices and a transparent market pulse, generated from stored market data.">
+<meta name="theme-color" content="#0a0d11">
+<link rel="canonical" href="https://letiendat1002.github.io/dee-idleclans-market/archive.html">
+<link rel="icon" href="assets/dim-icon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="assets/dim-icon-180.png">
+<link rel="preload" href="assets/fonts/libre-bodoni-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/public-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/archive.css">
+<script src="assets/archive.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="rail">
+  <a class="brand" href="./" aria-label="Dee IdleClans Market, home">
+    <img src="assets/dim-icon.png" alt="" width="34" height="34">
+    <span class="brand-name">Dee IdleClans Market</span>
+  </a>
+  <nav class="rail-nav" aria-label="Primary">
+    <a href="./">Home</a>
+    <a href="./#commands">Commands</a>
+    <a href="archive.html" aria-current="page">Market archive</a>
+    <a href="./#start">Get started</a>
+  </nav>
+  <div class="rail-actions">
+    <a class="rail-link" href="https://github.com/letiendat1002/dee-idleclans-market" target="_blank" rel="noopener">GitHub</a>
+    <a class="btn btn-sm" href="https://discord.com/oauth2/authorize?client_id=1569644838012325968&amp;permissions=2147535872&amp;scope=bot%20applications.commands" target="_blank" rel="noopener">
+      <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.37-.44.86-.6 1.25a18.3 18.3 0 0 0-5.49 0 12.6 12.6 0 0 0-.62-1.25.08.08 0 0 0-.08-.04 19.7 19.7 0 0 0-4.88 1.52.07.07 0 0 0-.04.03C.53 9.05-.32 13.58.1 18.06c0 .02.01.04.03.05a19.9 19.9 0 0 0 6 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.23-1.99a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.88-.9.08.08 0 0 1 0-.12l.37-.3a.07.07 0 0 1 .08 0c3.93 1.8 8.18 1.8 12.06 0a.07.07 0 0 1 .08 0l.37.3a.08.08 0 0 1 0 .12 12.3 12.3 0 0 1-1.88.9.08.08 0 0 0-.04.11c.36.7.78 1.36 1.23 1.99a.08.08 0 0 0 .08.03 19.8 19.8 0 0 0 6-3.03.08.08 0 0 0 .03-.05c.5-5.18-.84-9.68-3.55-13.66a.06.06 0 0 0-.03-.03ZM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42s.96-2.42 2.16-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42Zm7.98 0c-1.19 0-2.16-1.08-2.16-2.42s.95-2.42 2.16-2.42c1.21 0 2.17 1.1 2.15 2.42 0 1.34-.94 2.42-2.15 2.42Z"/></svg>
+      Add to Discord
+    </a>
+  </div>
+</header>
+
+<main id="main" class="archive-main">
+  <div class="archive-wrap">
+    <article class="sheet archive-sheet">
+      <div class="sheet-meta">
+        <span class="issuer"><img src="assets/dim-icon.png" alt="" width="21" height="21"> Dee IdleClans Market</span>
+        <span class="serial" id="archive-generated">Static public record</span>
+      </div>
+
+      <h1 class="archive-title">The market, on the record.</h1>
+      <p class="archive-lead">A public archive of daily sell prices and a transparent market pulse, built from the prices the bot already keeps. The page is a static read; it makes no live query to the bot.</p>
+
+      <section class="archive-note" aria-label="Archive scope">
+        <span class="archive-note-label">Live snapshot, kept separate from the archive</span>
+        <p id="archive-window-note">The daily record covers the 45 completed UTC days ending the day before generation. The latest snapshot is shown separately and is never folded into the daily line.</p>
+      </section>
+
+      <div class="archive-picker">
+        <label for="archive-item">Item</label>
+        <select id="archive-item" name="item" disabled>
+          <option>Loading the static archive…</option>
+        </select>
+        <p class="archive-picker-note">The item list is part of the static archive data; no live query leaves this page.</p>
+      </div>
+
+      <div class="archive-quote" role="group" aria-label="Selected item archive summary">
+        <div>
+          <span class="archive-label">Item</span>
+          <span class="archive-figure archive-item-name" id="archive-item-name">—</span>
+          <span class="archive-sub" id="archive-item-cover">Loading coverage…</span>
+        </div>
+        <div>
+          <span class="archive-label">Sell price</span>
+          <span class="archive-figure" id="archive-sell">—</span>
+          <span class="archive-sub" id="archive-sell-sub">Latest snapshot</span>
+        </div>
+        <div>
+          <span class="archive-label">Buy order</span>
+          <span class="archive-figure" id="archive-buy">—</span>
+          <span class="archive-sub" id="archive-buy-sub">Latest snapshot</span>
+        </div>
+        <div>
+          <span class="archive-label">Last daily close</span>
+          <span class="archive-figure" id="archive-last-close">—</span>
+          <span class="archive-sub" id="archive-last-close-sub">Last stored sell price</span>
+        </div>
+      </div>
+
+      <p id="archive-status" class="archive-status" role="status" aria-live="polite">Loading the static archive…</p>
+
+      <div class="archive-grid">
+        <section class="archive-block" aria-labelledby="archive-record-title">
+          <div class="archive-block-head">
+            <h2 id="archive-record-title">The daily record</h2>
+            <p>Daily sell price · last stored value per UTC day</p>
+          </div>
+          <div class="archive-chart-wrap">
+            <div id="archive-chart" class="archive-chart"><p class="archive-loading">Loading chart…</p></div>
+          </div>
+          <p class="archive-chart-caption" id="archive-chart-caption">Coverage and source will appear when the archive data loads.</p>
+        </section>
+
+        <section class="archive-block" aria-labelledby="archive-pulse-title">
+          <div class="archive-block-head">
+            <h2 id="archive-pulse-title">Market pulse</h2>
+            <p id="archive-pulse-sub">Daily median return of contributing items</p>
+          </div>
+          <ul class="archive-pulse-list" id="archive-pulse-list" aria-label="Daily market median returns">
+            <li class="archive-loading">Loading market pulse…</li>
+          </ul>
+          <div class="archive-pulse-legend" aria-hidden="true">
+            <span><i></i>positive return</span>
+            <span><i class="is-negative"></i>negative return</span>
+          </div>
+          <p class="archive-pulse-foot" id="archive-pulse-foot">The method and contributor count will appear with the archive data.</p>
+        </section>
+      </div>
+
+      <section class="archive-record-notes" aria-label="What the archive contains and what it does not claim">
+        <div class="archive-record-note">
+          <span class="archive-note-key">The record</span>
+          <span class="archive-note-value">Daily <strong>sell-price closes</strong> only: the last stored sell price per UTC day. Missing days stay gaps; buy-order history and trade averages are not part of this archive.</span>
+        </div>
+        <div class="archive-record-note">
+          <span class="archive-note-key">The pulse</span>
+          <span class="archive-note-value"><strong>Daily median return</strong> from <code>market_index_daily</code>; each recorded day carries its method version and contributor count. A day without a record stays absent.</span>
+        </div>
+        <div class="archive-record-note">
+          <span class="archive-note-key">The source</span>
+          <span class="archive-note-value">Idle Clans public market API. <code>price_daily</code> stores one row per item per UTC day and is never pruned.</span>
+        </div>
+        <div class="archive-record-note">
+          <span class="archive-note-key">The serving</span>
+          <span class="archive-note-value"><strong>Static publication.</strong> The page reads a static JSON file published beside it; there is no public runtime API. Public traffic is served by the static host/CDN and never reaches the bot host or production database.</span>
+        </div>
+        <div class="archive-record-note">
+          <span class="archive-note-key">The boundary</span>
+          <span class="archive-note-value">No forecast and no profit advice; no cumulative index level. The archive is public and may be copied by crawlers.</span>
+        </div>
+      </section>
+
+      <div class="archive-disclaimer">
+        <span id="archive-disclaimer">Static public archive · generated from read-only data.</span>
+        <span>No public runtime API · the bot host is not in the request path.</span>
+      </div>
+    </article>
+  </div>
+</main>
+
+<noscript>
+  <p class="archive-noscript">This archive reads its data from a static JSON file with JavaScript. The file itself is available at <a href="assets/archive-data.json">assets/archive-data.json</a>.</p>
+</noscript>
+
+<footer class="site-footer">
+  <div class="footer-top">
+    <div class="footer-brand">
+      <img src="assets/dim-icon.png" alt="" width="40" height="40" decoding="async">
+      <div>
+        <p class="footer-name">Dee IdleClans Market</p>
+        <p class="footer-tagline">Idle Clans prices, one snapshot, in Discord.</p>
+      </div>
+    </div>
+    <nav class="footer-nav" aria-label="Footer">
+      <a href="./">Home</a>
+      <a href="./#commands">Commands</a>
+      <a href="archive.html">Market archive</a>
+      <a href="https://github.com/letiendat1002/dee-idleclans-market" target="_blank" rel="noopener">Source</a>
+      <a href="https://github.com/letiendat1002/dee-idleclans-market/blob/production/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
+      <a href="https://discord.gg/cx4qgupseq" target="_blank" rel="noopener">Community server</a>
+      <a href="terms.html">Terms</a>
+      <a href="privacy.html">Privacy</a>
+    </nav>
+  </div>
+  <div class="footer-bottom">
+    <p>Built by HRDDee.</p>
+    <a class="footer-top-link" href="#main">Back to top</a>
+  </div>
+</footer>
+</body>
+</html>

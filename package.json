@@ -17,7 +17,8 @@
     "dev:stack": "bash scripts/dev-stack.sh",
     "migrate": "tsx src/db/migrate.ts",
     "start": "node dist/index.js",
-    "probe:redis-claim": "tsx scripts/redis-claim-probe.ts"
+    "probe:redis-claim": "tsx scripts/redis-claim-probe.ts",
+    "archive:export": "tsx scripts/export-archive.ts"
   },
   "repository": {
     "type": "git",
