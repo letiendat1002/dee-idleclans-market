@@ -66,7 +66,12 @@ if [ -n "${RCLONE_REMOTE:-}" ]; then
     # one. Three days keeps that safety net; hourly overwrites used to create a
     # hidden B2 version per run, which filled the free 10 GB cap.
     RCLONE_RETENTION_DAYS=${RCLONE_RETENTION_DAYS:-3}
-    REMOTE_FILES=$(rclone lsf "$RCLONE_REMOTE" --files-only -R --format p 2>/dev/null || true)
+    # A failed listing must not look like an empty bucket: treating it as absent would
+    # re-upload an existing daily object and recreate the hourly versions avoided here.
+    if ! REMOTE_FILES=$(rclone lsf "$RCLONE_REMOTE" --files-only -R --format p 2>/dev/null); then
+      echo "$(date -Is) WARN refusing off-site sync: cannot list $RCLONE_REMOTE; no upload" >&2
+      exit 1
+    fi
     DAILY_REMOTE="daily/idleclans-$STAMP.sql.gz"
     ARCHIVE_REMOTE="price_daily-$MONTH.sql.gz"
     if grep -Fxq "$ARCHIVE_REMOTE" <<<"$REMOTE_FILES"; then

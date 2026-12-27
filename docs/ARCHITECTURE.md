@@ -46,7 +46,8 @@ It uploads the monthly `price_daily` archive and the first successful daily dump
 of each UTC day to a private Backblaze B2 bucket through `rclone`. The local file
 is named after the UTC day and rewritten hourly; the B2 copy is uploaded only once
 per UTC day (later ticks skip an existing object, retrying if that upload failed),
-so hourly hidden versions cannot fill the free B2 cap. Off-site data is at most 24
+so hourly hidden versions cannot fill the free B2 cap. A failed listing is refused rather than
+treated as an empty bucket. Off-site data is at most 24
 hours old, while local data is at most one hour. That is the only outbound
 dependency besides Discord and the API, and the only copy of the data that survives
 a dead disk.
