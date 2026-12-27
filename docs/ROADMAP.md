@@ -296,7 +296,7 @@ Checked on the machine and in git, not inferred from docs. Re-check only if real
 | Fact | Value |
 | --- | --- |
 | branches | `master` (origin HEAD), `develop` (working), `production` (deploy) |
-| divergence | none after `v1.12.0` (2026-12-27): `origin/production` = `b869f45` (tag `v1.12.0`) and `develop` = `e940715` (merge-back) have identical trees; all prior M01/M03, Top.gg and backup work is released |
+| divergence | `origin/production` = `b869f45` (tag `v1.12.0`); `develop` = `cfc50aa` is ahead only by the release-record docs PR #348; no code divergence after merge-back #347 `e940715` |
 | `dist/` and `node_modules/` | gitignored, so a deploy host **must** run `npm ci && npm run build` before the image build |
 | migrations | each `.sql` is applied by one `pool.query(file)` — a multi-statement file is one implicit Postgres transaction, but the `schema_migrations` insert is a separate statement, so a crash between the two replays the file and must stay idempotent |
 | test DB | unit suites mock `db/pool.js`; three suites (`SnapshotStore`, `WatchlistService`, `insight.integration`) require live Postgres/Redis. CI supplies both; on 2026-12-27 a disposable local Postgres (127.0.0.1:55433) and Redis (127.0.0.1:56380), with migrations 001–022 and item 8 seeded, made all **65 test files / 1151 tests** pass (the 2026-12-21 gate was 62 files / 1090 tests). Without those services the 3 suites fail; this is an environment gap, not a code defect. |
@@ -353,7 +353,8 @@ leave the bot online-less but healthy — measured after the power cut, six minu
 (feature tip `8b5367b`, 2026-12-20; PR #327/#328/#329), copy clarification (PR #331 → `4568307`,
 2026-12-21), PR #333, Dependabot merges, M03 trade pulse (PR #340 → `ab804e8`, runtime `610dd69`),
 Top.gg marketing (PR #342) and backup reliability (PR #343/#344) were all released in v1.12.0; after
-merge-back #347, `develop` `e940715` has the same tree as production.
+merge-back #347, `develop` `e940715` had the same tree as production; the release-record docs PR #348
+then advanced `develop` to `cfc50aa` (docs only).
 The next release is whatever the next code change is.
 
 Open on purpose in `docs/DEFERRED.md`: D1 (one process), D5 (three `.env` copies), D30 (`/insight`
