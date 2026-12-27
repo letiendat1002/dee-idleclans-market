@@ -13,6 +13,9 @@ Changes to this repo's docs (GUIDE, UI-DESIGN, VOICE, ROADMAP) are named on a
 referenced here; it keeps its own history.
 
 ## [Unreleased]
+
+## [1.12.0] - 2026-12-27
+
 ### Added
 
 - `/trades` adds a market-wide trade pulse: the top five most traded items and highest-priced single trades over 24h, 7d, 30d or 1y, with items traded, units traded, the latest trade window and the fetch time; it is the tenth slash command, with a range menu and `Post to channel`.
