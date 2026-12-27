@@ -21,10 +21,11 @@ TMP="$OUT.part"
 mkdir -p "$BACKUP_DIR"
 trap 'rm -f "$TMP"' EXIT
 
-# Hourly tick, one file per UTC day: every run overwrites the day's file, so the
-# newest dump is at most one hour old and the off-site copy stays a single object
-# per day. The host is a server now; the old "first tick of an awake day" guard
-# existed for a laptop that suspended and silently lost the day's backup.
+# Hourly tick, one file per UTC day: every run overwrites the day's local file, so
+# the newest local dump is at most one hour old. Off-site upload starts with the
+# new day's file and is skipped once that object exists (see below). The host is
+# a server now; the old "first tick of an awake day" guard existed for a laptop
+# that suspended and silently lost the day's backup.
 docker exec "$CONTAINER" pg_dump -U "$DB_USER" -d "$DB" --no-owner --no-privileges \
   | gzip > "$TMP"
 gzip -t "$TMP"
@@ -51,23 +52,37 @@ fi
 
 
 # Optional off-host copy. Nothing is installed or configured here: set
-# RCLONE_REMOTE (e.g. b2:<bucket>) and the monthly archive plus the
-# newest daily dump are copied there. Unset means local only, which survives a bad
-# restore and not a dead disk -- see docs/DEPLOYMENT.md 8.6 for the one-time setup.
+# RCLONE_REMOTE (e.g. b2:<bucket>) and the monthly archive plus the newest daily
+# dump are copied there. B2 keeps a hidden version on every overwrite, so the
+# daily dump is uploaded only once per UTC day; later hourly ticks retry if that
+# upload failed, then leave the object alone. Unset means local only, which
+# survives a bad restore and not a dead disk -- see docs/DEPLOYMENT.md 8.6.
 if [ -n "${RCLONE_REMOTE:-}" ]; then
   if command -v rclone >/dev/null 2>&1; then
     # --retries rides out a transient DNS or network blip instead of failing the
     # day's backup; the staleness alert in watchdog.sh is the backstop.
     RCLONE_RETRIES=${RCLONE_RETRIES:-3}
     # Every dump is a full snapshot, so older copies only cover a corrupt newest
-    # one. Three days keeps that safety net without 30 x 80 MB of history, which
-    # is what pushed the bucket into its storage cap on 2026-12-02.
+    # one. Three days keeps that safety net; hourly overwrites used to create a
+    # hidden B2 version per run, which filled the free 10 GB cap.
     RCLONE_RETENTION_DAYS=${RCLONE_RETENTION_DAYS:-3}
-    rclone copy "$ARCHIVE" "$RCLONE_REMOTE" --retries "$RCLONE_RETRIES" --log-level ERROR
-    rclone copy "$OUT" "$RCLONE_REMOTE/daily" --retries "$RCLONE_RETRIES" --log-level ERROR
+    REMOTE_FILES=$(rclone lsf "$RCLONE_REMOTE" --files-only -R --format p 2>/dev/null || true)
+    DAILY_REMOTE="daily/idleclans-$STAMP.sql.gz"
+    ARCHIVE_REMOTE="price_daily-$MONTH.sql.gz"
+    if grep -Fxq "$ARCHIVE_REMOTE" <<<"$REMOTE_FILES"; then
+      echo "$(date -Is) archive already on $RCLONE_REMOTE"
+    else
+      rclone copy "$ARCHIVE" "$RCLONE_REMOTE" --retries "$RCLONE_RETRIES" --log-level ERROR
+      echo "$(date -Is) archive uploaded to $RCLONE_REMOTE"
+    fi
+    if grep -Fxq "$DAILY_REMOTE" <<<"$REMOTE_FILES"; then
+      echo "$(date -Is) daily already on $RCLONE_REMOTE"
+    else
+      rclone copy "$OUT" "$RCLONE_REMOTE/daily" --retries "$RCLONE_RETRIES" --log-level ERROR
+      echo "$(date -Is) daily uploaded to $RCLONE_REMOTE"
+    fi
     rclone delete "$RCLONE_REMOTE/daily" --min-age "${RCLONE_RETENTION_DAYS}d" --include "idleclans-*.sql.gz" \
       --retries "$RCLONE_RETRIES" --log-level ERROR
-    echo "$(date -Is) uploaded to $RCLONE_REMOTE"
   else
     echo "$(date -Is) WARN RCLONE_REMOTE is set but rclone is not installed; local only"
   fi
