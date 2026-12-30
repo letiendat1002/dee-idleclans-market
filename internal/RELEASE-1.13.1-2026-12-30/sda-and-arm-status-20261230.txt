@@ -1,0 +1,6 @@
+sda protection / copy verification (2026-12-30 UTC):
+- Copies attempted to /var/lib/dee-incident/20261230-sda-backups (cp 06:39-06:43Z) and ...-sda-backups-try2 (cp 07:02-07:03Z), plus ...-sda-loop/tenant.img.old.
+- After dropping caches, gzip -t results after first copy: only apps_20261223_001541.tar.gz passed; 7 of 8 archives failed CRC. Try2: only apps_20261225_001511.tar.gz passed; 7 failed.
+- Source after cache drop: 6 of 8 archives passed; apps_20261226_001501.tar.gz and apps_20261229_001541.tar.gz failed CRC/length. These verification results are unreliable while the host has confirmed memory failures; no source file was deleted or overwritten.
+- sda SMART: PASSED, Current_Pending_Sector=8, Reallocated_Sector_Ct=0, Offline_Uncorrectable=0, power-on 15534h; short self-test completed without error; long self-test first started 06:44Z and was aborted at 90% to allow recopy, then restarted ~07:10Z with ETA 08:47:23Z (see host selftest log).
+- Backups preserved on host; tenant/loop old copy was not on the active loop (active tenant loop is NVMe /var/lib/loopimg/tenant.img).
