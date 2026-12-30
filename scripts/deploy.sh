@@ -92,12 +92,12 @@ flock -n 9 || { log 'another deploy is running, skipping this tick'; exit 0; }
 # instead of exiting before any gate could.
 build_at() {
   local sha=$1
-  git checkout --quiet --detach "$sha"
-  npm ci
-  npm run build
+  git checkout --quiet --detach "$sha" || return 1
+  npm ci || return 1
+  npm run build || return 1
   IMAGE_TAG="$(image_tag "$sha")"
   export IMAGE_TAG
-  docker compose build "$SERVICE"
+  docker compose build "$SERVICE" || return 1
 }
 
 # Restore the previous release and stop. Code only: the pre-deploy dump is not
@@ -105,6 +105,7 @@ build_at() {
 # was taken and a dump that old would delete them.
 rollback() {
   local reason=${1:-a gate failed} code=${2:-1}
+  local rollback_image rollback_ok=1
   notify_failure "$reason"
   if [ "$current" = none ]; then
     log "no previous release recorded, nothing to roll back to"
@@ -112,17 +113,30 @@ rollback() {
   fi
 
   log "rolling back to ${current:0:8}"
-  build_at "$current" || true
-  # shellcheck disable=SC2086  # two services, word splitting is the point
-  docker compose up -d --wait $SERVICES || true
-  local rollback_image
-  rollback_image=$(release_image "$current")
-  if ! images_match "$rollback_image"; then
-    log "rollback image gate failed: expected $rollback_image"
+  if build_at "$current"; then
+    rollback_image=$(release_image "$current")
+    # shellcheck disable=SC2086  # two services, word splitting is the point
+    if docker compose up -d --wait $SERVICES; then
+      if images_match "$rollback_image"; then
+        rollback_ok=0
+      else
+        log "rollback image gate failed: expected $rollback_image"
+      fi
+    else
+      log "rollback up failed: the stack did not become healthy"
+    fi
+  else
+    log "rollback build failed: cannot rebuild ${current:0:8}"
+  fi
+
+  if [ "$rollback_ok" -eq 0 ]; then
+    notify_status deploy-done "**Rolled back** to \`${current:0:8}\` — the bot is on the previous version."
+    log "rollback finished; inspect the stack before the next attempt"
+  else
+    notify_failure "the rollback failed"
+    log "rollback failed; inspect the stack before the next attempt"
     code=1
   fi
-  notify_status deploy-done "**Rolled back** to \`${current:0:8}\` — the bot is on the previous version."
-  log "rollback finished; inspect the stack before the next attempt"
   exit "$code"
 }
 

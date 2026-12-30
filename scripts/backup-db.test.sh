@@ -60,6 +60,9 @@ if [ "${1:-}" = "-t" ]; then
   case "${2:-}" in
     *price_daily-*.sql.gz.part) exec "${REAL_GZIP:?}" "$@" ;;
   esac
+  if [ "${STUB_GZIP_HANG:-0}" = 1 ]; then
+    /usr/bin/sleep 2
+  fi
   count=0
   [ -f "${STUB_GZIP_T_COUNT:?}" ] && read -r count <"${STUB_GZIP_T_COUNT}"
   count=$((count + 1))
@@ -98,6 +101,7 @@ run() {
     STUB_GZIP_LOG="$work/gzip.log" \
     STUB_GZIP_T_COUNT="$work/gzip-t.count" \
     STUB_GZIP_FAIL_VERIFY="${STUB_GZIP_FAIL_VERIFY:-0}" \
+    STUB_GZIP_HANG="${STUB_GZIP_HANG:-0}" \
     STUB_SLEEP_LOG="$work/sleep.log" \
     STUB_DOCKER_FAIL_COUNT="$work/docker.failcount" \
     STUB_DUMP_FAIL_TIMES="${STUB_DUMP_FAIL_TIMES:-}" \
@@ -289,7 +293,16 @@ ls "$work"/backups/*.part >/dev/null 2>&1 && note "timeout: left a .part"
 grep -q 'stage=timed_out failed' "$work/out" || note "timeout: no timeout stage log"
 grep -q 'backup failed after 1 attempts' "$work/out" || note "timeout: no final failure"
 
+# 20. A hanging gzip verification is inside the same timeout budget.
+reset
+BACKUP_ATTEMPTS=1 ATTEMPT_TIMEOUT=1 STUB_GZIP_HANG=1 run
+if [ "$code" -eq 0 ]; then note "verify timeout: exited 0"; fi
+[ -e "$today" ] && note "verify timeout: published $today"
+ls "$work"/backups/*.part >/dev/null 2>&1 && note "verify timeout: left a .part"
+grep -q 'stage=timed_out failed' "$work/out" || note "verify timeout: no timed_out stage log"
+grep -q 'backup failed after 1 attempts' "$work/out" || note "verify timeout: no final failure"
+
 if [ "$failed" -ne 0 ]; then
   exit 1
 fi
-echo "backup-db: 18 cases behaved"
+echo "backup-db: 19 cases behaved"

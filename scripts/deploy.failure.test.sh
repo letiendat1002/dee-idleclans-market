@@ -62,7 +62,9 @@ if [ "${1:-}" = compose ]; then
         exit 2
       fi
       image="dee-idleclans-helper:${IMAGE_TAG:-local}"
-      if [ -n "${STUB_UP_IMAGE:-}" ] && [ -n "${STUB_UP_BAD_ONCE:-}" ] && [ -f "$STUB_UP_BAD_ONCE" ]; then
+      if [ -n "${STUB_UP_IMAGE_ALWAYS:-}" ]; then
+        image="$STUB_UP_IMAGE_ALWAYS"
+      elif [ -n "${STUB_UP_IMAGE:-}" ] && [ -n "${STUB_UP_BAD_ONCE:-}" ] && [ -f "$STUB_UP_BAD_ONCE" ]; then
         image="$STUB_UP_IMAGE"
         rm -f "$STUB_UP_BAD_ONCE"
       fi
@@ -168,11 +170,39 @@ run_case() { # <name> <text the webhook must carry> [env assignment ...]
       return
     fi
   fi
+  if [ "$name" = health ]; then
+    if grep -qF 'Rolled back' "$hook"; then
+      echo 'FAIL health: rollback announced success after the up failed'
+      status=1
+    elif grep -qF 'rollback finished' "$out"; then
+      echo 'FAIL health: rollback logged success after the up failed'
+      status=1
+    elif ! grep -qF 'rollback up failed' "$out"; then
+      echo 'FAIL health: no rollback up failure log'
+      status=1
+    fi
+  fi
+  if [ "$name" = rollback-mismatch ]; then
+    if grep -qF 'Rolled back' "$hook"; then
+      echo 'FAIL rollback-mismatch: announced success while the rollback image stayed wrong'
+      status=1
+    elif grep -qF 'rollback finished' "$out"; then
+      echo 'FAIL rollback-mismatch: logged success while the rollback image stayed wrong'
+      status=1
+    elif ! grep -qF 'rollback image gate failed' "$out"; then
+      echo 'FAIL rollback-mismatch: no rollback image gate failure log'
+      status=1
+    elif ! grep -qF 'the rollback failed' "$hook"; then
+      echo 'FAIL rollback-mismatch: rollback failure was not notified'
+      status=1
+    fi
+  fi
   echo "ok   $name: exited $rc, notified '$reason', release not recorded"
 }
 
 run_case build 'the build failed' STUB_FAIL=build
 run_case health 'the health gate failed' STUB_FAIL=up
+run_case rollback-mismatch 'the image gate failed' STUB_UP_IMAGE_ALWAYS=dee-idleclans-helper:sha-00000000
 run_case schema 'the schema gate failed' STUB_SCHEMA=012_vault_deliveries
   : >"$work/up-bad-once"
 run_case image 'the image gate failed' STUB_UP_IMAGE=dee-idleclans-helper:sha-00000000 STUB_UP_BAD_ONCE="$work/up-bad-once"
@@ -181,6 +211,7 @@ run_case image 'the image gate failed' STUB_UP_IMAGE=dee-idleclans-helper:sha-00
 # end with the same version, post nothing, and refuse when origin has moved.
 run_drill() { # <name> <sha-or-ref-to-record> <expected line in the log> <expected rc>
   local name=$1 sha=$2 expect=$3 want=$4
+  shift 4
   local dir="$work/$name" out="$work/$name.log" hook="$work/$name.hook" rc
   local images="$work/$name.images"
   git clone -q "$origin" "$dir"
@@ -199,7 +230,7 @@ run_drill() { # <name> <sha-or-ref-to-record> <expected line in the log> <expect
 
   set +e
   ( cd "$dir" && env PATH="$stubs:$PATH" TMPDIR="$work/tmp" REPO_DIR="$dir" STUB_CURL_LOG="$hook" \
-      STUB_IMAGE_STATE="$images" STUB_INSPECT_LOG="$work/$name.inspect" ROLLBACK_DRILL=1 bash scripts/deploy.sh ) >"$out" 2>&1
+      STUB_IMAGE_STATE="$images" STUB_INSPECT_LOG="$work/$name.inspect" "$@" ROLLBACK_DRILL=1 bash scripts/deploy.sh ) >"$out" 2>&1
   rc=$?
   set -e
 
@@ -224,6 +255,9 @@ run_drill() { # <name> <sha-or-ref-to-record> <expected line in the log> <expect
 }
 
 run_drill drill HEAD 'rollback finished' 0
+run_drill drill-image-fail HEAD 'rollback image gate failed' 1 STUB_UP_IMAGE_ALWAYS=dee-idleclans-helper:sha-00000000
+run_drill drill-up-fail HEAD 'rollback up failed' 1 STUB_FAIL=up
+run_drill drill-build-fail HEAD 'rollback build failed' 1 STUB_FAIL=build
 run_drill drill-refused ADVANCE 'rollback drill refused' 1
 if [ "$(cat "$work/drill/.deployed-sha")" != "$(git -C "$work/drill" rev-parse HEAD)" ]; then
   echo 'FAIL drill: the recorded release changed'
@@ -370,7 +404,8 @@ else
   echo 'ok   stack-image-malformed: refused a malformed marker'
 fi
 
-if grep -qF 'ExecStart=/opt/apps/dee/dih/scripts/stack-image.sh' "$root/deploy/dee-idleclans-stack.service" &&
+if grep -qF 'ExecStart=/usr/local/bin/dee-idleclans-stack-image.sh' "$root/deploy/dee-idleclans-stack.service" &&
+   grep -qF 'Environment=REPO_DIR=/opt/apps/dee/dih' "$root/deploy/dee-idleclans-stack.service" &&
    grep -qF 'IMAGE_TAG="sha-' "$root/scripts/stack-image.sh" &&
    grep -qF '.deployed-sha' "$root/scripts/stack-image.sh"; then
   echo 'ok   stack-unit: calls the boot helper deriving IMAGE_TAG from .deployed-sha'
