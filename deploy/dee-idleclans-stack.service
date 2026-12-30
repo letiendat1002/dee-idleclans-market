@@ -1,0 +1,23 @@
+[Unit]
+Description=Dee IdleClans Market production stack
+Documentation=file:/opt/apps/dee/dih/docs/OPERATIONS.md
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/apps/dee/dih
+# The helper is installed outside the checkout from scripts/stack-image.sh, so
+# rolling the app back to a revision without that script cannot remove the
+# boot unit's ExecStart target. The helper derives IMAGE_TAG from
+# .deployed-sha and fails closed when the marker is missing or malformed.
+Environment=REPO_DIR=/opt/apps/dee/dih
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/local/bin/dee-idleclans-stack-image.sh
+ExecStop=/usr/bin/docker compose stop
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target
