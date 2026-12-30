@@ -23,7 +23,8 @@ TMP="$OUT.part"
 if [ "${1:-}" = "--dump-attempt" ]; then
   TMP=${2:?missing dump target}
   docker exec "$CONTAINER" pg_dump -U "$DB_USER" -d "$DB" --no-owner --no-privileges \
-    | gzip > "$TMP"
+    | gzip > "$TMP" || exit 3
+  gzip -t "$TMP" || exit 2
   exit 0
 fi
 
@@ -37,24 +38,29 @@ trap 'rm -f "$TMP"' EXIT
 # that suspended and silently lost the day's backup.
 attempt=1
 verified=0
+last_stage=dump_or_compress
 while [ "$attempt" -le "$BACKUP_ATTEMPTS" ]; do
   rm -f -- "$TMP"
-  stage=dump_or_compress
-  if timeout --kill-after=15s "$ATTEMPT_TIMEOUT" bash "$0" --dump-attempt "$TMP"; then
-    stage=verify
-    if gzip -t "$TMP"; then
-      verified=1
-      break
-    fi
+  rc=0
+  timeout --kill-after=15s "$ATTEMPT_TIMEOUT" bash "$0" --dump-attempt "$TMP" && rc=0 || rc=$?
+  if [ "$rc" -eq 0 ]; then
+    verified=1
+    break
   fi
-  printf '%s backup attempt=%s/%s stage=%s failed\n' "$(date -Is)" "$attempt" "$BACKUP_ATTEMPTS" "$stage" >&2
+  case "$rc" in
+    2) last_stage=verify ;;
+    3) last_stage=dump_or_compress ;;
+    124|137) last_stage=timed_out ;;
+    *) last_stage=dump_or_compress ;;
+  esac
+  printf '%s backup attempt=%s/%s stage=%s failed (status=%s)\n' "$(date -Is)" "$attempt" "$BACKUP_ATTEMPTS" "$last_stage" "$rc" >&2
   if [ "$attempt" -lt "$BACKUP_ATTEMPTS" ]; then
     sleep "$RETRY_DELAY"
   fi
   attempt=$((attempt + 1))
 done
 if [ "$verified" -ne 1 ]; then
-  echo "$(date -Is) ERROR backup failed after $BACKUP_ATTEMPTS attempts" >&2
+  echo "$(date -Is) ERROR backup failed after $BACKUP_ATTEMPTS attempts (last stage: $last_stage)" >&2
   exit 1
 fi
 mv "$TMP" "$OUT"

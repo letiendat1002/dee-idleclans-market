@@ -9,11 +9,9 @@ Wants=network-online.target
 Type=oneshot
 RemainAfterExit=yes
 WorkingDirectory=/opt/apps/dee/dih
-# The release's image tag lives in .deployed-sha. Without it compose falls back
-# to :local, which after a reboot can point at a much older build than the
-# deployment marker says. Derive the tag from the marker and fail closed when
-# it is missing or malformed rather than silently booting the local image.
-ExecStart=/bin/sh -c 'sha=$(cat /opt/apps/dee/dih/.deployed-sha 2>/dev/null) || { echo "stack: cannot read /opt/apps/dee/dih/.deployed-sha" >&2; exit 78; }; if [ "${#sha}" -ne 40 ]; then echo "stack: malformed .deployed-sha: $sha" >&2; exit 78; fi; case "$sha" in *[!0-9a-f]*) echo "stack: malformed .deployed-sha: $sha" >&2; exit 78;; esac; IMAGE_TAG="sha-$(echo "$sha" | cut -c1-8)"; export IMAGE_TAG; exec /usr/bin/docker compose up -d --wait'
+# The release image tag lives in .deployed-sha; scripts/stack-image.sh derives
+# IMAGE_TAG from it and fails closed when the marker is missing or malformed.
+ExecStart=/opt/apps/dee/dih/scripts/stack-image.sh
 ExecStop=/usr/bin/docker compose stop
 TimeoutStartSec=300
 

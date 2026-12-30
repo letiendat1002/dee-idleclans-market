@@ -115,6 +115,12 @@ rollback() {
   build_at "$current" || true
   # shellcheck disable=SC2086  # two services, word splitting is the point
   docker compose up -d --wait $SERVICES || true
+  local rollback_image
+  rollback_image=$(release_image "$current")
+  if ! images_match "$rollback_image"; then
+    log "rollback image gate failed: expected $rollback_image"
+    code=1
+  fi
   notify_status deploy-done "**Rolled back** to \`${current:0:8}\` — the bot is on the previous version."
   log "rollback finished; inspect the stack before the next attempt"
   exit "$code"

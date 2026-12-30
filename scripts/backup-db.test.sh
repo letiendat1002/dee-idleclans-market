@@ -19,6 +19,9 @@ stubs="$work/bin"
 cat >"$stubs/docker" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"${STUB_DOCKER_LOG:?}"
+if [ "${STUB_DUMP_HANG:-0}" = 1 ] && [[ "$*" == *"pg_dump"* ]] && [[ "$*" != *"price_daily"* ]]; then
+  /usr/bin/sleep 2
+fi
 if [ -n "${STUB_DUMP_FAIL_TIMES:-}" ] && [[ "$*" == *"pg_dump"* ]] && [[ "$*" != *"price_daily"* ]]; then
   count=0
   [ -f "${STUB_DOCKER_FAIL_COUNT:?}" ] && read -r count <"${STUB_DOCKER_FAIL_COUNT}"
@@ -98,6 +101,7 @@ run() {
     STUB_SLEEP_LOG="$work/sleep.log" \
     STUB_DOCKER_FAIL_COUNT="$work/docker.failcount" \
     STUB_DUMP_FAIL_TIMES="${STUB_DUMP_FAIL_TIMES:-}" \
+    STUB_DUMP_HANG="${STUB_DUMP_HANG:-0}" \
     bash "$root/scripts/backup-db.sh" >"$work/out" 2>&1
   code=$?
   set -e
@@ -251,6 +255,8 @@ t_calls=$(cat "$work/gzip-t.count" 2>/dev/null || echo 0)
 s_calls=$(wc -l <"$work/sleep.log" 2>/dev/null || echo 0)
 [ "$s_calls" -eq 2 ] || note "verify exhausted: slept $s_calls times, expected 2"
 grep -q 'backup failed after 3 attempts' "$work/out" || note "verify exhausted: no final failure reason"
+d_calls=$(grep -c 'pg_dump -U idleclans -d idleclans --no-owner' "$work/docker.log" || true)
+[ "$d_calls" -eq 3 ] || note "verify exhausted: ran $d_calls dumps, expected 3"
 
 # 17. A failed dump is retried without verifying an empty stream.
 reset
@@ -261,6 +267,9 @@ t_calls=$(cat "$work/gzip-t.count" 2>/dev/null || echo 0)
 s_calls=$(wc -l <"$work/sleep.log" 2>/dev/null || echo 0)
 [ "$s_calls" -eq 1 ] || note "dump retry: slept $s_calls times, expected 1"
 grep -q 'attempt=1/3 stage=dump_or_compress failed' "$work/out" || note "dump retry: no dump failure log"
+d_calls=$(grep -c 'pg_dump -U idleclans -d idleclans --no-owner' "$work/docker.log" || true)
+[ "$d_calls" -eq 2 ] || note "dump retry: ran $d_calls dumps, expected 2"
+if [ ! -e "$today" ]; then note "dump retry: no published dump"; fi
 
 # 18. A failed verification must not replace the previous daily dump.
 reset
@@ -271,7 +280,16 @@ if [ "$code" -eq 0 ]; then note "previous preserved: exited 0"; fi
 after=$(sha256sum "$today" | cut -d' ' -f1)
 [ "$before" = "$after" ] || note "previous preserved: daily dump changed"
 
+# 19. A hanging attempt is bounded by ATTEMPT_TIMEOUT, not left forever.
+reset
+BACKUP_ATTEMPTS=1 ATTEMPT_TIMEOUT=1 STUB_DUMP_HANG=1 run
+if [ "$code" -eq 0 ]; then note "timeout: exited 0"; fi
+[ -e "$today" ] && note "timeout: published $today"
+ls "$work"/backups/*.part >/dev/null 2>&1 && note "timeout: left a .part"
+grep -q 'stage=timed_out failed' "$work/out" || note "timeout: no timeout stage log"
+grep -q 'backup failed after 1 attempts' "$work/out" || note "timeout: no final failure"
+
 if [ "$failed" -ne 0 ]; then
   exit 1
 fi
-echo "backup-db: 17 cases behaved"
+echo "backup-db: 18 cases behaved"
