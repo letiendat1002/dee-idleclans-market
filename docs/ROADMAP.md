@@ -296,10 +296,10 @@ Checked on the machine and in git, not inferred from docs. Re-check only if real
 | Fact | Value |
 | --- | --- |
 | branches | `master` (origin HEAD), `develop` (working), `production` (deploy) |
-| divergence | `origin/production` = `b869f45` (tag `v1.12.0`); `develop` is ahead only by post-release docs commits; no code divergence after merge-back #347 `e940715` |
+| divergence | `origin/production` = `bce5b0f` (tag `v1.13.0`); `develop` = `be40ae7` after merge-back #355 has the same tree; no code divergence |
 | `dist/` and `node_modules/` | gitignored, so a deploy host **must** run `npm ci && npm run build` before the image build |
 | migrations | each `.sql` is applied by one `pool.query(file)` — a multi-statement file is one implicit Postgres transaction, but the `schema_migrations` insert is a separate statement, so a crash between the two replays the file and must stay idempotent |
-| test DB | unit suites mock `db/pool.js`; three suites (`SnapshotStore`, `WatchlistService`, `insight.integration`) require live Postgres/Redis. CI supplies both; on 2026-12-27 a disposable local Postgres (127.0.0.1:55433) and Redis (127.0.0.1:56380), with migrations 001–022 and item 8 seeded, made all **65 test files / 1151 tests** pass (the 2026-12-21 gate was 62 files / 1090 tests). Without those services the 3 suites fail; this is an environment gap, not a code defect. |
+| test DB | unit suites mock `db/pool.js`; three suites (`SnapshotStore`, `WatchlistService`, `insight.integration`) require live Postgres/Redis. CI supplies both; on 2026-12-27 a disposable local Postgres (127.0.0.1:55433) and Redis (127.0.0.1:56380), with migrations 001–022 and item 8 seeded, made all **70 test files / 1213 tests** pass. Without those services the 3 suites fail; this is an environment gap, not a code defect. |
 | GitHub Actions on a private repo | hosted runners are billed; **self-hosted runners are free** (do not consume included minutes) |
 | deploy target | single host, Docker Desktop (Linux), compose stack `postgres + redis + bot` |
 
@@ -348,13 +348,15 @@ statements, same numbers, same copy, no schema or dependency change. It also enf
 the refactor. `v1.9.4` (`81dbd2a`) carries the alert-fanout hardening, `v1.9.3` (`270a6b9`) the perf
 work, and `v1.9.2` (`cec5a4f`) `loginWithRetry` (PR #198), so a boot whose DNS is not up yet cannot
 leave the bot online-less but healthy — measured after the power cut, six minutes offline.
-**`v1.10.0` and `v1.10.1` followed on 2026-12-12, `v1.11.0` (`b82ed4d`) on 2026-12-15, and `v1.12.0` is the current production head**
+**`v1.10.0` and `v1.10.1` followed on 2026-12-12, `v1.11.0` (`b82ed4d`) on 2026-12-15, and `v1.12.0` followed**
 (`b869f45`, 2026-12-27; tag `v1.12.0`); §5 records their content and production evidence. The M01 Offer book work
 (feature tip `8b5367b`, 2026-12-20; PR #327/#328/#329), copy clarification (PR #331 → `4568307`,
 2026-12-21), PR #333, Dependabot merges, M03 trade pulse (PR #340 → `ab804e8`, runtime `610dd69`),
 Top.gg marketing (PR #342) and backup reliability (PR #343/#344) were all released in v1.12.0; after
 merge-back #347, `develop` `e940715` had the same tree as production; the release-record docs PR #348
 then advanced `develop` to `cfc50aa` (docs only).
+
+**`v1.13.0` is the current production head** (`bce5b0f`, 2026-12-27; tag `v1.13.0`): T01 provenance Data fields, X01 static public archive and the `/price` interaction hardening. After merge-back #355 `develop` `be40ae7` has the same tree.
 The next release is whatever the next code change is.
 
 Open on purpose in `docs/DEFERRED.md`: D1 (one process), D5 (three `.env` copies), D30 (`/insight`
@@ -365,6 +367,7 @@ disagrees with this file, this file wins.
 
 | Date | What landed | Evidence |
 | --- | --- | --- |
+| 2026-12-27 | **Release 1.13.0 shipped to production** — T01 Data fields on `/price` and `/trades`, X01 static Market archive (672 items, 26,061 sell-price days, 6 pulse days), `/price` interaction hardening; Codex release-gate audit **accept/high, GO** | develop via bump PR #353 `0d8e708` → release PR #354 merge `bce5b0f` → deploy on `dee` 15:35:37Z via `dee-idleclans-deploy.service` (pre-deploy backup 185M at 15:35:12Z, image `sha-bce5b0f3`, 4/4 healthy, restarts 0, schema 022, snapshot 39s, 0 error, 10 commands, `.deployed-sha` `bce5b0f324c9ca7d2d0a298bf34b3ccfb1ae9ac7`) → tag `v1.13.0` = `bce5b0f` (version guard + release notify + GitHub Release success) → merge-back PR #355 `be40ae7`; Pages live: `https://letiendat1002.github.io/dee-idleclans-market/` + `/archive.html` + `/assets/archive-data.json` 200, 672 items, 6 pulse days; archive generated 12:26:42Z, refresh manual; local gates **70/70 files / 1213/1213 tests**; real owner slash smoke pending; evidence `internal/RELEASE-1.13.0-2026-12-27/` |
 | 2026-12-27 | **Production `/price` interaction incident: autocomplete guard + offer-book ack logging + catalogue invalidation hardening** — logs show one `Unknown interaction` at 12:06:12Z and a 2,980.84 ms `rest.respond` outlier; `/price` autocomplete now always attempts a guarded answer, lookup bounded by remaining budget, background cache warm serialized with sync and strict invalidation, offer-book defer failures log context; no production release | branch `fix/price-interaction-resilience` commit `13642f1`; PR #352 → `develop`; full gates on disposable Postgres/Redis **70/70 files / 1213 tests**, typecheck/typecheck:scripts/lint/format:check/build/scan-secrets; Codex final audit **accept/high**; evidence `internal/PRICE-INTERACTION-INCIDENT-2026-12-27/`; production still `b869f45`; **chưa release production** |
 | 2026-12-27 | **T01 provenance fields + X01 static public archive implemented on develop** — populated `/price` and `/trades` carry Data fields, `/trades` lists are plain/no numbers/no bold; `/price` site specimen refreshed; X01 adds a separate static public archive (672 items, 26,061 sell-price days, 6 pulse days, 45 UTC days) reading generated JSON with no runtime API; read-only export command and operator docs | branch `feat/t01-x01-trust-archive` commits `0bd19c6` (T01) + `61e2d26` (X01); PR #351 to `develop`; typecheck, typecheck:scripts, lint 0 warnings/errors, format:check, build, secret scan, **68/68 files / 1188/1188 tests** on disposable Postgres 16 + Redis 7; browser QA default + sparse item + selector + null-side no-offer; Codex implementation audit **accept/medium**; evidence `internal/X01-PUBLIC-ARCHIVE-2026-12-27/`; W01 parked; **chưa release production** |
 | 2026-12-27 | **Release 1.12.0 shipped to production** — M01 Offer book on `/price`, M03 `/trades` (tenth command), Top.gg vote links + copy clarifications, backup/watchdog reliability; Codex release-gate audit adjust/high → fail-closed fix → accept/high | PR #343/#344/#345/#346; production `b869f45`, tag `v1.12.0`; deploy 06:14 UTC on `dee`, 4/4 healthy, restarts 0, errors 0, snapshot 40s, image 1.12.0, 10 commands incl `/trades`; merge-back PR #347 `e940715`; smoke HORDE `#idle-bots` `/help` + `/trades` + `/price Teak log` + `Sell & buy orders`; evidence `internal/RELEASE-1.12.0-2026-12-27/` and `DISCORD-TESTING.md` §15 |
