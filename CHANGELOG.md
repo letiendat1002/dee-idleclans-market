@@ -14,6 +14,8 @@ referenced here; it keeps its own history.
 
 ## [Unreleased]
 
+## [1.13.1] - 2026-12-30
+
 ### Fixed
 
 - The database backup now attempts the full dump, compression and verification pipeline up to three times (15s apart, each attempt including verification bounded by a five-minute timeout) and reports the last failed stage, so a transient corrupted gzip stream does not page the owner or leave the day without a dump.
