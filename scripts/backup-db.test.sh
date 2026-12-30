@@ -19,6 +19,16 @@ stubs="$work/bin"
 cat >"$stubs/docker" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"${STUB_DOCKER_LOG:?}"
+if [ -n "${STUB_DUMP_FAIL_TIMES:-}" ] && [[ "$*" == *"pg_dump"* ]] && [[ "$*" != *"price_daily"* ]]; then
+  count=0
+  [ -f "${STUB_DOCKER_FAIL_COUNT:?}" ] && read -r count <"${STUB_DOCKER_FAIL_COUNT}"
+  count=$((count + 1))
+  printf '%s\n' "$count" >"${STUB_DOCKER_FAIL_COUNT}"
+  if [ "$count" -le "$STUB_DUMP_FAIL_TIMES" ]; then
+    echo 'stub: pg_dump failed' >&2
+    exit 1
+  fi
+fi
 case "${STUB_DUMP_MODE:-ok}" in
   fail) echo 'stub: pg_dump failed' >&2; exit 1 ;;
 esac
@@ -40,7 +50,31 @@ cat >"$stubs/curl" <<'STUB'
 [ "${STUB_CURL_OK:-0}" = 1 ] || exit 22
 exit 0
 STUB
+cat >"$stubs/gzip" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"${STUB_GZIP_LOG:?}"
+if [ "${1:-}" = "-t" ]; then
+  case "${2:-}" in
+    *price_daily-*.sql.gz.part) exec "${REAL_GZIP:?}" "$@" ;;
+  esac
+  count=0
+  [ -f "${STUB_GZIP_T_COUNT:?}" ] && read -r count <"${STUB_GZIP_T_COUNT}"
+  count=$((count + 1))
+  printf '%s\n' "$count" >"${STUB_GZIP_T_COUNT}"
+  if [ "$count" -le "${STUB_GZIP_FAIL_VERIFY:-0}" ]; then
+    echo 'stub: gzip verification failed' >&2
+    exit 1
+  fi
+fi
+exec "${REAL_GZIP:?}" "$@"
+STUB
+cat >"$stubs/sleep" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"${STUB_SLEEP_LOG:?}"
+exit 0
+STUB
 chmod +x "$stubs"/*
+real_gzip=$(command -v gzip)
 
 failed=0
 note() {
@@ -57,6 +91,13 @@ run() {
     STUB_RCLONE_LOG="$work/rclone.log" \
     STUB_RCLONE_LSF="${STUB_RCLONE_LSF:-}" \
     STUB_RCLONE_LSF_FAIL="${STUB_RCLONE_LSF_FAIL:-}" \
+    REAL_GZIP="$real_gzip" \
+    STUB_GZIP_LOG="$work/gzip.log" \
+    STUB_GZIP_T_COUNT="$work/gzip-t.count" \
+    STUB_GZIP_FAIL_VERIFY="${STUB_GZIP_FAIL_VERIFY:-0}" \
+    STUB_SLEEP_LOG="$work/sleep.log" \
+    STUB_DOCKER_FAIL_COUNT="$work/docker.failcount" \
+    STUB_DUMP_FAIL_TIMES="${STUB_DUMP_FAIL_TIMES:-}" \
     bash "$root/scripts/backup-db.sh" >"$work/out" 2>&1
   code=$?
   set -e
@@ -65,6 +106,7 @@ run() {
 reset() {
   rm -rf "$work/backups" "$work/docker.log" "$work/rclone.log" "$work/out"
   mkdir -p "$work/backups"
+  rm -f "$work/gzip.log" "$work/gzip-t.count" "$work/sleep.log" "$work/docker.failcount"
 }
 
 today="$work/backups/idleclans-$(date +%F).sql.gz"
@@ -118,7 +160,7 @@ fi
 reset
 # A PATH built by hand: rclone may well be installed next to the real coreutils.
 mkdir -p "$work/bin-bare"
-for tool in bash mkdir date gzip mv ls tail xargs rm du; do
+for tool in bash mkdir date gzip mv ls tail xargs rm du cut timeout sleep; do
   ln -sf "$(command -v "$tool")" "$work/bin-bare/$tool"
 done
 cp "$stubs/docker" "$stubs/curl" "$work/bin-bare/"
@@ -186,7 +228,50 @@ if grep -q 'copy ' "$work/rclone.log"; then note "lsf failure: upload attempted"
 if grep -q 'delete ' "$work/rclone.log"; then note "lsf failure: retention ran"; fi
 grep -q 'refusing off-site' "$work/out" || note "lsf failure: no refusal log"
 
+# 15. A failed gzip verification is retried and the second attempt publishes.
+reset
+STUB_GZIP_FAIL_VERIFY=1 run
+if [ "$code" -ne 0 ]; then note "verify retry: exited $code"; fi
+if [ ! -e "$today" ]; then note "verify retry: no published dump"; fi
+t_calls=$(cat "$work/gzip-t.count" 2>/dev/null || echo 0)
+[ "$t_calls" -eq 2 ] || note "verify retry: gzip -t called $t_calls times, expected 2"
+s_calls=$(wc -l <"$work/sleep.log" 2>/dev/null || echo 0)
+[ "$s_calls" -eq 1 ] || note "verify retry: slept $s_calls times, expected 1"
+d_calls=$(grep -c 'pg_dump -U idleclans -d idleclans --no-owner' "$work/docker.log" || true)
+[ "$d_calls" -eq 2 ] || note "verify retry: ran $d_calls dumps, expected 2"
+
+# 16. Three failed verifications act as the bounded failure, not as success.
+reset
+STUB_GZIP_FAIL_VERIFY=3 run
+if [ "$code" -eq 0 ]; then note "verify exhausted: exited 0"; fi
+[ -e "$today" ] && note "verify exhausted: published $today"
+ls "$work"/backups/*.part >/dev/null 2>&1 && note "verify exhausted: left a .part"
+t_calls=$(cat "$work/gzip-t.count" 2>/dev/null || echo 0)
+[ "$t_calls" -eq 3 ] || note "verify exhausted: gzip -t called $t_calls times, expected 3"
+s_calls=$(wc -l <"$work/sleep.log" 2>/dev/null || echo 0)
+[ "$s_calls" -eq 2 ] || note "verify exhausted: slept $s_calls times, expected 2"
+grep -q 'backup failed after 3 attempts' "$work/out" || note "verify exhausted: no final failure reason"
+
+# 17. A failed dump is retried without verifying an empty stream.
+reset
+STUB_DUMP_FAIL_TIMES=1 run
+if [ "$code" -ne 0 ]; then note "dump retry: exited $code"; fi
+t_calls=$(cat "$work/gzip-t.count" 2>/dev/null || echo 0)
+[ "$t_calls" -eq 1 ] || note "dump retry: gzip -t called $t_calls times, expected 1"
+s_calls=$(wc -l <"$work/sleep.log" 2>/dev/null || echo 0)
+[ "$s_calls" -eq 1 ] || note "dump retry: slept $s_calls times, expected 1"
+grep -q 'attempt=1/3 stage=dump_or_compress failed' "$work/out" || note "dump retry: no dump failure log"
+
+# 18. A failed verification must not replace the previous daily dump.
+reset
+printf 'previous\n' | gzip >"$today"
+before=$(sha256sum "$today" | cut -d' ' -f1)
+STUB_GZIP_FAIL_VERIFY=3 run
+if [ "$code" -eq 0 ]; then note "previous preserved: exited 0"; fi
+after=$(sha256sum "$today" | cut -d' ' -f1)
+[ "$before" = "$after" ] || note "previous preserved: daily dump changed"
+
 if [ "$failed" -ne 0 ]; then
   exit 1
 fi
-echo "backup-db: 13 cases behaved"
+echo "backup-db: 17 cases behaved"

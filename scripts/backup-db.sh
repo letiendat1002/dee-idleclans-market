@@ -13,10 +13,19 @@ DB=${DB:-idleclans}
 DB_USER=${DB_USER:-idleclans}
 BACKUP_DIR=${BACKUP_DIR:-$HOME/backups/idleclans}
 KEEP=${KEEP:-7}
+BACKUP_ATTEMPTS=${BACKUP_ATTEMPTS:-3}
+RETRY_DELAY=${RETRY_DELAY:-15}
+ATTEMPT_TIMEOUT=${ATTEMPT_TIMEOUT:-300}
 
 STAMP=$(date +%F)
 OUT="$BACKUP_DIR/idleclans-$STAMP.sql.gz"
 TMP="$OUT.part"
+if [ "${1:-}" = "--dump-attempt" ]; then
+  TMP=${2:?missing dump target}
+  docker exec "$CONTAINER" pg_dump -U "$DB_USER" -d "$DB" --no-owner --no-privileges \
+    | gzip > "$TMP"
+  exit 0
+fi
 
 mkdir -p "$BACKUP_DIR"
 trap 'rm -f "$TMP"' EXIT
@@ -26,9 +35,28 @@ trap 'rm -f "$TMP"' EXIT
 # new day's file and is skipped once that object exists (see below). The host is
 # a server now; the old "first tick of an awake day" guard existed for a laptop
 # that suspended and silently lost the day's backup.
-docker exec "$CONTAINER" pg_dump -U "$DB_USER" -d "$DB" --no-owner --no-privileges \
-  | gzip > "$TMP"
-gzip -t "$TMP"
+attempt=1
+verified=0
+while [ "$attempt" -le "$BACKUP_ATTEMPTS" ]; do
+  rm -f -- "$TMP"
+  stage=dump_or_compress
+  if timeout --kill-after=15s "$ATTEMPT_TIMEOUT" bash "$0" --dump-attempt "$TMP"; then
+    stage=verify
+    if gzip -t "$TMP"; then
+      verified=1
+      break
+    fi
+  fi
+  printf '%s backup attempt=%s/%s stage=%s failed\n' "$(date -Is)" "$attempt" "$BACKUP_ATTEMPTS" "$stage" >&2
+  if [ "$attempt" -lt "$BACKUP_ATTEMPTS" ]; then
+    sleep "$RETRY_DELAY"
+  fi
+  attempt=$((attempt + 1))
+done
+if [ "$verified" -ne 1 ]; then
+  echo "$(date -Is) ERROR backup failed after $BACKUP_ATTEMPTS attempts" >&2
+  exit 1
+fi
 mv "$TMP" "$OUT"
 trap - EXIT
 

@@ -34,6 +34,23 @@ image_tag() { printf 'sha-%s' "${1:0:8}"; }
 
 log() { printf '%s %s\n' "$(date -Is)" "$*"; }
 
+release_image() { printf 'dee-idleclans-helper:%s' "$(image_tag "$1")"; }
+
+running_image() {
+  local service=$1 container
+  container=$(docker compose ps -q "$service" 2>/dev/null) || return 1
+  [ -n "$container" ] || return 1
+  docker inspect --format '{{.Config.Image}}' "$container" 2>/dev/null
+}
+
+images_match() {
+  local expected=$1 service actual
+  for service in $SERVICES; do
+    actual=$(running_image "$service") || return 1
+    [ "$actual" = "$expected" ] || { log "image mismatch for $service: expected $expected, got ${actual:-none}"; return 1; }
+  done
+}
+
 # A failed release is the one event somebody must see without reading the host.
 # The webhook lives in .env and is optional: without it the deploy behaves exactly
 # as before. Only failures post; a tag is pushed after this script succeeded, so
@@ -108,6 +125,11 @@ target=$(git rev-parse "origin/$BRANCH")
 current=$(cat "$SHA_FILE" 2>/dev/null || echo none)
 
 if [ "$target" = "$current" ] && [ "${ROLLBACK_DRILL:-0}" != 1 ]; then
+  expected_image=$(release_image "$target")
+  if ! images_match "$expected_image"; then
+    log "image drift: $BRANCH is at ${target:0:8} but the running stack is not $expected_image"
+    exit 1
+  fi
   log "nothing to deploy: $BRANCH is at ${target:0:8}"
   exit 0
 fi
@@ -164,6 +186,11 @@ swap_start=$(date +%s)
 # shellcheck disable=SC2086  # two services, word splitting is the point
 if docker compose up -d --wait $SERVICES; then
   downtime=$(( $(date +%s) - swap_start ))
+  expected_image=$(release_image "$target")
+  if ! images_match "$expected_image"; then
+    log "image gate failed: expected $expected_image"
+    rollback "the image gate failed"
+  fi
   # The healthcheck only proves the process is alive, and the bot tolerates a
   # failed migration (it logs and keeps polling), so a healthy container says
   # nothing about the schema. Ask the database itself before recording the

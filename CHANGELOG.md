@@ -14,6 +14,12 @@ referenced here; it keeps its own history.
 
 ## [Unreleased]
 
+### Fixed
+
+- The database backup now retries the full dump, compression and verification pipeline up to three times (15s apart, five-minute attempt limit) and reports a bounded failure reason, so a transient corrupted gzip stream does not page the owner or leave the day without a dump.
+- The deploy script now verifies that the running bot and collector containers match the release image derived from `.deployed-sha`; a mismatch refuses a silent `nothing to deploy` and rolls back a mismatched swap before recording or announcing the release. The production stack boot unit is tracked and derives `IMAGE_TAG` from `.deployed-sha` instead of falling back to the stale `:local` image.
+- Dependency updates: discord.js 14.29.0 and oxlint 1.99.0.
+
 ## [1.13.0] - 2026-12-27
 
 ### Added

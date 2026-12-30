@@ -17,8 +17,13 @@ stubs="$work/bin"
 
 cat >"$stubs/docker" <<'STUB'
 #!/usr/bin/env bash
+if [ "${1:-}" = inspect ]; then
+  printf '%s\n' "${STUB_RUNNING_IMAGE:-dee-idleclans-helper:local}"
+  exit 0
+fi
 if [ "${1:-}" = compose ]; then
   case "${2:-}" in
+    ps) if [ "${3:-}" = "-q" ]; then printf 'cid-%s\n' "${4:-}"; fi ;;
     build) if [ "${STUB_FAIL:-}" = build ]; then echo 'stub: build failed' >&2; exit 1; fi ;;
     up)    if [ "${STUB_FAIL:-}" = up ];    then echo 'stub: up failed' >&2;    exit 1; fi ;;
     exec)  printf '%s\n' "${STUB_SCHEMA:-}"; exit 0 ;;
@@ -63,6 +68,8 @@ origin="$work/origin"
 git init -q --bare "$origin"
 git -C "$stage" push -q "$origin" develop:refs/heads/develop develop:refs/heads/production
 git -C "$origin" symbolic-ref HEAD refs/heads/develop
+release_sha=$(git -C "$origin" rev-parse production)
+release_image="dee-idleclans-helper:sha-${release_sha:0:8}"
 
 status=0
 run_case() { # <name> <text the webhook must carry> [env assignment ...]
@@ -79,6 +86,7 @@ run_case() { # <name> <text the webhook must carry> [env assignment ...]
 
   set +e
   ( cd "$dir" && env PATH="$stubs:$PATH" TMPDIR="$work/tmp" REPO_DIR="$dir" STUB_CURL_LOG="$hook" \
+      STUB_RUNNING_IMAGE="${STUB_RUNNING_IMAGE:-$release_image}" \
       "$@" bash scripts/deploy.sh ) >"$out" 2>&1
   rc=$?
   set -e
@@ -106,6 +114,7 @@ run_case() { # <name> <text the webhook must carry> [env assignment ...]
 run_case build 'the build failed' STUB_FAIL=build
 run_case health 'the health gate failed' STUB_FAIL=up
 run_case schema 'the schema gate failed' STUB_SCHEMA=012_vault_deliveries
+run_case image 'the image gate failed' STUB_RUNNING_IMAGE=dee-idleclans-helper:sha-00000000
 
 # The rollback drill rebuilds the deployed release and swaps onto it. It must
 # end with the same version, post nothing, and refuse when origin has moved.
@@ -164,10 +173,11 @@ git clone -q "$origin" "$success_dir"
 printf 'DISCORD_TOKEN=stub\nDIH_UPDATES_WEBHOOK=https://example.invalid/hook\n' >"$success_dir/.env"
 : >"$success_hook"
 schema_name=$(basename "$(printf '%s\n' "$stage"/src/db/migrations/*.sql | sort | tail -1)" .sql)
+success_image="dee-idleclans-helper:sha-$(git -C "$origin" rev-parse production | cut -c1-8)"
 
 set +e
 ( cd "$success_dir" && env PATH="$stubs:$PATH" TMPDIR="$work/tmp" REPO_DIR="$success_dir" \
-    STUB_CURL_LOG="$success_hook" STUB_SCHEMA="$schema_name" bash scripts/deploy.sh ) \
+    STUB_CURL_LOG="$success_hook" STUB_SCHEMA="$schema_name" STUB_RUNNING_IMAGE="$success_image" bash scripts/deploy.sh ) \
   >"$work/success.log" 2>&1
 success_rc=$?
 set -e
@@ -190,6 +200,41 @@ elif [ "$(cat "$success_dir/.deployed-sha")" != "$(git -C "$origin" rev-parse pr
   status=1
 else
   echo 'ok   success: exited 0, posted start and live, release recorded'
+fi
+
+# target == current must not silently call a stale running image deployed.
+idle_dir="$work/idle-drift"
+idle_hook="$work/idle-drift.hook"
+git clone -q "$origin" "$idle_dir"
+printf 'DISCORD_TOKEN=stub\nDIH_UPDATES_WEBHOOK=https://example.invalid/hook\n' >"$idle_dir/.env"
+git -C "$origin" rev-parse production >"$idle_dir/.deployed-sha"
+: >"$idle_hook"
+set +e
+( cd "$idle_dir" && env PATH="$stubs:$PATH" TMPDIR="$work/tmp" REPO_DIR="$idle_dir" \
+    STUB_CURL_LOG="$idle_hook" STUB_RUNNING_IMAGE=dee-idleclans-helper:sha-00000000 \
+    bash scripts/deploy.sh ) >"$work/idle-drift.log" 2>&1
+idle_rc=$?
+set -e
+if [ "$idle_rc" -eq 0 ]; then
+  echo 'FAIL idle-drift: exited 0'
+  status=1
+elif ! grep -qF 'image drift' "$work/idle-drift.log"; then
+  echo 'FAIL idle-drift: no image drift log'
+  sed 's/^/    /' "$work/idle-drift.log" | tail -6
+  status=1
+elif [ -s "$idle_hook" ]; then
+  echo 'FAIL idle-drift: posted a notice'
+  status=1
+else
+  echo 'ok   idle-drift: refused when the running image disagreed'
+fi
+
+if grep -qF 'IMAGE_TAG="sha-' "$root/deploy/dee-idleclans-stack.service" &&
+   grep -qF 'cat /opt/apps/dee/dih/.deployed-sha' "$root/deploy/dee-idleclans-stack.service"; then
+  echo 'ok   stack-unit: derives IMAGE_TAG from .deployed-sha'
+else
+  echo 'FAIL stack-unit: boot unit can fall back to :local'
+  status=1
 fi
 
 [ "$status" -eq 0 ] || echo 'deploy paths: see the FAIL lines above'
