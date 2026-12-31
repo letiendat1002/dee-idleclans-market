@@ -15,7 +15,7 @@ const SUBSCRIPTION_COLUMNS =
 export interface InsightChannelDbRow {
   guild_id: string | number;
   channel_id: string | number;
-  created_by: string | number;
+  created_by: string | number | null;
   interval_min: string | number;
   max_cards_per_day: string | number;
   created_at: Date | string | null;
@@ -24,12 +24,12 @@ export interface InsightChannelDbRow {
 
 export class InsightSettingsRepository {
   /** Subscribe a channel to the insights of its guild. */
-  static async addChannel(guildId: string, channelId: string, userId: string): Promise<void> {
+  static async addChannel(guildId: string, channelId: string): Promise<void> {
     await query(
-      `INSERT INTO insight_channels (guild_id, channel_id, created_by)
-       VALUES ($1, $2, $3)
+      `INSERT INTO insight_channels (guild_id, channel_id)
+       VALUES ($1, $2)
        ON CONFLICT (guild_id, channel_id) DO NOTHING`,
-      [guildId, channelId, userId],
+      [guildId, channelId],
     );
   }
 

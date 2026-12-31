@@ -109,7 +109,7 @@ Trong Discord: gõ `/help`, `/price` (chọn "Teak log"), `/graph item` (chọn 
 - Token Discord đã từng bị lộ trong chat → nếu nghi ngờ thì **Reset Token** trên Discord Developer Portal. Không bao giờ paste token vào chat, code, hoặc commit.
 - Tailscale-only: không mở port nào ra WAN.
 - **Bật backup trước khi coi là xong**: DB không tái tạo được từ upstream. `scripts/backup-db.sh` +
-  systemd timer hourly (local; B2 upload once per day) + `RCLONE_REMOTE` (B2) theo hướng dẫn vận hành riêng của operator; không có bước này thì mọi thứ khác
+  systemd timer hourly (local; B2 upload once per day) + `RCLONE_REMOTE` (B2) theo hướng dẫn vận hành riêng của operator. Script mã hoá client-side bằng GPG nên **bắt buộc** đặt `BACKUP_GPG_RECIPIENT` (fingerprint/email của public key backup) và nạp **cả public key lẫn private key** vào keyring của service user: public key để mã hoá, private key để script giải mã và chạy `gzip -t` trên toàn bộ ciphertext trước khi công bố, và để restore drill chạy. Thiếu recipient, public key, private key hoặc `gpg` thì script từ chối/fail-closed. Không có bước này thì mọi thứ khác
   trên máy mới vẫn chỉ là một bản duy nhất.
 
 ## 7. Xuất archive công khai (X01)

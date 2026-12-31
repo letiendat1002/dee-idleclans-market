@@ -21,6 +21,9 @@ const { logger, safeReply, check, getById, resolve, search, latestQuote, latestS
   });
 
 vi.mock('../utils/logger.js', () => ({ createLogger: () => logger }));
+vi.mock('../services/PrivacyService.js', () => ({
+  PrivacyService: { hasConsent: vi.fn(async () => true) },
+}));
 vi.mock('../ui/reply.js', () => ({ safeReply }));
 import { ICONS } from '../ui/theme.js';
 vi.mock('../utils/RateLimiter.js', () => ({ rateLimiter: { check } }));

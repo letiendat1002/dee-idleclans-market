@@ -42,7 +42,7 @@ export const HOT_MAX_CARDS_PER_DAY = 12;
 export interface InsightChannel {
   guildId: string;
   channelId: string;
-  createdBy: string;
+  createdBy: string | null;
   intervalMin: number;
   maxCardsPerDay: number;
   createdAt: Date | null;
@@ -54,7 +54,7 @@ function toChannel(row: InsightChannelDbRow): InsightChannel {
   return {
     guildId: String(row.guild_id),
     channelId: String(row.channel_id),
-    createdBy: String(row.created_by),
+    createdBy: row.created_by === null ? null : String(row.created_by),
     intervalMin: Number(row.interval_min),
     maxCardsPerDay: Number(row.max_cards_per_day),
     createdAt: toNullableDate(row.created_at),
@@ -64,11 +64,7 @@ function toChannel(row: InsightChannelDbRow): InsightChannel {
 
 export class InsightSettings {
   /** Subscribe a channel, refusing a second channel of the same guild. */
-  static async addChannel(
-    guildId: string,
-    channelId: string,
-    userId: string,
-  ): Promise<InsightChannel> {
+  static async addChannel(guildId: string, channelId: string): Promise<InsightChannel> {
     const existing = await InsightSettings.listChannels(guildId);
     const known = existing.find((channel) => channel.channelId === channelId);
     if (known) return known;
@@ -81,14 +77,14 @@ export class InsightSettings {
       );
     }
 
-    await InsightSettingsRepository.addChannel(guildId, channelId, userId);
+    await InsightSettingsRepository.addChannel(guildId, channelId);
 
     const rows = (await InsightSettingsRepository.readChannel(guildId, channelId)).map(toChannel);
     return (
       rows[0] ?? {
         guildId,
         channelId,
-        createdBy: userId,
+        createdBy: null,
         intervalMin: DEFAULT_INTERVAL_MIN,
         maxCardsPerDay: DEFAULT_MAX_CARDS_PER_DAY,
         createdAt: null,

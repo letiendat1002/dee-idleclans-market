@@ -5,7 +5,9 @@
  * Two tables, one owner. `vault_channels` is one row per (guild, channel,
  * clan) that asked for the vault of a clan; `vault_events` is the dedupe
  * table of the clan log, one row per entry the game published, keyed by a
- * hash of the member, the message and the moment.
+ * hash of the member, the message and the moment. The table keeps only the
+ * non-identifying facts (kind, item, quantity, tiers, moment); the member name
+ * and the raw line are read from the live log when a post is built.
  *
  * The dedupe table is per clan and not per channel: one fetch of a clan log
  * serves every channel that follows that clan, and the same entry the game
@@ -40,7 +42,6 @@ export interface VaultSubscription {
   guildId: string;
   channelId: string;
   clanName: string;
-  createdBy: string;
   createdAt: Date;
   lastPostedAt: Date | null;
 }
@@ -51,6 +52,18 @@ export interface VaultEvent {
   eventKey: string;
   memberUsername: string;
   message: string;
+  kind: VaultEventKind;
+  itemName: string;
+  quantity: number;
+  fromTier: number | null;
+  toTier: number | null;
+  happenedAt: Date;
+}
+
+/** One stored event of the vault: the non-identifying facts kept in the database. */
+export interface VaultStoredEvent {
+  clanName: string;
+  eventKey: string;
   kind: VaultEventKind;
   itemName: string;
   quantity: number;
@@ -116,25 +129,21 @@ function toSubscription(row: VaultChannelDbRow): VaultSubscription {
     guildId: String(row.guild_id),
     channelId: String(row.channel_id),
     clanName: row.clan_name,
-    createdBy: String(row.created_by),
     createdAt: toDate(row.created_at),
     lastPostedAt: row.last_post_at ? toDate(row.last_post_at) : null,
   };
 }
 
-/** Turn a stored row into the event the callers use. */
-function toEvent(row: VaultEventDbRow): VaultEvent {
-  const tiers = parseVaultTiers(row.message ?? '');
+/** Turn a stored row into the non-identifying event the callers use. */
+function toStoredEvent(row: VaultEventDbRow): VaultStoredEvent {
   return {
     clanName: row.clan_name,
     eventKey: row.event_key,
-    memberUsername: row.member_username,
-    message: row.message,
     kind: row.kind as VaultEventKind,
     itemName: row.item_name ?? '',
     quantity: row.quantity ?? 0,
-    fromTier: tiers.fromTier,
-    toTier: tiers.toTier,
+    fromTier: row.from_tier,
+    toTier: row.to_tier,
     happenedAt: toDate(row.happened_at),
   };
 }
@@ -205,15 +214,35 @@ export function parseVaultLine(message: string, memberUsername: string): ParsedV
  * Whether a line the parser could not read still looks like a vault line.
  *
  * A line about the vault that the bot cannot read is a gap in the parser and
- * not a line to drop: it is logged with its raw text.
+ * not a line to drop: it is logged with its length, never its raw text.
  */
 export function looksLikeVaultLine(message: string): boolean {
   return /\b(added|withdrew|moved)\b/.test(message ?? '');
 }
 
-/** The key of an entry: the same member, message and moment are the same entry. */
-export function eventKey(memberUsername: string, message: string, timestamp: string): string {
-  return createHash('sha256').update(`${memberUsername}|${message}|${timestamp}`).digest('hex');
+/** The key of an entry: a hash of the non-identifying facts and moment. */
+export function eventKey(
+  clanName: string,
+  kind: VaultEventKind,
+  itemName: string,
+  quantity: number,
+  fromTier: number | null,
+  toTier: number | null,
+  happenedAt: Date,
+): string {
+  return createHash('sha256')
+    .update(
+      [
+        clanName,
+        kind,
+        itemName,
+        String(quantity),
+        fromTier === null ? '' : String(fromTier),
+        toTier === null ? '' : String(toTier),
+        happenedAt.toISOString(),
+      ].join('|'),
+    )
+    .digest('hex');
 }
 
 /** Read one entry of the clan log, or null when it is not a vault entry. */
@@ -228,7 +257,15 @@ function toParsedEvent(clanName: string, entry: ClanLogEntry): VaultEvent | null
 
   return {
     clanName,
-    eventKey: eventKey(memberUsername, message, entry?.timestamp ?? ''),
+    eventKey: eventKey(
+      clanName,
+      parsed.kind,
+      parsed.itemName,
+      parsed.quantity,
+      parsed.fromTier,
+      parsed.toTier,
+      happenedAt,
+    ),
     memberUsername,
     message,
     kind: parsed.kind,
@@ -252,7 +289,6 @@ export class VaultLog {
     guildId: string,
     channelId: string,
     clanName: string,
-    userId: string,
   ): Promise<VaultSubscription> {
     const existing = await VaultLog.listSubscriptions(guildId);
 
@@ -268,7 +304,7 @@ export class VaultLog {
       );
     }
 
-    await VaultRepository.addChannel(guildId, channelId, clanName, userId);
+    await VaultRepository.addChannel(guildId, channelId, clanName);
 
     const rows = (await VaultRepository.readSubscription(guildId, channelId, clanName)).map(
       toSubscription,
@@ -278,7 +314,6 @@ export class VaultLog {
         guildId,
         channelId,
         clanName,
-        createdBy: userId,
         createdAt: new Date(),
         lastPostedAt: null,
       }
@@ -332,19 +367,8 @@ export class VaultLog {
     return rows.map(toSubscription);
   }
 
-  /**
-   * Record the entries of a clan log that nobody posted yet.
-   *
-   * The entries older than `since` are left out: a channel that subscribes
-   * today does not receive the fourteen days the game still keeps. The rows
-   * that are already in the table are left out as well, so only the entries
-   * that are genuinely new come back.
-   */
-  static async recordNewEvents(
-    clanName: string,
-    entries: ClanLogEntry[],
-    since: Date,
-  ): Promise<VaultEvent[]> {
+  /** Parse one fetched clan log into the events the vault understands, oldest first. */
+  static parseClanLog(clanName: string, entries: ClanLogEntry[]): VaultEvent[] {
     const events: VaultEvent[] = [];
 
     for (const entry of entries ?? []) {
@@ -353,33 +377,65 @@ export class VaultLog {
         if (looksLikeVaultLine(entry?.message ?? '')) {
           logger.warn('clan vault line not understood', {
             clanName,
-            message: entry?.message ?? '',
+            messageLength: (entry?.message ?? '').length,
           });
         }
         continue;
       }
-      if (event.happenedAt.getTime() < since.getTime()) continue;
       events.push(event);
     }
 
+    return events.sort((left, right) => left.happenedAt.getTime() - right.happenedAt.getTime());
+  }
+
+  /**
+   * Record the entries of a clan log that nobody posted yet.
+   *
+   * Only the non-identifying facts are persisted; the member name and the raw
+   * message of the live log build the post and are never stored. Entries older
+   * than `since` are left out, as are entries already in the table. The return
+   * value holds the parsed live events of the inserted rows.
+   */
+  static async recordEvents(
+    clanName: string,
+    liveEvents: VaultEvent[],
+    since: Date,
+  ): Promise<VaultEvent[]> {
+    const events = liveEvents.filter((event) => event.happenedAt.getTime() >= since.getTime());
     if (events.length === 0) return [];
 
+    const byKey = new Map(events.map((event) => [event.eventKey, event]));
     const rows = await VaultRepository.insertEvents(
       clanName,
       events.map((event) => ({
         eventKey: event.eventKey,
-        memberUsername: event.memberUsername,
-        message: event.message,
         kind: event.kind,
         itemName: event.itemName,
         quantity: event.quantity,
+        fromTier: event.fromTier,
+        toTier: event.toTier,
         happenedAt: event.happenedAt,
       })),
     );
 
     return rows
-      .map(toEvent)
+      .map((row) => byKey.get(row.event_key))
+      .filter((event): event is VaultEvent => event !== undefined)
       .sort((left, right) => left.happenedAt.getTime() - right.happenedAt.getTime());
+  }
+
+  /**
+   * Record the entries of a clan log that nobody posted yet.
+   *
+   * The parsed events carry the live member name and raw message for display;
+   * the table keeps only the non-identifying columns and the event key.
+   */
+  static async recordNewEvents(
+    clanName: string,
+    entries: ClanLogEntry[],
+    since: Date,
+  ): Promise<VaultEvent[]> {
+    return VaultLog.recordEvents(clanName, VaultLog.parseClanLog(clanName, entries), since);
   }
 
   /**
@@ -392,14 +448,17 @@ export class VaultLog {
   /**
    * The newest entries of one clan, oldest first, at most `limit`.
    *
-   * Discord answers `/vault recent` from the dedupe table instead of the live
-   * log: it is the same rows the posts were built from, and it needs no call
-   * to the game.
+   * `/vault recent` reads the live game clan log for the line text, so the
+   * stored rows never need the member name or raw message.
    */
-  static async recentFor(clanName: string, limit: number): Promise<VaultEvent[]> {
-    const rows = await VaultRepository.recentEvents(clanName, limit);
-
-    return rows.map(toEvent).reverse();
+  static recentFromLog(clanName: string, entries: ClanLogEntry[], limit: number): VaultEvent[] {
+    return VaultLog.parseClanLog(clanName, entries)
+      .sort((left, right) => {
+        const byTime = right.happenedAt.getTime() - left.happenedAt.getTime();
+        return byTime !== 0 ? byTime : right.eventKey.localeCompare(left.eventKey);
+      })
+      .slice(0, Math.max(0, limit))
+      .reverse();
   }
 
   /**
@@ -410,10 +469,8 @@ export class VaultLog {
    * holds and the caller labels the block with it.
    */
   static async rollup(clanName: string): Promise<VaultRollup> {
-    // Measured 2026-11-28: production held 49 rows / 9 KB for the only clan, and
-    // tiers live in the message text rather than in columns, so a SQL GROUP BY
-    // would need a migration to buy nothing. Revisit with tier columns if a clan
-    // ever holds thousands of rows.
+    // Stored rows hold the tier columns; the caps and ordering are applied
+    // here so the embed stays a single query.
     const rows = await VaultRepository.rollupRows(clanName);
     if (rows.length === 0) return { since: null, tiers: [] };
 
@@ -426,7 +483,8 @@ export class VaultLog {
     };
 
     for (const row of rows) {
-      const { fromTier, toTier } = parseVaultTiers(row.message ?? '');
+      const fromTier = row.from_tier;
+      const toTier = row.to_tier;
       const quantity = row.quantity ?? 0;
       const itemName = row.item_name ?? '';
 
@@ -470,10 +528,10 @@ export class VaultLog {
     clanName: string,
     channelId: string,
     since: Date,
-  ): Promise<VaultEvent[]> {
+  ): Promise<VaultStoredEvent[]> {
     const rows = await VaultRepository.undeliveredFor(clanName, since, channelId);
 
-    return rows.map(toEvent);
+    return rows.map(toStoredEvent);
   }
 
   /**

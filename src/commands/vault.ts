@@ -36,6 +36,7 @@ import { selfAvatar, COLORS, ICONS, brandAuthor, formatUtcDateTime } from '../ui
 import { VaultLog, MAX_VAULT_CHANNELS_PER_GUILD } from '../services/VaultLog.js';
 import { getClanLogs } from '../services/IdleClansApi.js';
 import { vaultBody, vaultFooter, vaultRollupLines, vaultWindow } from '../jobs/VaultNotifier.js';
+import { requirePrivacyConsent } from './privacyGate.js';
 
 const logger = createLogger('VAULT');
 
@@ -44,6 +45,9 @@ const MAX_CHANNELS = MAX_VAULT_CHANNELS_PER_GUILD;
 
 /** The most entries one card prints, the same cap the feed uses. */
 const MAX_ENTRIES = 30;
+
+/** The upstream clan-log cap: `/vault recent` fetches the window and picks the newest entries. */
+const CLAN_LOG_FETCH_LIMIT = 500;
 
 export const builder = new SlashCommandBuilder()
   .setName('vault')
@@ -165,7 +169,7 @@ async function handleAdd(interaction: ChatInputCommandInteraction, guild: Guild)
     return;
   }
 
-  await VaultLog.subscribe(guild.id, option.id, clan, interaction.user.id);
+  await VaultLog.subscribe(guild.id, option.id, clan);
 
   const avatarUrl = selfAvatar(interaction);
   const embed = new EmbedBuilder()
@@ -270,7 +274,8 @@ async function handleRecent(interaction: ChatInputCommandInteraction): Promise<v
     return;
   }
 
-  const events = await VaultLog.recentFor(clan, limit);
+  const entries = await getClanLogs(clan, CLAN_LOG_FETCH_LIMIT);
+  const events = VaultLog.recentFromLog(clan, entries, limit);
   const rollup = await VaultLog.rollup(clan);
   const rollupLines = vaultRollupLines(rollup);
   const avatarUrl = selfAvatar(interaction);
@@ -310,6 +315,9 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
     if (await answerRefusal(interaction, err)) return;
     throw err;
   }
+  if (interaction.options.getSubcommand() === 'add') {
+    if (!(await requirePrivacyConsent(interaction, 'vault', 'vault'))) return;
+  }
 
   try {
     const subcommand = interaction.options.getSubcommand();
@@ -325,7 +333,7 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
     }
   } catch (err) {
     if (err instanceof DeeError) {
-      logger.warn('/vault refused', { userId, error: err.message });
+      logger.warn('/vault refused', { userId, error: err });
       await interaction.editReply({ content: err.message });
       return;
     }

@@ -44,6 +44,7 @@ import {
 import { InsightStore } from '../services/InsightStore.js';
 import { ItemCatalogue } from '../services/ItemCatalogue.js';
 import { respondWithItemChoices } from './itemChoices.js';
+import { requirePrivacyConsent } from './privacyGate.js';
 import { choose } from '../domain/insight/select.js';
 import { renderHot, renderPublic } from '../ui/insightCard.js';
 import { lastCompletedDay, type ScannedFinding } from '../domain/insight/scan.js';
@@ -163,7 +164,7 @@ async function handleAdd(interaction: ChatInputCommandInteraction, guild: Guild)
   const off = existing.find((row) => cannotPost(row.channelId, guild));
   if (off) await InsightSettings.removeChannel(guild.id, off.channelId);
 
-  const channel = await InsightSettings.addChannel(guild.id, option.id, interaction.user.id);
+  const channel = await InsightSettings.addChannel(guild.id, option.id);
 
   const avatarUrl = selfAvatar(interaction);
   const embed = new EmbedBuilder()
@@ -373,6 +374,9 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
   try {
     await rateLimiter.check(userId, 'insight');
     const subcommand = interaction.options.getSubcommand();
+    if (subcommand === 'add') {
+      if (!(await requirePrivacyConsent(interaction, 'insight', 'insight'))) return;
+    }
 
     if (subcommand === 'add') {
       await handleAdd(interaction, guild);
@@ -387,7 +391,7 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
     }
   } catch (err) {
     if (err instanceof DeeError) {
-      logger.warn('/insight refused', { userId, error: err.message });
+      logger.warn('/insight refused', { userId, error: err });
       await interaction.editReply({ content: err.message });
       return;
     }

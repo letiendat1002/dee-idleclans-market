@@ -11,7 +11,7 @@ import { DigestSettings, MAX_CHANNELS_PER_GUILD } from './DigestSettings.js';
 interface ChannelRow {
   guild_id: string;
   channel_id: string;
-  created_by: string;
+  created_by: string | null;
   created_at: Date;
   last_sent_at: Date | null;
 }
@@ -40,7 +40,7 @@ const SENT_AT = new Date('2026-11-15T12:00:00Z');
 function stubPool(): void {
   queryMock.mockImplementation(async (sql: string, params: unknown[] = []) => {
     if (sql.includes('INSERT INTO digest_channels')) {
-      const [guildId, channelId, userId] = params as string[];
+      const [guildId, channelId] = params as string[];
       const known = channelRows.some(
         (row) => row.guild_id === guildId && row.channel_id === channelId,
       );
@@ -48,7 +48,7 @@ function stubPool(): void {
         channelRows.push({
           guild_id: guildId,
           channel_id: channelId,
-          created_by: userId,
+          created_by: null,
           created_at: CREATED_AT,
           last_sent_at: null,
         });
@@ -155,29 +155,29 @@ beforeEach(() => {
 
 describe('DigestSettings.addChannel', () => {
   it('adds one row when the same channel is added twice', async () => {
-    await DigestSettings.addChannel('guild-1', 'channel-1', 'user-1');
-    await DigestSettings.addChannel('guild-1', 'channel-1', 'user-2');
+    await DigestSettings.addChannel('guild-1', 'channel-1');
+    await DigestSettings.addChannel('guild-1', 'channel-1');
 
     expect(channelRows).toHaveLength(1);
-    expect(channelRows[0].created_by).toBe('user-1');
+    expect(channelRows[0].created_by).toBeNull();
   });
 
   it('writes the subscription with a conflict that never duplicates a row', async () => {
-    await DigestSettings.addChannel('guild-1', 'channel-1', 'user-1');
+    await DigestSettings.addChannel('guild-1', 'channel-1');
 
     const insert = sqlCalls().find((call) => call.sql.includes('INSERT INTO digest_channels'));
     expect(insert?.sql).toContain('ON CONFLICT (guild_id, channel_id) DO NOTHING');
-    expect(insert?.params).toEqual(['guild-1', 'channel-1', 'user-1']);
+    expect(insert?.params).toEqual(['guild-1', 'channel-1']);
   });
 
   it('refuses a second channel with a message that names the cap', async () => {
     for (let index = 0; index < MAX_CHANNELS_PER_GUILD; index += 1) {
-      await DigestSettings.addChannel('guild-1', `channel-${index}`, 'user-1');
+      await DigestSettings.addChannel('guild-1', `channel-${index}`);
     }
 
     let failure: unknown;
     try {
-      await DigestSettings.addChannel('guild-1', 'channel-extra', 'user-1');
+      await DigestSettings.addChannel('guild-1', 'channel-extra');
     } catch (err) {
       failure = err;
     }
@@ -191,10 +191,10 @@ describe('DigestSettings.addChannel', () => {
 
   it('accepts a channel that is already subscribed when the guild is at the cap', async () => {
     for (let index = 0; index < MAX_CHANNELS_PER_GUILD; index += 1) {
-      await DigestSettings.addChannel('guild-1', `channel-${index}`, 'user-1');
+      await DigestSettings.addChannel('guild-1', `channel-${index}`);
     }
 
-    const row = await DigestSettings.addChannel('guild-1', 'channel-0', 'user-1');
+    const row = await DigestSettings.addChannel('guild-1', 'channel-0');
 
     expect(row.channelId).toBe('channel-0');
     expect(channelRows).toHaveLength(MAX_CHANNELS_PER_GUILD);
@@ -202,10 +202,10 @@ describe('DigestSettings.addChannel', () => {
 
   it('counts the channels of the guild alone', async () => {
     for (let index = 0; index < MAX_CHANNELS_PER_GUILD; index += 1) {
-      await DigestSettings.addChannel('guild-1', `channel-${index}`, 'user-1');
+      await DigestSettings.addChannel('guild-1', `channel-${index}`);
     }
 
-    await DigestSettings.addChannel('guild-2', 'channel-other', 'user-1');
+    await DigestSettings.addChannel('guild-2', 'channel-other');
 
     expect(channelRows).toHaveLength(MAX_CHANNELS_PER_GUILD + 1);
   });
@@ -239,8 +239,8 @@ describe('DigestSettings.removeChannel', () => {
   });
 
   it('keeps the row of another guild that shares the channel id', async () => {
-    await DigestSettings.addChannel('guild-1', 'channel-a', 'user-1');
-    await DigestSettings.addChannel('guild-2', 'channel-a', 'user-1');
+    await DigestSettings.addChannel('guild-1', 'channel-a');
+    await DigestSettings.addChannel('guild-2', 'channel-a');
 
     await DigestSettings.removeChannel('guild-1', 'channel-a');
 
@@ -248,8 +248,8 @@ describe('DigestSettings.removeChannel', () => {
   });
 
   it('removes every row of a deleted channel', async () => {
-    await DigestSettings.addChannel('guild-1', 'channel-a', 'user-1');
-    await DigestSettings.addChannel('guild-2', 'channel-a', 'user-1');
+    await DigestSettings.addChannel('guild-1', 'channel-a');
+    await DigestSettings.addChannel('guild-2', 'channel-a');
 
     const removed = await DigestSettings.removeChannelById('channel-a');
 
@@ -307,7 +307,7 @@ describe('DigestSettings.interval', () => {
 
 describe('DigestSettings.listChannels', () => {
   it('returns the channels of the guild with the moment of the last send', async () => {
-    await DigestSettings.addChannel('guild-1', 'channel-a', 'user-1');
+    await DigestSettings.addChannel('guild-1', 'channel-a');
     await DigestSettings.markSent('guild-1', 'channel-a');
 
     const rows = await DigestSettings.listChannels('guild-1');
@@ -319,8 +319,8 @@ describe('DigestSettings.listChannels', () => {
 
   it('carries the cadence of the guild into the subscriptions', async () => {
     await DigestSettings.setIntervalMinutes('guild-1', 30);
-    await DigestSettings.addChannel('guild-1', 'channel-a', 'user-1');
-    await DigestSettings.addChannel('guild-2', 'channel-b', 'user-1');
+    await DigestSettings.addChannel('guild-1', 'channel-a');
+    await DigestSettings.addChannel('guild-2', 'channel-b');
 
     const subscriptions = await DigestSettings.listSubscriptions();
 
@@ -333,7 +333,7 @@ describe('DigestSettings.listChannels', () => {
 describe('DigestSettings.removeChannel cleanup', () => {
   it('drops the guild cadence and digest cooldowns when the last channel goes', async () => {
     await DigestSettings.setIntervalMinutes('guild-1', 30);
-    await DigestSettings.addChannel('guild-1', 'channel-a', 'user-1');
+    await DigestSettings.addChannel('guild-1', 'channel-a');
     cooldownRows.push({ guild_id: 'guild-1', item_id: 1, direction: 'below' });
 
     await DigestSettings.removeChannel('guild-1', 'channel-a');

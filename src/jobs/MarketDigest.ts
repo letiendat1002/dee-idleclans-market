@@ -83,7 +83,7 @@ async function safeAverages(itemId: number): Promise<PriceAverages | null> {
   try {
     return await getPriceAveragesCached(itemId);
   } catch (error) {
-    logger.warn('trade averages unavailable', { itemId, error: String(error) });
+    logger.warn('trade averages unavailable', { itemId, error });
     return null;
   }
 }

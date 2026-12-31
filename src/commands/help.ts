@@ -114,6 +114,7 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
             `[Source on GitHub](${SOURCE_URL})`,
             `[Vote on Top.gg](${TOPGG_URL})`,
             `[Support on Ko-fi](${SPONSOR_URL})`,
+            '`/privacy` — what the bot stores about you and how to delete it',
             '',
             `[Privacy](${POLICY_URL}/privacy.html) · [Terms](${POLICY_URL}/terms.html)`,
           ].join('\n'),
@@ -124,7 +125,7 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
       // one plain line.
       .setFooter({
         text:
-          'Made by HRDDee · 5 uses per minute per command (except /help) · digest, insights and vault post publicly' +
+          'Unofficial · Made by HRDDee · 5 uses per minute per command (except /help) · digest, insights and vault post publicly' +
           catalogueLine(),
       });
 

@@ -28,7 +28,7 @@ Idle Clans API over outbound HTTPS only.
                              │ (4 GiB)      │   │ (256 MB)     │
                              └──────────────┘   └──────────────┘
 
-   systemd timer hourly ─▶ scripts/backup-db.sh ─▶ 7 dumps + monthly archive ─▶ rclone ──https──▶ B2
+   systemd timer hourly ─▶ scripts/backup-db.sh ─▶ 7 days of local dumps + monthly archive ─▶ rclone ──https──▶ B2
 ```
 
 Why the database moved into the stack: on this host Docker is served by a
@@ -41,16 +41,29 @@ Everything is `restart: unless-stopped`; Docker is the supervisor, there is no
 systemd unit and no process manager inside the container.
 
 One thing does leave the host: an hourly systemd timer runs `scripts/backup-db.sh`,
-which dumps the database locally so the newest local dump is at most an hour old.
-It uploads the monthly `price_daily` archive and the first successful daily dump
-of each UTC day to a private Backblaze B2 bucket through `rclone`. The local file
-is named after the UTC day and rewritten hourly; the B2 copy is uploaded only once
+which dumps the database and streams it through gzip and GPG for the configured
+recipient (`BACKUP_GPG_RECIPIENT`) before writing a local encrypted dump, so the
+newest local dump is at most an hour old and plaintext never touches disk. It
+uploads the monthly `price_daily` archive and the first successful daily dump
+of each UTC day, both encrypted, to a private Backblaze B2 bucket through `rclone`.
+The local file is named after the UTC day with a `.sql.gz.gpg` suffix and rewritten hourly; the B2 copy is uploaded only once
 per UTC day (later ticks skip an existing object, retrying if that upload failed),
-so hourly hidden versions cannot fill the free B2 cap. A failed listing is refused rather than
+so hourly hidden versions cannot fill the free B2 cap. After pruning, `rclone backend cleanup-hidden` removes old hidden versions in the daily folder and legacy plaintext daily dumps are deleted, so the off-site window is real. The monthly archive lives in the bucket root and is not touched. A failed listing is refused rather than
 treated as an empty bucket. Off-site data is at most 24
 hours old, while local data is at most one hour. That is the only outbound
 dependency besides Discord and the API, and the only copy of the data that survives
 a dead disk.
+
+The monthly archive is a table-only dump of `price_daily` (`item_id`, `day`, ask/bid OHLC and
+sample counts); it contains no Discord ID, alert, consent or other personal-data table, so it
+is retained for long-term price restore and excluded from erasure and backup-expiry cleanup.
+The daily dumps are the personal-data backups. Local and off-site pruning runs after each
+successful hourly run: an older copy can survive a failed run until the next success, and the
+off-site window is 3 days because the prune and hidden-version cleanup always target `daily`.
+
+The backup script fails closed when the recipient, public or private key, or `gpg` is
+unavailable; it decrypts the fresh ciphertext and runs `gzip -t` before publishing. The
+private key stays in the operator's GPG keyring and is never stored in this repository.
 
 There is no chart renderer call any more. `/graph` used to POST a Chart.js config to
 `quickchart.io`; since 2026-11-22 the picture is drawn in-process by
@@ -239,8 +252,8 @@ long-term record:
 - **Durability.** Postgres lives in the `postgres_data` volume, so a container
   rebuild keeps the data and a dead disk takes it. Neither tier is re-fetchable
   from upstream (the API serves the current market, not the past), so the tiers
-  are backed up, not regenerated: 7 local dumps + the monthly archive on disk,
-  and the same two files on B2 with 30 days of dailies kept remotely.
+  are backed up, not regenerated: 7 days of local dumps + the monthly archive on disk,
+  and the same two files on B2 with 3 days of dailies kept remotely; hidden daily versions are purged.
 
 ```
   upstream ──2 min──▶ price_snapshots ──▶ prune (daily, after rollup)
@@ -374,7 +387,7 @@ Host: 8-core i5-1135G7, 30 GiB RAM (21 GiB available), 446 GB free on `/`.
 | postgres | 357 MiB | 4 GiB | 11× |
 | redis | 40 MiB | 256 MiB | 6× |
 | database | measured in `ROADMAP.md` §2 (rows, size, free space); ~2.1 GB at the 30-day raw ceiling | — | raw tier capped at 30 days (~13.6 M rows); `price_daily` adds ~40 MB/year and is never pruned |
-| off-host copy | 274 MB on B2 in the steady state | 10 GB free tier | ~7.9 MB/day × 30 + a 30 KB archive/month; inside the free tier with ~35× headroom |
+| off-host copy | ~24 MB on B2 in steady state | 10 GB free tier | ~7.9 MB/day × 3 + a 30 KB archive/month; inside the free tier with ample headroom |
 | hot query (latest quote) | 0.087 ms | — | index scan, constant time |
 
 Two guilds (measured), ~452 k snapshots/day, one message send at most per second. The bot is

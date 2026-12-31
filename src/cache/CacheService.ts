@@ -65,7 +65,7 @@ export const redis = new Redis(process.env.REDIS_URL ?? 'redis://localhost:6379'
   connectTimeout: 2000,
 });
 
-redis.on('error', (err) => logger.warn('Redis unavailable (fail-open)', { message: err.message }));
+redis.on('error', (err) => logger.warn('Redis unavailable (fail-open)', { error: err }));
 redis.on('connect', () => logger.info('Redis connected'));
 
 /**
@@ -93,7 +93,7 @@ export class CacheService {
     try {
       await redis.setex(key, ttlSeconds, JSON.stringify(value));
     } catch (err) {
-      logger.warn(`Failed to set cache key ${key}`, { error: (err as Error).message });
+      logger.warn(`Failed to set cache key ${key}`, { error: err });
     }
   }
 
@@ -101,7 +101,7 @@ export class CacheService {
     try {
       await redis.del(key);
     } catch (err) {
-      logger.warn(`Failed to delete cache key ${key}`, { error: (err as Error).message });
+      logger.warn(`Failed to delete cache key ${key}`, { error: err });
     }
   }
 
@@ -110,7 +110,7 @@ export class CacheService {
     try {
       await redis.del(key);
     } catch (err) {
-      logger.warn(`Failed to delete cache key ${key}`, { error: (err as Error).message });
+      logger.warn(`Failed to delete cache key ${key}`, { error: err });
       throw err;
     }
   }
@@ -152,7 +152,7 @@ export class CacheService {
 
       return { allowed: true, remaining };
     } catch (err) {
-      logger.warn('Rate limit check failed, allowing request', { error: (err as Error).message });
+      logger.warn('Rate limit check failed, allowing request', { error: err });
       return { allowed: true, remaining: maxRequests };
     }
   }

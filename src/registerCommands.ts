@@ -10,6 +10,7 @@ import { builder as digestBuilder } from './commands/digest.js';
 import { builder as insightBuilder } from './commands/insight.js';
 import { builder as vaultBuilder } from './commands/vault.js';
 import { builder as helpBuilder } from './commands/help.js';
+import { builder as privacyBuilder } from './commands/privacy.js';
 import { createLogger } from './utils/logger.js';
 
 dotenv.config();
@@ -30,6 +31,7 @@ const commands = [
   insightBuilder,
   vaultBuilder,
   helpBuilder,
+  privacyBuilder,
 ].map((b) => b.toJSON());
 
 /**

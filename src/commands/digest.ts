@@ -40,6 +40,7 @@ import {
   formatUtcDateTime,
 } from '../ui/theme.js';
 import { DigestSettings, MAX_CHANNELS_PER_GUILD } from '../services/DigestSettings.js';
+import { requirePrivacyConsent } from './privacyGate.js';
 
 const logger = createLogger('DIGEST');
 
@@ -133,7 +134,7 @@ async function handleAdd(interaction: ChatInputCommandInteraction, guild: Guild)
     return;
   }
 
-  await DigestSettings.addChannel(guild.id, option.id, interaction.user.id);
+  await DigestSettings.addChannel(guild.id, option.id);
   const interval = await DigestSettings.readIntervalMinutes(guild.id);
 
   const avatarUrl = selfAvatar(interaction);
@@ -251,6 +252,9 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
     if (await answerRefusal(interaction, err)) return;
     throw err;
   }
+  if (interaction.options.getSubcommand() === 'add') {
+    if (!(await requirePrivacyConsent(interaction, 'digest', 'digest'))) return;
+  }
 
   try {
     const subcommand = interaction.options.getSubcommand();
@@ -266,7 +270,7 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
     }
   } catch (err) {
     if (err instanceof DeeError) {
-      logger.warn('/digest refused', { userId, error: err.message });
+      logger.warn('/digest refused', { userId, error: err });
       await interaction.editReply({ content: err.message });
       return;
     }

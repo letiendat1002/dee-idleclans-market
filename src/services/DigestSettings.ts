@@ -43,7 +43,7 @@ export const DEFAULT_INTERVAL_MIN = 60;
 export interface DigestChannel {
   guildId: string;
   channelId: string;
-  createdBy: string;
+  createdBy: string | null;
   createdAt: Date | null;
   lastSentAt: Date | null;
 }
@@ -58,7 +58,7 @@ function toChannel(row: DigestChannelDbRow): DigestChannel {
   return {
     guildId: String(row.guild_id),
     channelId: String(row.channel_id),
-    createdBy: String(row.created_by),
+    createdBy: row.created_by === null ? null : String(row.created_by),
     createdAt: toNullableDate(row.created_at),
     lastSentAt: toNullableDate(row.last_sent_at),
   };
@@ -73,11 +73,7 @@ export class DigestSettings {
    * `MAX_CHANNELS_PER_GUILD` channel; the second is refused with a message
    * the caller can show, never swallowed.
    */
-  static async addChannel(
-    guildId: string,
-    channelId: string,
-    userId: string,
-  ): Promise<DigestChannel> {
+  static async addChannel(guildId: string, channelId: string): Promise<DigestChannel> {
     const existing = await DigestSettings.listChannels(guildId);
 
     const known = existing.find((channel) => channel.channelId === channelId);
@@ -91,14 +87,14 @@ export class DigestSettings {
       );
     }
 
-    await DigestSettingsRepository.addChannel(guildId, channelId, userId);
+    await DigestSettingsRepository.addChannel(guildId, channelId);
 
     const rows = (await DigestSettingsRepository.readChannel(guildId, channelId)).map(toChannel);
     return (
       rows[0] ?? {
         guildId,
         channelId,
-        createdBy: userId,
+        createdBy: null,
         createdAt: null,
         lastSentAt: null,
       }

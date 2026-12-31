@@ -246,14 +246,17 @@ export class VaultNotifier {
     const entries = await getClanLogs(clanName);
     if (entries.length === 0) return { channels: 0, events: 0 };
 
+    const live = VaultLog.parseClanLog(clanName, entries);
+
     const since = targets.reduce(
       (oldest, target) => (target.createdAt < oldest ? target.createdAt : oldest),
       targets[0].createdAt,
     );
-    await VaultLog.recordNewEvents(clanName, entries, since);
+    await VaultLog.recordEvents(clanName, live, since);
 
     const avatarUrl = selfAvatar({ client });
     const rollup = await VaultLog.rollup(clanName);
+    const liveByKey = new Map(live.map((event) => [event.eventKey, event]));
 
     let channels = 0;
     let events = 0;
@@ -264,9 +267,13 @@ export class VaultNotifier {
       const pending = await VaultLog.undeliveredFor(clanName, target.channelId, target.createdAt);
       if (pending.length === 0) continue;
 
-      // Only the batch that is actually printed is marked delivered: the rest
-      // posts on the next tick instead of vanishing behind a "more" line.
-      const batch = pending.slice(0, MAX_EVENTS_PER_MESSAGE);
+      // The stored rows carry only non-identifying facts: show the live log text
+      // of the entries still pending for this channel.
+      const batch = pending
+        .map((stored) => liveByKey.get(stored.eventKey))
+        .filter((event): event is VaultEvent => event !== undefined)
+        .slice(0, MAX_EVENTS_PER_MESSAGE);
+      if (batch.length === 0) continue;
 
       try {
         await channel.send({

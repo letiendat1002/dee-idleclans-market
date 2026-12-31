@@ -13,6 +13,7 @@
  * only shapes the rows.
  */
 import { WatchlistRepository, type WatchlistDbRow } from '../repositories/watchlist.repository.js';
+import { DeeError, ErrCodes } from '../utils/errors.js';
 
 /** The side of the threshold that fires the alert. */
 export type WatchDirection = 'below' | 'above';
@@ -65,6 +66,14 @@ export class WatchlistService {
     threshold: number,
   ): Promise<WatchlistRow> {
     const row = await WatchlistRepository.insert(userId, guildId, itemId, direction, threshold);
+    if (row === null) {
+      throw new DeeError(
+        'Consent is required to store a price alert. Run `/watch` again.',
+        'E1',
+        ErrCodes.INVALID_INPUT,
+        true,
+      );
+    }
 
     return toRow(row);
   }

@@ -28,7 +28,7 @@ export function beat(file = HEARTBEAT_FILE, at = new Date()): void {
   try {
     writeFileSync(file, `${at.toISOString()}\n`);
   } catch (err) {
-    logger.warn('heartbeat not written', { file, error: (err as Error).message });
+    logger.warn('heartbeat not written', { file, error: err });
   }
 
   pingHealthcheck(at);
@@ -60,6 +60,6 @@ function pingHealthcheck(at: Date): void {
       }
     })
     .catch((err: unknown) => {
-      logger.warn('healthcheck ping failed', { error: (err as Error).message });
+      logger.warn('healthcheck ping failed', { error: err });
     });
 }

@@ -8,15 +8,13 @@
 import { query } from '../db/pool.js';
 
 /** The columns every vault subscription read selects, kept in one place. */
-const SUBSCRIPTION_COLUMNS =
-  'guild_id, channel_id, clan_name, created_by, created_at, last_post_at';
+const SUBSCRIPTION_COLUMNS = 'guild_id, channel_id, clan_name, created_at, last_post_at';
 
 /** A row of `vault_channels` as Postgres returns it: the bigint columns are strings. */
 export interface VaultChannelDbRow {
   guild_id: string | number;
   channel_id: string | number;
   clan_name: string;
-  created_by: string | number;
   created_at: Date | string | null;
   last_post_at?: Date | string | null;
 }
@@ -25,20 +23,21 @@ export interface VaultChannelDbRow {
 export interface VaultEventDbRow {
   clan_name: string;
   event_key: string;
-  member_username: string;
-  message: string;
   kind: string;
   item_name: string | null;
   quantity: number | null;
+  from_tier: number | null;
+  to_tier: number | null;
   happened_at: Date | string;
 }
 
 /** The row the rollup reads: the columns that carry the delta of an entry. */
 export interface VaultRollupDbRow {
-  message: string | null;
   kind: string;
   item_name: string | null;
   quantity: number | null;
+  from_tier: number | null;
+  to_tier: number | null;
   happened_at: Date | string;
 }
 
@@ -50,27 +49,22 @@ export interface VaultClanDbRow {
 /** The values of one `vault_events` row, as the insert lists them. */
 export interface VaultEventValues {
   eventKey: string;
-  memberUsername: string;
-  message: string;
   kind: string;
   itemName: string;
   quantity: number;
+  fromTier: number | null;
+  toTier: number | null;
   happenedAt: Date;
 }
 
 export class VaultRepository {
   /** Subscribe a channel to the vault of a clan. */
-  static async addChannel(
-    guildId: string,
-    channelId: string,
-    clanName: string,
-    userId: string,
-  ): Promise<void> {
+  static async addChannel(guildId: string, channelId: string, clanName: string): Promise<void> {
     await query(
-      `INSERT INTO vault_channels (guild_id, channel_id, clan_name, created_by)
-       VALUES ($1, $2, $3, $4)
+      `INSERT INTO vault_channels (guild_id, channel_id, clan_name)
+       VALUES ($1, $2, $3)
        ON CONFLICT (guild_id, channel_id, clan_name) DO NOTHING`,
-      [guildId, channelId, clanName, userId],
+      [guildId, channelId, clanName],
     );
   }
 
@@ -165,36 +159,22 @@ export class VaultRepository {
     events: VaultEventValues[],
   ): Promise<VaultEventDbRow[]> {
     const res = await query<VaultEventDbRow>(
-      `INSERT INTO vault_events (clan_name, event_key, member_username, message, kind, item_name, quantity, happened_at)
-       SELECT $1, t.event_key, t.member_username, t.message, t.kind, t.item_name, t.quantity, t.happened_at
-       FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::int[], $8::timestamptz[])
-         AS t(event_key, member_username, message, kind, item_name, quantity, happened_at)
+      `INSERT INTO vault_events (clan_name, event_key, kind, item_name, quantity, from_tier, to_tier, happened_at)
+       SELECT $1, t.event_key, t.kind, t.item_name, t.quantity, t.from_tier, t.to_tier, t.happened_at
+       FROM unnest($2::text[], $3::text[], $4::text[], $5::int[], $6::int[], $7::int[], $8::timestamptz[])
+         AS t(event_key, kind, item_name, quantity, from_tier, to_tier, happened_at)
        ON CONFLICT (clan_name, event_key) DO NOTHING
-       RETURNING clan_name, event_key, member_username, message, kind, item_name, quantity, happened_at`,
+       RETURNING clan_name, event_key, kind, item_name, quantity, from_tier, to_tier, happened_at`,
       [
         clanName,
         events.map((event) => event.eventKey),
-        events.map((event) => event.memberUsername),
-        events.map((event) => event.message),
         events.map((event) => event.kind),
         events.map((event) => event.itemName),
         events.map((event) => event.quantity),
+        events.map((event) => event.fromTier),
+        events.map((event) => event.toTier),
         events.map((event) => event.happenedAt),
       ],
-    );
-
-    return res.rows;
-  }
-
-  /** The newest entries of one clan, newest first, at most `limit`. */
-  static async recentEvents(clanName: string, limit: number): Promise<VaultEventDbRow[]> {
-    const res = await query<VaultEventDbRow>(
-      `SELECT clan_name, event_key, member_username, message, kind, item_name, quantity, happened_at
-       FROM vault_events
-       WHERE clan_name = $1
-       ORDER BY happened_at DESC, event_key DESC
-       LIMIT $2`,
-      [clanName, limit],
     );
 
     return res.rows;
@@ -203,7 +183,7 @@ export class VaultRepository {
   /** The stored entries of one clan, oldest first. */
   static async rollupRows(clanName: string): Promise<VaultRollupDbRow[]> {
     const res = await query<VaultRollupDbRow>(
-      `SELECT message, kind, item_name, quantity, happened_at
+      `SELECT kind, item_name, quantity, from_tier, to_tier, happened_at
        FROM vault_events WHERE clan_name = $1 ORDER BY happened_at ASC`,
       [clanName],
     );
@@ -218,7 +198,7 @@ export class VaultRepository {
     channelId: string,
   ): Promise<VaultEventDbRow[]> {
     const res = await query<VaultEventDbRow>(
-      `SELECT e.clan_name, e.event_key, e.member_username, e.message, e.kind, e.item_name, e.quantity, e.happened_at
+      `SELECT e.clan_name, e.event_key, e.kind, e.item_name, e.quantity, e.from_tier, e.to_tier, e.happened_at
        FROM vault_events e
        WHERE e.clan_name = $1
          AND e.happened_at >= $2

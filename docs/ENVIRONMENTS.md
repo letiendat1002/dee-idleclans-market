@@ -93,9 +93,14 @@ Nạp dữ liệu thật vào DB dev từ dump mới nhất:
 
 ```bash
 docker compose -p dih-dev exec -T postgres createdb -U idleclans idleclans_dev
-gunzip -c ~/backups/idleclans/idleclans-YYYY-MM-DD.sql.gz \
+gpg --decrypt ~/backups/idleclans/idleclans-YYYY-MM-DD.sql.gz.gpg \
+  | gunzip -c \
   | docker compose -p dih-dev exec -T postgres psql -U idleclans -d idleclans_dev
 ```
+
+Dump `.gpg` cần private key của recipient backup trong keyring GPG của người chạy (mặc định
+`~/.gnupg`; đặt `GNUPGHOME` nếu dùng keyring khác). Dump cũ `.sql.gz` chưa mã hoá vẫn nạp
+được bằng `gunzip -c` trong thời gian chuyển tiếp.
 
 ## 4. Đăng ký lệnh
 

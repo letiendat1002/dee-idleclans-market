@@ -33,7 +33,7 @@ beforeEach(() => {
 });
 
 describe('registerCommands', () => {
-  it('registers the ten commands globally and clears every joined guild', async () => {
+  it('registers the eleven commands globally and clears every joined guild', async () => {
     await registerCommands(['guild-1', 'guild-2']);
 
     expect(put).toHaveBeenCalledTimes(3);
@@ -51,6 +51,7 @@ describe('registerCommands', () => {
       'insight',
       'vault',
       'help',
+      'privacy',
     ]);
     expect(put.mock.calls[1][0]).toBe(Routes.applicationGuildCommands('client-1', 'guild-1'));
     expect(put.mock.calls[2][0]).toBe(Routes.applicationGuildCommands('client-1', 'guild-2'));
@@ -61,7 +62,7 @@ describe('registerCommands', () => {
   it('logs both registrations', async () => {
     await registerCommands(['guild-1']);
 
-    expect(logger.info).toHaveBeenCalledWith(expect.stringContaining('Registered 10 commands'));
+    expect(logger.info).toHaveBeenCalledWith(expect.stringContaining('Registered 11 commands'));
     expect(logger.info).toHaveBeenCalledWith(expect.stringContaining('1 guild'), {
       guildIds: ['guild-1'],
     });

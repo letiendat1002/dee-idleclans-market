@@ -46,7 +46,7 @@ export async function safeReply(
     }
   } catch (err) {
     logger.warn('Failed to reply to interaction (may have expired)', {
-      error: (err as Error).message,
+      error: err,
     });
   }
 }

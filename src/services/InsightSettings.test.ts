@@ -58,7 +58,7 @@ describe('InsightSettings.addChannel', () => {
   it('refuses a second channel of the same guild', async () => {
     queryMock.mockResolvedValueOnce({ rows: [SUBSCRIBED] });
 
-    await expect(InsightSettings.addChannel('10', '21', '30')).rejects.toThrow(
+    await expect(InsightSettings.addChannel('10', '21')).rejects.toThrow(
       `at most ${MAX_CHANNELS_PER_GUILD} channel`,
     );
   });
@@ -69,7 +69,7 @@ describe('InsightSettings.addChannel', () => {
       .mockResolvedValueOnce({ rowCount: 1, rows: [] })
       .mockResolvedValueOnce({ rows: [{ ...SUBSCRIBED, channel_id: '21' }] });
 
-    const channel = await InsightSettings.addChannel('10', '21', '30');
+    const channel = await InsightSettings.addChannel('10', '21');
 
     expect(channel.channelId).toBe('21');
     expect(channel.intervalMin).toBe(240);
@@ -141,12 +141,12 @@ describe('InsightSettings writes', () => {
       .mockResolvedValueOnce({ rowCount: 1 })
       .mockResolvedValueOnce({ rows: [] });
 
-    const channel = await InsightSettings.addChannel('10', '21', '30');
+    const channel = await InsightSettings.addChannel('10', '21');
 
     expect(channel).toEqual({
       guildId: '10',
       channelId: '21',
-      createdBy: '30',
+      createdBy: null,
       intervalMin: 240,
       maxCardsPerDay: 2,
       createdAt: null,
