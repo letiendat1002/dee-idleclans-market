@@ -115,7 +115,7 @@ send_alert() {
 # Local dumps. If cron dies nothing else notices: the local dumps and the B2 copy
 # both stop updating, and the first sign would be a restore that is a month short.
 # shellcheck disable=SC2012  # dump names are generated, not user input
-newest=$(ls -1t "$BACKUP_DIR"/idleclans-*.sql.gz 2>/dev/null | head -1 || true)
+newest=$(ls -1t "$BACKUP_DIR"/idleclans-*.sql.gz.gpg "$BACKUP_DIR"/idleclans-*.sql.gz 2>/dev/null | head -1 || true)
 age_h=99999
 if [ -n "$newest" ]; then
   age_h=$(( ($(date +%s) - $(stat -c %Y "$newest")) / 3600 ))
@@ -159,7 +159,7 @@ if [ ! -f "$drill_ref" ]; then
   # Measure from the newest dump so the clock starts when the backup regime did;
   # a host that keeps backing up but never drills still trips the limit later.
   # shellcheck disable=SC2012  # dump names are generated, not user input
-  drill_ref=$(ls -1t "$BACKUP_DIR"/idleclans-*.sql.gz 2>/dev/null | head -1 || true)
+  drill_ref=$(ls -1t "$BACKUP_DIR"/idleclans-*.sql.gz.gpg "$BACKUP_DIR"/idleclans-*.sql.gz 2>/dev/null | head -1 || true)
 fi
 if [ -n "$drill_ref" ] && [ -f "$drill_ref" ]; then
   drill_age_d=$(( ($(date +%s) - $(stat -c %Y "$drill_ref")) / 86400 ))

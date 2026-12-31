@@ -17,6 +17,7 @@ import {
 import { ItemCatalogue } from '../services/ItemCatalogue.js';
 import { SnapshotStore } from '../services/SnapshotStore.js';
 import { WatchlistService } from '../services/WatchlistService.js';
+import { DmChannelStore } from '../services/DmChannelStore.js';
 import { rateLimiter } from '../utils/RateLimiter.js';
 import { createLogger } from '../utils/logger.js';
 import { formatUnexpectedError } from '../utils/errors.js';
@@ -180,6 +181,8 @@ export async function handleWatchlistMenu(interaction: StringSelectMenuInteracti
       await safeReply(interaction, { content: 'That alert is already gone.', flags: 64 });
       return;
     }
+    const remaining = await WatchlistService.list(userId);
+    if (remaining.length === 0) await DmChannelStore.remove(userId);
 
     const avatarUrl = selfAvatar(interaction);
     await interaction.update(await listPayload(userId, avatarUrl));

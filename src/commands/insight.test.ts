@@ -49,6 +49,9 @@ const {
 });
 
 vi.mock('../utils/RateLimiter.js', () => ({ rateLimiter: { check: checkMock } }));
+vi.mock('../services/PrivacyService.js', () => ({
+  PrivacyService: { hasConsent: vi.fn(async () => true) },
+}));
 vi.mock('../ui/channel.js', () => ({ canPost: canPostMock }));
 vi.mock('../services/InsightStore.js', () => ({
   InsightStore: {
@@ -214,7 +217,7 @@ describe('/insight add', () => {
 
     await handle(call);
 
-    expect(addChannelMock).toHaveBeenCalledWith('10', CHANNEL_ID, '30');
+    expect(addChannelMock).toHaveBeenCalledWith('10', CHANNEL_ID);
     const text = await repliedText(call);
     expect(text).toContain('Insights on');
     expect(text).toContain('Daily insights post in #insights');
@@ -265,7 +268,7 @@ describe('/insight add', () => {
     await handle(call);
 
     expect(removeChannelMock).toHaveBeenCalledWith('10', CHANNEL_ID);
-    expect(addChannelMock).toHaveBeenCalledWith('10', '21', '30');
+    expect(addChannelMock).toHaveBeenCalledWith('10', '21');
   });
 
   it('keeps a channel the bot may post to', async () => {

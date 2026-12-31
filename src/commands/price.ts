@@ -19,6 +19,7 @@ import {
 } from 'discord.js';
 import { ItemCatalogue, type ItemRow } from '../services/ItemCatalogue.js';
 import { respondWithItemChoices } from './itemChoices.js';
+import { requirePrivacyConsent } from './privacyGate.js';
 import { SnapshotStore } from '../services/SnapshotStore.js';
 import type { OfferBook, OfferLevel } from '../domain/market.js';
 import { getOfferBookCached, getPriceAveragesCached } from '../services/IdleClansApi.js';
@@ -333,6 +334,7 @@ export async function handleWatchButton(interaction: ButtonInteraction): Promise
     }
     throw err;
   }
+  if (!(await requirePrivacyConsent(interaction, 'alerts', 'price_watch'))) return;
 
   const item = await ItemCatalogue.resolve(rawItem);
   if (!item) {

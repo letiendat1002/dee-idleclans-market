@@ -84,6 +84,11 @@ jobs:
       - name: Backup failure paths behave
         run: bash scripts/backup-db.test.sh
 
+      # A restore drill that cannot decrypt (or silently writes plaintext) is
+      # only discovered when a restore is actually needed.
+      - name: Restore drill paths behave
+        run: bash scripts/restore-drill.test.sh
+
       # The weekly report is the only reader of bot_daily; a broken format would
       # go unnoticed until the first Monday it posts nothing useful.
       - name: Metrics report renders its message

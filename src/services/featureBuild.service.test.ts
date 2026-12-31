@@ -361,7 +361,7 @@ describe('buildAll', () => {
     expect(result).toEqual({ rows: 1, skipped: 0 });
     expect(logger.warn).toHaveBeenCalledWith(
       'feature prune failed',
-      expect.objectContaining({ error: 'prune blew up' }),
+      expect.objectContaining({ error: expect.any(Error) }),
     );
   });
 

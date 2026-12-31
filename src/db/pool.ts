@@ -34,7 +34,7 @@ export const pool = new Pool({
  * query checks out a fresh connection.
  */
 pool.on('error', (err) => {
-  logger.error('Idle database client failed', { message: err.message });
+  logger.error('Idle database client failed', { error: err });
 });
 
 /**

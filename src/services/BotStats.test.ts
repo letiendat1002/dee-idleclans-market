@@ -63,6 +63,6 @@ describe('recordCommand', () => {
 
     expect(() => recordCommand(NOON)).not.toThrow();
     await Promise.resolve();
-    expect(warnMock).toHaveBeenCalledWith('Command not counted', { error: 'db down' });
+    expect(warnMock).toHaveBeenCalledWith('Command not counted', { error: expect.any(Error) });
   });
 });

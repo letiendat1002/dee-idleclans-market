@@ -6,6 +6,8 @@
  * row fires; neither of them writes SQL.
  */
 import { query } from '../db/pool.js';
+import { PRIVACY_POLICY_VERSION } from '../utils/legal.js';
+import { withPrivacyLock } from '../db/privacyLock.js';
 
 /** The columns every read of the table needs. */
 const COLUMNS =
@@ -36,20 +38,28 @@ export class WatchlistRepository {
     itemId: number,
     direction: string,
     threshold: number,
-  ): Promise<WatchlistDbRow> {
-    const res = await query<WatchlistDbRow>(
-      `INSERT INTO watchlists (discord_user_id, guild_id, item_id, direction, threshold)
-       VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (discord_user_id, item_id, direction)
-       DO UPDATE SET threshold = EXCLUDED.threshold,
-                     guild_id = EXCLUDED.guild_id,
-                     armed = TRUE,
-                     delivered = TRUE
-       RETURNING ${COLUMNS}`,
-      [userId, guildId, itemId, direction, threshold],
-    );
+  ): Promise<WatchlistDbRow | null> {
+    return withPrivacyLock(userId, async (client) => {
+      const res = await client.query<WatchlistDbRow>(
+        `INSERT INTO watchlists (discord_user_id, guild_id, item_id, direction, threshold)
+         SELECT $1::bigint, $2::bigint, $3::int, $4::text, $5::bigint
+         WHERE EXISTS (
+           SELECT 1 FROM privacy_consents
+           WHERE discord_user_id = $1::bigint
+             AND purpose = 'alerts'
+             AND policy_version = $6
+         )
+         ON CONFLICT (discord_user_id, item_id, direction)
+         DO UPDATE SET threshold = EXCLUDED.threshold,
+                       guild_id = EXCLUDED.guild_id,
+                       armed = TRUE,
+                       delivered = TRUE
+         RETURNING ${COLUMNS}`,
+        [userId, guildId, itemId, direction, threshold, PRIVACY_POLICY_VERSION],
+      );
 
-    return res.rows[0];
+      return res.rows[0] ?? null;
+    });
   }
 
   /** Return the rows of one user, armed or not. */

@@ -17,8 +17,7 @@ mkdir -p "$work/bin" "$work/repo/scripts" "$work/backups"
 cp "$root/scripts/watchdog.sh" "$root/scripts/notify-status.sh" "$work/repo/scripts/"
 printf 'DISCORD_TOKEN=stub\nDIH_UPDATES_WEBHOOK=https://example.invalid/hook\n' >"$work/repo/.env"
 # A fresh dump keeps the backup and drill alarms quiet for every case.
-: >"$work/backups/idleclans-test.sql.gz"
-
+: >"$work/backups/idleclans-test.sql.gz.gpg"
 cat >"$work/bin/docker" <<'STUB'
 #!/usr/bin/env bash
 case "${1:-}" in
@@ -92,9 +91,19 @@ grep -q '^unhealthy ' "$state" || fail "state after a silent outage is '$(cat "$
 run healthy
 [ "$(count)" = 2 ] || fail "a recovery of a silent outage posted $(count) total, expected 2"
 
+# A legacy plaintext dump is still noticed during the transition, so the
+# backup alarm does not fire just because the name changed.
+mkdir -p "$work/backups-legacy"
+: >"$work/backups-legacy/idleclans-legacy.sql.gz"
+: >"$hook.calls"
+( cd "$work/repo" && env PATH="$work/bin:$PATH" REPO_DIR="$work/repo" STATE_FILE="$state" \
+    BACKUP_DIR="$work/backups-legacy" SERVICES=bot STUB_HEALTH=healthy STUB_HOOK="$hook" \
+    ALERT_ENV="$work/alert.env" ALERT_COOLDOWN_S=0 \
+    bash scripts/watchdog.sh ) >"$work/last.log" 2>&1
+grep -q 'BACKUP STALE' "$hook.calls" && fail 'a fresh legacy plaintext dump raised a backup alarm'
 # Alarm paths: the cases above keep the dump fresh, so none of these fired yet.
 # A dump five hours old breaches the 3h limit and must DM the owner.
-touch -d '5 hours ago' "$work/backups/idleclans-test.sql.gz"
+touch -d '5 hours ago' "$work/backups/idleclans-test.sql.gz.gpg"
 run healthy
 grep -q 'BACKUP STALE' "$hook.calls" || fail 'a stale local dump raised no backup alarm'
 grep -q 'alert sent to 42' "$work/last.log" || fail 'the stale-backup alarm was not sent'
@@ -109,23 +118,23 @@ grep -q 'OFF-SITE BACKUP EMPTY' "$hook.calls" || fail 'an empty off-site listing
 
 # A drill stamp older than the limit must raise the drill alarm.
 : >"$hook.calls"
-touch "$work/backups/idleclans-test.sql.gz"
+touch "$work/backups/idleclans-test.sql.gz.gpg"
 touch -d '46 days ago' "$work/backups/.last-drill"
 run healthy
 grep -q 'RESTORE DRILL OVERDUE' "$hook.calls" || fail 'an overdue drill raised no alarm'
 
 # A daily off-site copy is up to 24h old: 25h is inside the 26h default, 27h is not.
-touch "$work/backups/idleclans-test.sql.gz"
+touch "$work/backups/idleclans-test.sql.gz.gpg"
 touch "$work/backups/.last-drill"
 : >"$hook.calls"
 recent=$(date -u -d '25 hours ago' +%Y-%m-%dT%H:%M:%SZ)
-run_remote "[{\"Path\":\"daily/idleclans-test.sql.gz\",\"ModTime\":\"$recent\"}]"
+run_remote "[{\"Path\":\"daily/idleclans-test.sql.gz.gpg\",\"ModTime\":\"$recent\"}]"
 if grep -q 'OFF-SITE BACKUP STALE' "$hook.calls"; then
   fail 'a 25h off-site copy raised the stale alarm under the 26h default'
 fi
 : >"$hook.calls"
 old=$(date -u -d '27 hours ago' +%Y-%m-%dT%H:%M:%SZ)
-run_remote "[{\"Path\":\"daily/idleclans-test.sql.gz\",\"ModTime\":\"$old\"}]"
+run_remote "[{\"Path\":\"daily/idleclans-test.sql.gz.gpg\",\"ModTime\":\"$old\"}]"
 grep -q 'OFF-SITE BACKUP STALE' "$hook.calls" || fail 'a 27h off-site copy raised no stale alarm'
 
-echo 'watchdog: 10 cases ok'
+echo 'watchdog: 11 cases ok'

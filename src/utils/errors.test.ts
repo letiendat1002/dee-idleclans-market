@@ -45,7 +45,7 @@ describe('formatUnexpectedError', () => {
     expect(reference).toBeDefined();
     expect(message).toContain('Try again');
     expect(logger.error).toHaveBeenCalledWith(`[/watch] Error ${reference}`, {
-      error: expect.stringContaining('db down'),
+      error: expect.any(Error),
     });
   });
 

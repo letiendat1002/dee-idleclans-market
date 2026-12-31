@@ -34,6 +34,9 @@ const {
 });
 
 vi.mock('../utils/logger.js', () => ({ createLogger: () => logger }));
+vi.mock('../services/PrivacyService.js', () => ({
+  PrivacyService: { hasConsent: vi.fn(async () => true) },
+}));
 vi.mock('../ui/reply.js', () => ({ safeReply }));
 vi.mock('../utils/RateLimiter.js', () => ({ rateLimiter: { check } }));
 vi.mock('../services/ItemCatalogue.js', () => ({ ItemCatalogue: { getById, resolve } }));

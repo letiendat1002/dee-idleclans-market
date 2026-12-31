@@ -37,7 +37,7 @@ export function errorMessage(err: unknown): string {
 export function formatUnexpectedError(context: string, err: unknown): string {
   const id = generateErrorId();
   logger.error(`[${context}] Error ${id}`, {
-    error: err instanceof Error ? (err.stack ?? err.message) : String(err),
+    error: err,
   });
   return `${ICONS.warning} An unexpected error occurred. Reference: **${id}**. Try again; if it keeps failing, send this reference to an admin.`;
 }

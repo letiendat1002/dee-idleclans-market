@@ -14,6 +14,22 @@ referenced here; it keeps its own history.
 
 ## [Unreleased]
 
+### Added
+
+- `/privacy show` lists the caller's stored price alerts and consent records; `/privacy delete` confirms and then removes the caller's alerts, consent records and cached DM channel. The confirmation uses the same per-user database advisory lock as consent and alert creation; server digest, insight and vault subscriptions stay and are no longer attributed to the caller.
+- Every data-storing surface now asks for explicit, purpose-specific consent before writing: price alerts, server digest, server insights and the server vault feed. The prompt is bound to the policy version, records the exact notice text, source event and time, and rejects stale or mismatched prompts; a new policy version asks again. Consent records are stored in the new `privacy_consents` table (migration 023).
+- Migration 024 drops creator IDs from the digest, insight and vault subscription tables; migration 025 removes in-game member names and raw messages from `vault_events`, recomputes `event_key` from the remaining non-identifying facts (and remaps delivery rows) so a stable hash of the username/message does not survive, and keeps only the event facts and tier numbers the roll-up needs.
+
+### Security
+
+- Database backups are encrypted client-side with GPG (`BACKUP_GPG_RECIPIENT`) before any local write or Backblaze B2 upload: `pg_dump` streams through gzip into a 0600 temporary ciphertext. Before publishing, the script checks the packets, decrypts the fresh ciphertext and runs `gzip -t`; the monthly `price_daily` archive is encrypted and verified the same way. Restore drills decrypt `.gpg` files through GPG without writing plaintext to disk and still accept legacy `.sql.gz` dumps during the transition; the backup script fails closed without a recipient, the public/private key pair or `gpg`. Local encrypted dumps age out at 7 days by mtime and B2 keeps 3 days of dailies; pruning runs after each successful hourly run, so an outage can delay deletion until the next success. B2 removes old hidden daily versions and retires legacy plaintext daily dumps. The monthly archive is a table-only `price_daily` dump with no personal data and is kept in the bucket root long-term. Local dumps are now `idleclans-YYYY-MM-DD.sql.gz.gpg` and archives `price_daily-YYYY-MM.sql.gz.gpg`.
+
+### Changed
+
+- Diagnostic logs now redact Discord IDs, email addresses, URLs and mentions, replace identifying metadata keys and raw payloads (including API response bodies), keep only allowlisted error names, and drop error messages, stacks and free-form error text.
+- The public privacy policy and terms were rewritten for 2026-12-31: named individual controller, accurate data inventory and retention, consent and erasure, backup encryption, legal bases, international transfers, rights and complaints. `/help`, the README, the server guide and the site identify the bot as Unofficial; `/privacy` is listed in the command help, README and guide.
+- Added the OFL licence texts for Libre Bodoni and Public Sans, a third-party notices file covering the Fluent Emoji artwork and dependency licences, and explicit notices on the site and README.
+
 ## [1.13.1] - 2026-12-30
 
 ### Fixed

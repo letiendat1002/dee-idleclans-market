@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest';
 import { pool, query } from '../db/pool.js';
 import { WatchlistService } from './WatchlistService.js';
+import { PRIVACY_POLICY_VERSION } from '../utils/legal.js';
+import { PrivacyRepository } from '../repositories/privacy.repository.js';
 
 /**
  * The rows of two users that never exist on Discord. The ids are
@@ -16,6 +18,39 @@ async function clearTestRows(): Promise<void> {
   await query('DELETE FROM watchlists WHERE discord_user_id = ANY($1::bigint[])', [
     [USER_ID, OTHER_USER_ID],
   ]);
+  await query('DELETE FROM privacy_consents WHERE discord_user_id = ANY($1::bigint[])', [
+    [USER_ID, OTHER_USER_ID],
+  ]);
+}
+
+/** Give both test users the current alert consent the repository requires. */
+async function seedConsents(): Promise<void> {
+  await query(
+    `INSERT INTO privacy_consents (discord_user_id, purpose, policy_version, source, notice_text)
+     VALUES ($1, 'alerts', $3, 'watch_modal', 'test notice'),
+            ($2, 'alerts', $3, 'watch_modal', 'test notice')
+     ON CONFLICT (discord_user_id, purpose, policy_version) DO NOTHING`,
+    [USER_ID, OTHER_USER_ID, PRIVACY_POLICY_VERSION],
+  );
+}
+
+const MAX_WAIT_MS = 2_000;
+
+/** Wait until a statement for this user is blocked on the privacy lock. */
+async function waitForLockWaiter(userId: string): Promise<void> {
+  const deadline = Date.now() + MAX_WAIT_MS;
+  while (Date.now() < deadline) {
+    const res = await query<{ waiting: number }>(
+      `SELECT count(*)::int AS waiting FROM pg_locks
+       WHERE locktype = 'advisory' AND NOT granted
+         AND classid = ((hashtextextended('dee:privacy:' || $1::text, 0) >> 32) & 4294967295)::oid
+         AND objid = (hashtextextended('dee:privacy:' || $1::text, 0) & 4294967295)::oid`,
+      [userId],
+    );
+    if ((res.rows[0]?.waiting ?? 0) > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error('timed out waiting for an advisory lock waiter');
 }
 
 describe('WatchlistService', () => {
@@ -28,11 +63,83 @@ describe('WatchlistService', () => {
 
   beforeEach(async () => {
     await clearTestRows();
+    await seedConsents();
   });
 
   afterAll(async () => {
     await clearTestRows();
     await pool.end();
+  });
+
+  it('refuses an alert when the user has no current consent', async () => {
+    await query('DELETE FROM privacy_consents WHERE discord_user_id = $1', [USER_ID]);
+
+    await expect(WatchlistService.add(USER_ID, null, itemId, 'below', 3200)).rejects.toThrow(
+      'Consent is required',
+    );
+    expect(await WatchlistService.list(USER_ID)).toEqual([]);
+  });
+
+  it('serializes a concurrent erasure and alert creation', async () => {
+    await Promise.allSettled([
+      WatchlistService.add(USER_ID, null, itemId, 'below', 3200),
+      PrivacyRepository.deleteUserData(USER_ID),
+    ]);
+
+    const rows = await WatchlistService.list(USER_ID);
+    const consent = await query('SELECT 1 FROM privacy_consents WHERE discord_user_id = $1', [
+      USER_ID,
+    ]);
+    if (consent.rows.length === 0) expect(rows).toEqual([]);
+  });
+
+  it('an erasure waiting behind an alert creation sees and removes the new row', async () => {
+    const holder = await pool.connect();
+    try {
+      await holder.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+      await holder.query(
+        `SELECT pg_advisory_xact_lock(hashtextextended('dee:privacy:' || $1::text, 0))`,
+        [USER_ID],
+      );
+      const erasing = PrivacyRepository.deleteUserData(USER_ID);
+      await waitForLockWaiter(USER_ID);
+
+      await holder.query(
+        `INSERT INTO watchlists (discord_user_id, guild_id, item_id, direction, threshold)
+         VALUES ($1, NULL, $2, 'below', 3200)`,
+        [USER_ID, itemId],
+      );
+      await holder.query('COMMIT');
+
+      const counts = await erasing;
+      expect(counts.watchlists).toBe(1);
+      expect(counts.consents).toBe(1);
+    } finally {
+      await holder.query('ROLLBACK').catch(() => {});
+      holder.release();
+    }
+  });
+
+  it('an alert creation waiting behind an erasure sees the deletion', async () => {
+    const holder = await pool.connect();
+    try {
+      await holder.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+      await holder.query(
+        `SELECT pg_advisory_xact_lock(hashtextextended('dee:privacy:' || $1::text, 0))`,
+        [USER_ID],
+      );
+      const adding = WatchlistService.add(USER_ID, null, itemId, 'below', 3200);
+      await waitForLockWaiter(USER_ID);
+
+      await holder.query('DELETE FROM privacy_consents WHERE discord_user_id = $1', [USER_ID]);
+      await holder.query('COMMIT');
+
+      await expect(adding).rejects.toThrow('Consent is required');
+      expect(await WatchlistService.list(USER_ID)).toEqual([]);
+    } finally {
+      await holder.query('ROLLBACK').catch(() => {});
+      holder.release();
+    }
   });
 
   it('add stores the alert and returns the stored row', async () => {

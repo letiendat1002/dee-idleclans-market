@@ -14,6 +14,7 @@ import {
 import { ItemCatalogue } from '../services/ItemCatalogue.js';
 import { respondWithItemChoices } from './itemChoices.js';
 import { WatchlistService } from '../services/WatchlistService.js';
+import { DmChannelStore } from '../services/DmChannelStore.js';
 import { rateLimiter } from '../utils/RateLimiter.js';
 import { createLogger } from '../utils/logger.js';
 import { formatUnexpectedError } from '../utils/errors.js';
@@ -51,6 +52,10 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
     }
 
     const removed = await WatchlistService.remove(userId, item.itemId);
+    if (removed > 0) {
+      const remaining = await WatchlistService.list(userId);
+      if (remaining.length === 0) await DmChannelStore.remove(userId);
+    }
     const avatarUrl = selfAvatar(interaction);
 
     if (removed === 0) {

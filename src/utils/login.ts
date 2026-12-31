@@ -1,5 +1,4 @@
 import { createLogger } from './logger.js';
-import { errorMessage } from './errors.js';
 
 const logger = createLogger('BOT');
 
@@ -23,12 +22,11 @@ export async function loginWithRetry(
       await login();
       return;
     } catch (err) {
-      const error = errorMessage(err);
       if (attempt >= attempts) {
-        logger.error('login failed, giving up', { attempts, error });
+        logger.error('login failed, giving up', { attempts, error: err });
         throw err;
       }
-      logger.warn('login failed, retrying', { attempt, attempts, error });
+      logger.warn('login failed, retrying', { attempt, attempts, error: err });
       await sleep(attempt * 5_000);
     }
   }

@@ -8,6 +8,9 @@ const { logger, safeReply, check, queryMock } = vi.hoisted(() => ({
 }));
 
 vi.mock('../utils/logger.js', () => ({ createLogger: () => logger }));
+vi.mock('../services/PrivacyService.js', () => ({
+  PrivacyService: { hasConsent: vi.fn(async () => true) },
+}));
 vi.mock('../ui/reply.js', () => ({ safeReply }));
 import { ICONS } from '../ui/theme.js';
 vi.mock('../utils/RateLimiter.js', () => ({ rateLimiter: { check } }));
@@ -233,7 +236,7 @@ describe('/digest handle', () => {
 
     expect(deferReply).toHaveBeenCalledWith({ flags: MessageFlags.Ephemeral });
     const insert = sqlCalls().find((call) => call.sql.includes('INSERT INTO digest_channels'));
-    expect(insert?.params).toEqual(['guild-1', 'channel-1', 'user-1']);
+    expect(insert?.params).toEqual(['guild-1', 'channel-1']);
     const embed = editReply.mock.calls[0][0].embeds?.[0].toJSON();
     expect(embed?.title).toContain('Digest on');
     expect(embed?.title).toContain('general');

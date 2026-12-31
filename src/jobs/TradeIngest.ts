@@ -137,7 +137,7 @@ export async function ingestSlice(
         itemId,
         period: slice.period,
         runAt: now.toISOString(),
-        error: error instanceof Error ? error.message : String(error),
+        error,
       });
       continue;
     }

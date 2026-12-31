@@ -22,9 +22,10 @@ import { ItemCatalogue } from '../services/ItemCatalogue.js';
 import { respondWithItemChoices } from './itemChoices.js';
 import { SnapshotStore } from '../services/SnapshotStore.js';
 import { WatchlistService } from '../services/WatchlistService.js';
+import { requirePrivacyConsent } from './privacyGate.js';
 import { rateLimiter } from '../utils/RateLimiter.js';
 import { createLogger } from '../utils/logger.js';
-import { formatUnexpectedError } from '../utils/errors.js';
+import { DeeError, formatUnexpectedError } from '../utils/errors.js';
 import { safeReply } from '../ui/reply.js';
 import { answerRefusal } from '../ui/guard.js';
 import { selfAvatar, COLORS, ICONS, brandAuthor, formatMoney, priceFooter } from '../ui/theme.js';
@@ -121,6 +122,7 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
     if (await answerRefusal(interaction, err)) return;
     throw err;
   }
+  if (!(await requirePrivacyConsent(interaction, 'alerts', 'watch'))) return;
 
   try {
     const item = await ItemCatalogue.resolve(rawItem);
@@ -152,6 +154,7 @@ export async function handle(interaction: ChatInputCommandInteraction): Promise<
  * with the confirmation.
  */
 export async function handleWatchModal(interaction: ModalSubmitInteraction): Promise<void> {
+  if (!(await requirePrivacyConsent(interaction, 'alerts', 'watch_modal'))) return;
   try {
     const [rawId, chosen] = interaction.customId.slice(MODAL_PREFIX.length).split(':');
     const itemId = Number(rawId);
@@ -231,6 +234,11 @@ export async function handleWatchModal(interaction: ModalSubmitInteraction): Pro
 
     await safeReply(interaction, { embeds: [embed], flags: 64 });
   } catch (err) {
+    if (err instanceof DeeError) {
+      logger.warn('/watch modal refused', { userId: interaction.user.id, error: err });
+      await safeReply(interaction, { content: err.message, flags: 64 });
+      return;
+    }
     logger.error('/watch modal failed', { userId: interaction.user.id, error: err });
     await safeReply(interaction, { content: formatUnexpectedError('/watch', err), flags: 64 });
   }

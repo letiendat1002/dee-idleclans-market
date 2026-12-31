@@ -9,14 +9,13 @@ vi.mock('../db/pool.js', () => ({ query: queryMock, pool: { connect: vi.fn() } }
 vi.mock('../utils/logger.js', () => ({ createLogger: () => logger }));
 
 import { DeeError } from '../utils/errors.js';
-import { VaultLog, parseVaultLine, MAX_VAULT_CHANNELS_PER_GUILD } from './VaultLog.js';
+import { VaultLog, eventKey, parseVaultLine, MAX_VAULT_CHANNELS_PER_GUILD } from './VaultLog.js';
 
 /** One row of the fake `vault_channels` table. */
 interface ChannelRow {
   guild_id: string;
   channel_id: string;
   clan_name: string;
-  created_by: string;
   created_at: Date;
 }
 
@@ -24,11 +23,11 @@ interface ChannelRow {
 interface EventRow {
   clan_name: string;
   event_key: string;
-  member_username: string;
-  message: string;
   kind: string;
   item_name: string;
   quantity: number;
+  from_tier: number | null;
+  to_tier: number | null;
   happened_at: Date;
 }
 
@@ -53,7 +52,7 @@ const PRUNE_NOW = new Date('2026-11-20T00:00:00Z');
 function stubPool(): void {
   queryMock.mockImplementation(async (sql: string, params: unknown[] = []) => {
     if (sql.includes('INSERT INTO vault_channels')) {
-      const [guildId, channelId, clanName, userId] = params as string[];
+      const [guildId, channelId, clanName] = params as string[];
       const known = channelRows.some(
         (row) =>
           row.guild_id === guildId && row.channel_id === channelId && row.clan_name === clanName,
@@ -63,7 +62,6 @@ function stubPool(): void {
           guild_id: guildId,
           channel_id: channelId,
           clan_name: clanName,
-          created_by: userId,
           created_at: CREATED_AT,
         });
       }
@@ -107,16 +105,17 @@ function stubPool(): void {
     }
 
     if (sql.includes('INSERT INTO vault_events')) {
-      const [
-        clanName,
-        eventKeys,
-        memberUsernames,
-        messages,
-        kinds,
-        itemNames,
-        quantities,
-        happenedAts,
-      ] = params as [string, string[], string[], string[], string[], string[], number[], Date[]];
+      const [clanName, eventKeys, kinds, itemNames, quantities, fromTiers, toTiers, happenedAts] =
+        params as [
+          string,
+          string[],
+          string[],
+          string[],
+          number[],
+          Array<number | null>,
+          Array<number | null>,
+          Date[],
+        ];
 
       const inserted: EventRow[] = [];
       eventKeys.forEach((eventKey, index) => {
@@ -128,8 +127,8 @@ function stubPool(): void {
         const row: EventRow = {
           clan_name: clanName,
           event_key: eventKey,
-          member_username: memberUsernames[index],
-          message: messages[index],
+          from_tier: fromTiers[index],
+          to_tier: toTiers[index],
           kind: kinds[index],
           item_name: itemNames[index],
           quantity: quantities[index],
@@ -263,6 +262,21 @@ describe('parseVaultLine', () => {
   });
 });
 
+describe('eventKey', () => {
+  it('derives the key from the non-identifying facts and moment', () => {
+    expect(
+      eventKey('clan1', 'deposit', 'Gold', 5, null, 2, new Date('2026-12-30T12:34:56.789Z')),
+    ).toBe('edd82a3c804acd490e4a35c4d684b0b6f55321d62261c5cf9ecd2f45a2c5ada9');
+  });
+
+  it('changes when a retained fact changes', () => {
+    const at = new Date('2026-12-30T12:34:56.789Z');
+    expect(eventKey('clan1', 'deposit', 'Gold', 6, null, 2, at)).not.toBe(
+      eventKey('clan1', 'deposit', 'Gold', 5, null, 2, at),
+    );
+  });
+});
+
 describe('VaultLog.recordNewEvents', () => {
   it('returns only the entries the table did not hold yet', async () => {
     const entries = [
@@ -312,7 +326,7 @@ describe('VaultLog.recordNewEvents', () => {
     expect(recorded).toHaveLength(0);
     expect(logger.warn).toHaveBeenCalledWith(
       'clan vault line not understood',
-      expect.objectContaining({ message: 'USERNAME moved 5x Gold from tier 1.' }),
+      expect.objectContaining({ clanName: 'AOE', messageLength: 35 }),
     );
   });
 
@@ -335,21 +349,22 @@ describe('VaultLog.recordNewEvents', () => {
 
 describe('VaultLog.subscribe', () => {
   it('adds one row when the same channel subscribes twice', async () => {
-    await VaultLog.subscribe('guild-1', 'channel-1', 'AOE', 'user-1');
-    await VaultLog.subscribe('guild-1', 'channel-1', 'AOE', 'user-2');
+    await VaultLog.subscribe('guild-1', 'channel-1', 'AOE');
+    await VaultLog.subscribe('guild-1', 'channel-1', 'AOE');
 
     expect(channelRows).toHaveLength(1);
-    expect(channelRows[0].created_by).toBe('user-1');
+    const insert = sqlCalls().find((call) => call.sql.includes('INSERT INTO vault_channels'));
+    expect(insert?.params).toEqual(['guild-1', 'channel-1', 'AOE']);
   });
 
   it('refuses a sixth channel with a message that names the cap', async () => {
     for (let index = 0; index < MAX_VAULT_CHANNELS_PER_GUILD; index += 1) {
-      await VaultLog.subscribe('guild-1', `channel-${index}`, 'AOE', 'user-1');
+      await VaultLog.subscribe('guild-1', `channel-${index}`, 'AOE');
     }
 
     let failure: unknown;
     try {
-      await VaultLog.subscribe('guild-1', 'channel-extra', 'AOE', 'user-1');
+      await VaultLog.subscribe('guild-1', 'channel-extra', 'AOE');
     } catch (err) {
       failure = err;
     }
@@ -363,10 +378,10 @@ describe('VaultLog.subscribe', () => {
 
   it('counts the channels of the guild alone', async () => {
     for (let index = 0; index < MAX_VAULT_CHANNELS_PER_GUILD; index += 1) {
-      await VaultLog.subscribe('guild-1', `channel-${index}`, 'AOE', 'user-1');
+      await VaultLog.subscribe('guild-1', `channel-${index}`, 'AOE');
     }
 
-    await VaultLog.subscribe('guild-2', 'channel-other', 'AOE', 'user-1');
+    await VaultLog.subscribe('guild-2', 'channel-other', 'AOE');
 
     expect(channelRows).toHaveLength(MAX_VAULT_CHANNELS_PER_GUILD + 1);
   });
@@ -374,8 +389,8 @@ describe('VaultLog.subscribe', () => {
 
 describe('VaultLog.unsubscribe', () => {
   it('removes only the clan it was given', async () => {
-    await VaultLog.subscribe('guild-1', 'channel-1', 'AOE', 'user-1');
-    await VaultLog.subscribe('guild-1', 'channel-1', 'TST', 'user-1');
+    await VaultLog.subscribe('guild-1', 'channel-1', 'AOE');
+    await VaultLog.subscribe('guild-1', 'channel-1', 'TST');
 
     const removed = await VaultLog.unsubscribe('guild-1', 'channel-1', 'AOE');
 
@@ -384,8 +399,8 @@ describe('VaultLog.unsubscribe', () => {
   });
 
   it('removes every row of a deleted channel', async () => {
-    await VaultLog.subscribe('guild-1', 'channel-1', 'AOE', 'user-1');
-    await VaultLog.subscribe('guild-2', 'channel-1', 'AOE', 'user-1');
+    await VaultLog.subscribe('guild-1', 'channel-1', 'AOE');
+    await VaultLog.subscribe('guild-2', 'channel-1', 'AOE');
 
     const removed = await VaultLog.removeChannelById('channel-1');
 
@@ -396,8 +411,8 @@ describe('VaultLog.unsubscribe', () => {
 
 describe('VaultLog lists', () => {
   it('lists the clans and the channels of a clan', async () => {
-    await VaultLog.subscribe('guild-1', 'channel-1', 'AOE', 'user-1');
-    await VaultLog.subscribe('guild-2', 'channel-2', 'TST', 'user-1');
+    await VaultLog.subscribe('guild-1', 'channel-1', 'AOE');
+    await VaultLog.subscribe('guild-2', 'channel-2', 'TST');
 
     expect(await VaultLog.listClans()).toEqual(['AOE', 'TST']);
     expect((await VaultLog.listTargetsForClan('AOE')).map((row) => row.channelId)).toEqual([
@@ -434,7 +449,8 @@ describe('VaultLog.pruneOlderThanDays', () => {
 
 /** One stored clan-log line, as the rollup reads it. */
 function storedEvent(
-  message: string,
+  fromTier: number | null,
+  toTier: number | null,
   kind: string,
   itemName: string,
   quantity: number,
@@ -443,11 +459,11 @@ function storedEvent(
   return {
     clan_name: 'AOE',
     event_key: `${kind}-${itemName}-${quantity}-${happenedAt}`,
-    member_username: 'USERNAME',
-    message,
     kind,
     item_name: itemName,
     quantity,
+    from_tier: fromTier,
+    to_tier: toTier,
     happened_at: new Date(happenedAt),
   };
 }
@@ -455,35 +471,11 @@ function storedEvent(
 describe('VaultLog.rollup', () => {
   it('sums the recorded deltas of each vault tier', async () => {
     eventRows = [
-      storedEvent(
-        'USERNAME added 300710x Gold (tier 2).',
-        'deposit',
-        'Gold',
-        300710,
-        '2026-11-02T10:00:00Z',
-      ),
-      storedEvent(
-        'USERNAME added 5x Pine log (tier 1).',
-        'deposit',
-        'Pine log',
-        5,
-        '2026-11-02T10:05:00Z',
-      ),
-      storedEvent(
-        'USERNAME withdrew 2x Gold from tier 1.',
-        'withdraw',
-        'Gold',
-        2,
-        '2026-11-02T10:10:00Z',
-      ),
-      storedEvent(
-        'USERNAME moved 3x Pine log from tier 1 to tier 2.',
-        'move',
-        'Pine log',
-        3,
-        '2026-11-02T10:15:00Z',
-      ),
-      storedEvent('USERNAME joined the clan.', 'other', '', 0, '2026-11-02T10:20:00Z'),
+      storedEvent(null, 2, 'deposit', 'Gold', 300710, '2026-11-02T10:00:00Z'),
+      storedEvent(null, 1, 'deposit', 'Pine log', 5, '2026-11-02T10:05:00Z'),
+      storedEvent(1, null, 'withdraw', 'Gold', 2, '2026-11-02T10:10:00Z'),
+      storedEvent(1, 2, 'move', 'Pine log', 3, '2026-11-02T10:15:00Z'),
+      storedEvent(null, null, 'other', '', 0, '2026-11-02T10:20:00Z'),
     ];
 
     const rollup = await VaultLog.rollup('AOE');
@@ -511,48 +503,12 @@ describe('VaultLog.rollup', () => {
 
   it('drops an item that nets to zero and counts the items it did not print', async () => {
     eventRows = [
-      storedEvent(
-        'USERNAME added 10x Oak log (tier 1).',
-        'deposit',
-        'Oak log',
-        10,
-        '2026-11-02T10:00:00Z',
-      ),
-      storedEvent(
-        'USERNAME added 8x Willow log (tier 1).',
-        'deposit',
-        'Willow log',
-        8,
-        '2026-11-02T10:01:00Z',
-      ),
-      storedEvent(
-        'USERNAME added 6x Maple log (tier 1).',
-        'deposit',
-        'Maple log',
-        6,
-        '2026-11-02T10:02:00Z',
-      ),
-      storedEvent(
-        'USERNAME added 4x Teak log (tier 1).',
-        'deposit',
-        'Teak log',
-        4,
-        '2026-11-02T10:03:00Z',
-      ),
-      storedEvent(
-        'USERNAME added 5x Iron ore (tier 1).',
-        'deposit',
-        'Iron ore',
-        5,
-        '2026-11-02T10:04:00Z',
-      ),
-      storedEvent(
-        'USERNAME withdrew 5x Iron ore from tier 1.',
-        'withdraw',
-        'Iron ore',
-        5,
-        '2026-11-02T10:05:00Z',
-      ),
+      storedEvent(null, 1, 'deposit', 'Oak log', 10, '2026-11-02T10:00:00Z'),
+      storedEvent(null, 1, 'deposit', 'Willow log', 8, '2026-11-02T10:01:00Z'),
+      storedEvent(null, 1, 'deposit', 'Maple log', 6, '2026-11-02T10:02:00Z'),
+      storedEvent(null, 1, 'deposit', 'Teak log', 4, '2026-11-02T10:03:00Z'),
+      storedEvent(null, 1, 'deposit', 'Iron ore', 5, '2026-11-02T10:04:00Z'),
+      storedEvent(1, null, 'withdraw', 'Iron ore', 5, '2026-11-02T10:05:00Z'),
     ];
 
     const rollup = await VaultLog.rollup('AOE');

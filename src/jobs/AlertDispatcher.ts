@@ -30,6 +30,7 @@ import { getPriceAveragesCachedOnly, type PriceAverages } from '../services/Idle
 import type { AskAggregate } from '../domain/AlertEngine.js';
 import { AlertDeliveryStore } from '../services/AlertDeliveryStore.js';
 import { DmChannelStore } from '../services/DmChannelStore.js';
+import { PrivacyService } from '../services/PrivacyService.js';
 import { ItemCatalogue } from '../services/ItemCatalogue.js';
 import { SnapshotStore } from '../services/SnapshotStore.js';
 import { WatchlistService, type WatchlistRow } from '../services/WatchlistService.js';
@@ -280,6 +281,12 @@ export class AlertDispatcher {
           });
           break;
         }
+        if (!(await PrivacyService.hasConsent(row.discordUserId, 'alerts'))) {
+          await DmChannelStore.remove(row.discordUserId);
+          recordCount('alert.no_consent');
+          logger.warn('alert skipped: no current consent', { rowId: row.id });
+          continue;
+        }
         if (pacingMs > 0 && index > 0) {
           await new Promise<void>((resolve) => setTimeout(resolve, pacingMs));
         }
@@ -317,7 +324,14 @@ export class AlertDispatcher {
 
         const sendStarted = performance.now();
         try {
-          await AlertDispatcher.sendDm(row.discordUserId, { embeds: [embed] }, client);
+          const sent = await AlertDispatcher.sendDm(row.discordUserId, { embeds: [embed] }, client);
+          if (!sent) {
+            await AlertDeliveryStore.releaseClaim(row.id);
+            await DmChannelStore.remove(row.discordUserId);
+            recordCount('alert.no_consent');
+            logger.warn('alert DM skipped: consent withdrawn before caching', { rowId: row.id });
+            continue;
+          }
           await AlertDeliveryStore.markSent(row.id);
         } catch (err) {
           await AlertDeliveryStore.releaseClaim(row.id);
@@ -399,43 +413,52 @@ export class AlertDispatcher {
     });
   }
 
-  private static async sendDm(
+  /**
+   * Send one alert DM under the person's privacy lock.
+   *
+   * The final consent read, any DM-cache write and the awaited send all happen
+   * inside one transaction, so an erasure either wins the lock first or waits
+   * for this send before removing the consent and the cached channel.
+   */
+  static async sendDm(
     userId: string,
     payload: MessageCreateOptions,
     client: AlertClient,
-  ): Promise<void> {
-    const cacheStarted = performance.now();
-    const stored = await DmChannelStore.get(userId);
-    recordDuration('discord.dm_cache_get_ms', performance.now() - cacheStarted);
-    if (stored !== null) {
-      if (client.rest) {
-        try {
-          await client.rest.post(Routes.channelMessages(stored), { body: payload });
-          recordCount('discord.dm_cache_hit');
-          return;
-        } catch (err) {
-          if (!isUnknownChannel(err)) throw err;
-          await DmChannelStore.remove(userId);
-        }
-      } else if (client.channels) {
-        try {
-          const channel = await client.channels.fetch(stored);
-          if (isSendable(channel)) {
-            await channel.send(payload);
+  ): Promise<boolean> {
+    return PrivacyService.withAlertConsent(userId, async () => {
+      const cacheStarted = performance.now();
+      const stored = await DmChannelStore.get(userId);
+      recordDuration('discord.dm_cache_get_ms', performance.now() - cacheStarted);
+      if (stored !== null) {
+        if (client.rest) {
+          try {
+            await client.rest.post(Routes.channelMessages(stored), { body: payload });
             recordCount('discord.dm_cache_hit');
             return;
+          } catch (err) {
+            if (!isUnknownChannel(err)) throw err;
+            await DmChannelStore.remove(userId);
           }
-          if (channel === null) await DmChannelStore.remove(userId);
-        } catch (err) {
-          if (isUnknownChannel(err)) await DmChannelStore.remove(userId);
+        } else if (client.channels) {
+          try {
+            const channel = await client.channels.fetch(stored);
+            if (isSendable(channel)) {
+              await channel.send(payload);
+              recordCount('discord.dm_cache_hit');
+              return;
+            }
+            if (channel === null) await DmChannelStore.remove(userId);
+          } catch (err) {
+            if (isUnknownChannel(err)) await DmChannelStore.remove(userId);
+          }
         }
       }
-    }
 
-    const dm = await client.users.createDM(userId);
-    if (dm.id) await DmChannelStore.set(userId, dm.id);
-    recordCount('discord.dm_open');
-    await dm.send(payload);
+      const dm = await client.users.createDM(userId);
+      if (dm.id) await DmChannelStore.set(userId, dm.id);
+      recordCount('discord.dm_open');
+      await dm.send(payload);
+    });
   }
 
   /** The display name of every firing item, in one query. */

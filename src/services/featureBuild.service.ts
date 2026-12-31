@@ -138,7 +138,7 @@ async function buildWindow(
     logger.warn('trade buckets unavailable', {
       itemId: unit.itemId,
       period: unit.period,
-      error: error instanceof Error ? error.message : String(error),
+      error,
     });
     return null;
   }
@@ -237,7 +237,7 @@ export async function buildAll(now: Date): Promise<{ rows: number; skipped: numb
     }
   } catch (error) {
     logger.warn('feature prune failed', {
-      error: error instanceof Error ? error.message : String(error),
+      error,
     });
   }
 

@@ -18,11 +18,14 @@ const { logger, safeReply, check, getById, resolve, search, remove } = vi.hoiste
 });
 
 vi.mock('../utils/logger.js', () => ({ createLogger: () => logger }));
+vi.mock('../services/DmChannelStore.js', () => ({ DmChannelStore: { remove: vi.fn() } }));
 vi.mock('../ui/reply.js', () => ({ safeReply }));
 import { ICONS } from '../ui/theme.js';
 vi.mock('../utils/RateLimiter.js', () => ({ rateLimiter: { check } }));
 vi.mock('../services/ItemCatalogue.js', () => ({ ItemCatalogue: { getById, resolve, search } }));
-vi.mock('../services/WatchlistService.js', () => ({ WatchlistService: { remove } }));
+vi.mock('../services/WatchlistService.js', () => ({
+  WatchlistService: { remove, list: vi.fn(async () => []) },
+}));
 
 import { MessageFlags, type ChatInputCommandInteraction } from 'discord.js';
 import { DeeError } from '../utils/errors.js';

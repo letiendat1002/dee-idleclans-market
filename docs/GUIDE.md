@@ -4,7 +4,7 @@ Who reads this: a server owner or player installing and using the bot — when: 
 Neighbours: [SETUP.md](SETUP.md) · [ENVIRONMENTS.md](ENVIRONMENTS.md) · [DISCORD-TESTING.md](DISCORD-TESTING.md) · [ARCHITECTURE.md](ARCHITECTURE.md).
 
 Everything a server owner or player needs, from the invite to every command.
-Written against the current bot (**10 commands**); every output below was observed on a real server,
+Written against the current bot (**11 commands**); every output below was observed on a real server,
 not copied from the code.
 
 ---
@@ -173,6 +173,19 @@ sell price and the day the offers stopped. It is a rate cap, not a schedule — 
 finding, no post — and it never pushes a notification. Who can change it is set
 in **Server Settings > Integrations** (default: Manage Server); anyone can read
 `list`.
+
+### `/privacy` — your data
+
+`/privacy show` lists the price alerts and consent records stored for your Discord
+user ID, the policy version, and the contact address. `/privacy delete` opens a
+confirmation; confirming removes your alerts, consent records and cached DM channel.
+Server digest, insight and vault subscriptions stay, no longer attributed to you.
+The command works without having consented to anything, because you must be able
+to inspect and erase data before agreeing.
+
+A feature that stores new data asks for consent the first time you use it under the
+current policy version. Agreeing records the purpose, policy version, source and
+time; declining stores nothing. After a policy change, the feature asks again.
 
 ### `/help`
 

@@ -4,6 +4,8 @@
 
 <h1 align="center">Dee IdleClans Market</h1>
 
+<p align="center"><strong>Unofficial</strong> · not affiliated with Isam Games, Idle Clans, or Discord.</p>
+
 <p align="center">
   Sell prices, buy orders, charts and price alerts for Idle Clans, inside Discord.
 </p>
@@ -38,6 +40,7 @@ facts. Nothing is a forecast: every number is a market fact, or arithmetic over 
 | `/digest` | post the market summary to a channel on a cadence |
 | `/insight` | post an item whose sell side has been empty for a day or more |
 | `/vault` | post clan vault activity to a channel |
+| `/privacy` | what the bot stores about me, and how to delete it |
 | `/help` | the summary, in one message |
 
 The `/price`, `/graph` and `/trades` cards carry a `Post to channel` button; `/graph` and
@@ -86,3 +89,5 @@ MIT, see [LICENSE](LICENSE). The game's OpenAPI description is not redistributed
 [docs/DATA-PROVENANCE.md](docs/DATA-PROVENANCE.md) names every endpoint the code uses and what each
 field means. [Privacy Policy](https://letiendat1002.github.io/dee-idleclans-market/privacy.html) ·
 [Terms of Service](https://letiendat1002.github.io/dee-idleclans-market/terms.html)
+
+[Third-party notices](THIRD-PARTY-NOTICES.md) lists the fonts, emojis and dependency licences.

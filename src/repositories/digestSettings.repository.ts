@@ -15,7 +15,7 @@ const SUBSCRIPTION_COLUMNS = 'guild_id, channel_id, created_by, created_at, last
 export interface DigestChannelDbRow {
   guild_id: string | number;
   channel_id: string | number;
-  created_by: string | number;
+  created_by: string | number | null;
   created_at: Date | string | null;
   last_sent_at: Date | string | null;
 }
@@ -27,12 +27,12 @@ export interface DigestSubscriptionDbRow extends DigestChannelDbRow {
 
 export class DigestSettingsRepository {
   /** Subscribe a channel to the digest of its guild. */
-  static async addChannel(guildId: string, channelId: string, userId: string): Promise<void> {
+  static async addChannel(guildId: string, channelId: string): Promise<void> {
     await query(
-      `INSERT INTO digest_channels (guild_id, channel_id, created_by)
-       VALUES ($1, $2, $3)
+      `INSERT INTO digest_channels (guild_id, channel_id)
+       VALUES ($1, $2)
        ON CONFLICT (guild_id, channel_id) DO NOTHING`,
-      [guildId, channelId, userId],
+      [guildId, channelId],
     );
   }
 

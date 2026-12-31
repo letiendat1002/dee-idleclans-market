@@ -9,6 +9,8 @@ const {
   deliveryStoreMock,
   recordCount,
   recordDuration,
+  hasConsent,
+  withAlertConsent,
 } = vi.hoisted(() => ({
   queryMock: vi.fn(),
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -16,6 +18,8 @@ const {
   dmStoreMock: { get: vi.fn(), set: vi.fn(), remove: vi.fn() },
   recordCount: vi.fn(),
   recordDuration: vi.fn(),
+  hasConsent: vi.fn(),
+  withAlertConsent: vi.fn(),
   deliveryStoreMock: {
     claim: vi.fn(),
     wasSent: vi.fn(),
@@ -49,6 +53,9 @@ vi.mock('../services/DmChannelStore.js', () => ({
 
 vi.mock('../services/AlertDeliveryStore.js', () => ({
   AlertDeliveryStore: deliveryStoreMock,
+}));
+vi.mock('../services/PrivacyService.js', () => ({
+  PrivacyService: { hasConsent, withAlertConsent },
 }));
 
 // The trade averages are context: these tests model a game that published none.
@@ -210,6 +217,11 @@ beforeEach(() => {
   dmStoreMock.remove.mockReset();
   dmStoreMock.get.mockResolvedValue(null);
   dmStoreMock.set.mockResolvedValue(undefined);
+  withAlertConsent.mockReset();
+  withAlertConsent.mockImplementation(async (_userId: string, delivery: () => Promise<void>) => {
+    await delivery();
+    return true;
+  });
   dmStoreMock.remove.mockResolvedValue(undefined);
   vi.mocked(getPriceAveragesCachedOnly).mockClear();
   deliveryStoreMock.claim.mockReset();
@@ -224,6 +236,8 @@ beforeEach(() => {
   deliveryStoreMock.clearMany.mockResolvedValue(undefined);
   recordCount.mockReset();
   recordDuration.mockReset();
+  hasConsent.mockReset();
+  hasConsent.mockResolvedValue(true);
 });
 
 describe('AlertDispatcher.run', () => {
@@ -246,6 +260,43 @@ describe('AlertDispatcher.run', () => {
     expect(updates[0].sql).toMatch(/armed = FALSE, last_fired_at = \$2, delivered = \$3/);
     expect(updates[0].params[1]).toBeInstanceOf(Date);
     expect(updates[0].params[2]).toBe(true);
+  });
+
+  it('skips a legacy alert without current consent and clears its cached DM channel', async () => {
+    install({
+      rows: [watch({ itemId: 46, direction: 'below', threshold: 3_200, armed: true })],
+      quotes: [{ itemId: 46, ask: 3_199 }],
+    });
+    hasConsent.mockResolvedValue(false);
+    const { client, send } = fakeClient();
+
+    const result = await AlertDispatcher.run(client, { pacingMs: 0 });
+
+    expect(result).toEqual({ evaluated: 1, fired: 0, dmBlocked: 0 });
+    expect(send).not.toHaveBeenCalled();
+    expect(updates).toHaveLength(0);
+    expect(dmStoreMock.remove).toHaveBeenCalledWith('111111111111111111');
+  });
+
+  it('does not open or send when consent is withdrawn before delivery', async () => {
+    install({
+      rows: [watch({ itemId: 46, direction: 'below', threshold: 3_200, armed: true })],
+      quotes: [{ itemId: 46, ask: 3_199 }],
+    });
+    withAlertConsent.mockResolvedValue(false);
+    const send = vi.fn(async () => undefined);
+    const createDM = vi.fn(async () => ({ id: 'dm-new', send }));
+    const client: AlertClient = { users: { createDM } };
+
+    const result = await AlertDispatcher.run(client, { pacingMs: 0 });
+
+    expect(result).toEqual({ evaluated: 1, fired: 0, dmBlocked: 0 });
+    expect(send).not.toHaveBeenCalled();
+    expect(createDM).not.toHaveBeenCalled();
+    expect(dmStoreMock.set).not.toHaveBeenCalled();
+    expect(dmStoreMock.remove).toHaveBeenCalledWith('111111111111111111');
+    expect(deliveryStoreMock.releaseClaim).toHaveBeenCalled();
+    expect(updates).toHaveLength(0);
   });
 
   it('reuses a stored DM channel without opening a new one', async () => {

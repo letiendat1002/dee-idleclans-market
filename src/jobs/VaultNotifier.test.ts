@@ -45,11 +45,11 @@ interface ChannelRow {
 interface EventRow {
   clan_name: string;
   event_key: string;
-  member_username: string;
-  message: string;
   kind: string;
   item_name: string;
   quantity: number;
+  from_tier: number | null;
+  to_tier: number | null;
   happened_at: Date;
 }
 
@@ -109,16 +109,17 @@ function stubPool(): void {
     }
 
     if (sql.includes('INSERT INTO vault_events')) {
-      const [
-        clanName,
-        eventKeys,
-        memberUsernames,
-        messages,
-        kinds,
-        itemNames,
-        quantities,
-        happenedAts,
-      ] = params as [string, string[], string[], string[], string[], string[], number[], Date[]];
+      const [clanName, eventKeys, kinds, itemNames, quantities, fromTiers, toTiers, happenedAts] =
+        params as [
+          string,
+          string[],
+          string[],
+          string[],
+          number[],
+          Array<number | null>,
+          Array<number | null>,
+          Date[],
+        ];
 
       const inserted: EventRow[] = [];
       eventKeys.forEach((eventKey, index) => {
@@ -130,8 +131,8 @@ function stubPool(): void {
         const row: EventRow = {
           clan_name: clanName,
           event_key: eventKey,
-          member_username: memberUsernames[index],
-          message: messages[index],
+          from_tier: fromTiers[index],
+          to_tier: toTiers[index],
           kind: kinds[index],
           item_name: itemNames[index],
           quantity: quantities[index],

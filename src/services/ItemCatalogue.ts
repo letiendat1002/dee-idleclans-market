@@ -406,7 +406,7 @@ export class ItemCatalogue {
       } catch (err) {
         // a cache written by an older schema can hold rows the filter cannot read
         logger.warn('cached catalogue index is malformed, falling back to SQL', {
-          error: (err as Error).message,
+          error: err,
         });
       }
     }

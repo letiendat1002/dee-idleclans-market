@@ -22,6 +22,6 @@ export async function recordGuilds(guilds: number, now: Date = new Date()): Prom
  */
 export function recordCommand(now: Date = new Date()): void {
   BotStatsRepository.recordCommand(utcDay(now)).catch((err: Error) =>
-    logger.warn('Command not counted', { error: err.message }),
+    logger.warn('Command not counted', { error: err }),
   );
 }

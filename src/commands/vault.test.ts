@@ -9,6 +9,9 @@ const { logger, safeReply, check, queryMock, clanLogs } = vi.hoisted(() => ({
 }));
 
 vi.mock('../utils/logger.js', () => ({ createLogger: () => logger }));
+vi.mock('../services/PrivacyService.js', () => ({
+  PrivacyService: { hasConsent: vi.fn(async () => true) },
+}));
 vi.mock('../ui/reply.js', () => ({ safeReply }));
 vi.mock('../utils/RateLimiter.js', () => ({ rateLimiter: { check } }));
 vi.mock('../db/pool.js', () => ({ query: queryMock, pool: { connect: vi.fn() } }));
@@ -30,7 +33,7 @@ interface ChannelRow {
   guild_id: string;
   channel_id: string;
   clan_name: string;
-  created_by: string;
+  created_by: string | null;
   created_at: Date;
   last_post_at?: Date;
 }
@@ -47,7 +50,7 @@ const CREATED_AT = new Date('2026-11-01T00:00:00Z');
 function stubPool(): void {
   queryMock.mockImplementation(async (sql: string, params: unknown[] = []) => {
     if (sql.includes('INSERT INTO vault_channels')) {
-      const [guildId, channelId, clanName, userId] = params as string[];
+      const [guildId, channelId, clanName] = params as string[];
       const known = channelRows.some(
         (row) =>
           row.guild_id === guildId && row.channel_id === channelId && row.clan_name === clanName,
@@ -57,7 +60,7 @@ function stubPool(): void {
           guild_id: guildId,
           channel_id: channelId,
           clan_name: clanName,
-          created_by: userId,
+          created_by: null,
           created_at: CREATED_AT,
         });
       }
@@ -65,12 +68,11 @@ function stubPool(): void {
     }
 
     if (sql.includes('FROM vault_events')) {
-      const [clanName, limit] = params as [string, number];
+      const [clanName] = params as string[];
       const rows = eventRows
         .filter((row) => row.clan_name === clanName)
-        .sort((a, b) => b.happened_at.getTime() - a.happened_at.getTime())
-        .slice(0, limit);
-      return { rows };
+        .sort((a, b) => a.happened_at.getTime() - b.happened_at.getTime());
+      return { rows, rowCount: rows.length };
     }
 
     if (sql.includes('DELETE FROM vault_channels') && sql.includes('clan_name = $3')) {
@@ -106,11 +108,11 @@ function stubPool(): void {
 interface VaultEventRow {
   clan_name: string;
   event_key: string;
-  member_username: string;
-  message: string;
   kind: 'deposit' | 'withdraw' | 'move';
   item_name: string;
   quantity: number;
+  from_tier: number | null;
+  to_tier: number | null;
   happened_at: Date;
 }
 
@@ -443,24 +445,38 @@ describe('/vault handle', () => {
       {
         clan_name: 'DeeCorp',
         event_key: 'k1',
-        member_username: 'dee',
-        message: 'dee added 5x Gold (tier 1).',
         kind: 'deposit',
         item_name: 'Gold',
         quantity: 5,
+        from_tier: null,
+        to_tier: 1,
         happened_at: new Date('2026-11-25T10:10:00Z'),
       },
       {
         clan_name: 'DeeCorp',
         event_key: 'k2',
-        member_username: 'dee',
-        message: 'dee withdrew 2x Gold from tier 1.',
         kind: 'withdraw',
         item_name: 'Gold',
         quantity: 2,
+        from_tier: 1,
+        to_tier: null,
         happened_at: new Date('2026-11-25T10:12:00Z'),
       },
     ];
+    clanLogs.mockResolvedValue([
+      {
+        clanName: 'DeeCorp',
+        memberUsername: 'dee',
+        message: 'dee added 5x Gold (tier 1).',
+        timestamp: '2026-11-25T10:10:00Z',
+      },
+      {
+        clanName: 'DeeCorp',
+        memberUsername: 'dee',
+        message: 'dee withdrew 2x Gold from tier 1.',
+        timestamp: '2026-11-25T10:12:00Z',
+      },
+    ]);
     const { interaction, editReply } = fake({
       memberPermissions: true,
       subcommand: 'recent',
@@ -481,6 +497,7 @@ describe('/vault handle', () => {
 
   it('says so when a clan has no entry in the window', async () => {
     const { interaction, editReply } = fake({ memberPermissions: true, subcommand: 'recent' });
+    clanLogs.mockResolvedValue([]);
 
     await handle(interaction);
 

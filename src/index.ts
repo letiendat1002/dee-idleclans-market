@@ -76,6 +76,11 @@ import {
   autocomplete as vaultAutocomplete,
 } from './commands/vault.js';
 import { builder as helpBuilder, handle as helpHandle } from './commands/help.js';
+import {
+  builder as privacyBuilder,
+  handle as privacyHandle,
+  handleButton as handlePrivacyButton,
+} from './commands/privacy.js';
 import { MessageHandler } from './events/MessageHandler.js';
 import { AlertDispatcher } from './jobs/AlertDispatcher.js';
 import { MarketDigest } from './jobs/MarketDigest.js';
@@ -122,6 +127,7 @@ const commandMap: Record<string, CommandHandler> = {
   insight: { builder: insightBuilder, handle: insightHandle, autocomplete: insightAutocomplete },
   vault: { builder: vaultBuilder, handle: vaultHandle, autocomplete: vaultAutocomplete },
   help: { builder: helpBuilder, handle: helpHandle },
+  privacy: { builder: privacyBuilder, handle: privacyHandle },
 };
 
 const client = new Client({
@@ -164,7 +170,7 @@ client.on(Events.ShardResume, (shardId, replayed) => {
   logger.info('gateway resumed', { shardId, replayed });
 });
 client.on(Events.ShardError, (error, shardId) => {
-  logger.error('gateway error', { shardId, error: errorMessage(error) });
+  logger.error('gateway error', { shardId, error });
 });
 
 const stopReporter = startReporter();
@@ -238,7 +244,7 @@ async function announceBootGap(client: Client): Promise<void> {
 }
 
 client.once('clientReady', async () => {
-  logger.info(`Logged in as ${client.user?.tag}`);
+  logger.info('Logged in');
 
   // What this process actually read: a stack pointed at the wrong .env shows a
   // different application id or database here, which is the fastest way to tell
@@ -270,14 +276,14 @@ client.once('clientReady', async () => {
     await import('./db/migrate.js').then(({ migrate }) => migrate());
     logger.info('Migrations complete');
   } catch (err) {
-    logger.warn('Migration skipped — database unavailable', { error: (err as Error).message });
+    logger.warn('Migration skipped — database unavailable', { error: err });
   }
 
-  client.guilds.cache.forEach(async (guild) => {
+  client.guilds.cache.forEach(async () => {
     try {
-      logger.info(`Synced guild: ${guild.name} (${guild.id})`);
+      logger.info('Synced guild');
     } catch (err) {
-      logger.error(`Failed to sync guild ${guild.id}`, { error: err });
+      logger.error('Failed to sync guild', { error: err });
     }
   });
 
@@ -287,21 +293,21 @@ client.once('clientReady', async () => {
     logger.warn('Guild count not recorded', { error: err });
   }
 
-  client.on('guildCreate', async (guild) => {
+  client.on('guildCreate', async () => {
     try {
-      logger.info(`Joined new guild: ${guild.name} (${guild.id})`);
+      logger.info('Joined new guild');
       await recordGuilds(client.guilds.cache.size);
     } catch (err) {
-      logger.error(`Failed to register guild ${guild.id}`, { error: err });
+      logger.error('Failed to register guild', { error: err });
     }
   });
 
-  client.on('guildDelete', async (guild) => {
+  client.on('guildDelete', async () => {
     try {
-      logger.info(`Left guild: ${guild.name} (${guild.id})`);
+      logger.info('Left guild');
       await recordGuilds(client.guilds.cache.size);
     } catch (err) {
-      logger.error(`Failed to record leaving guild ${guild.id}`, { error: err });
+      logger.error('Failed to record leaving guild', { error: err });
     }
   });
 
@@ -407,6 +413,10 @@ client.on('interactionCreate', async (interaction) => {
     await handlePriceWatch(interaction);
     return;
   }
+  if (interaction.isButton() && interaction.customId.startsWith('privacy:')) {
+    await handlePrivacyButton(interaction);
+    return;
+  }
 
   if (interaction.isButton()) {
     return;
@@ -427,13 +437,13 @@ client.on('interactionCreate', async (interaction) => {
       if (err.tier === 'E1') {
         await safeReply(interaction, { content: `${ICONS.warning} ${err.message}`, flags: 64 });
       } else if (err.tier === 'E2') {
-        logger.error(`[E2] ${err.code}: ${err.message}`);
+        logger.error(`[E2] ${err.code}`, { error: err });
         await safeReply(interaction, {
           content: `${ICONS.warning} Something went wrong. Please try again.`,
           flags: 64,
         });
       } else {
-        logger.error(`[E3] ${err.code}: ${err.message}`, err);
+        logger.error(`[E3] ${err.code}`, { error: err });
         await safeReply(interaction, {
           content: `${ICONS.warning} A critical error occurred.`,
           flags: 64,

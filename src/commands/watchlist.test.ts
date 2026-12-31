@@ -13,6 +13,7 @@ const { logger, safeReply, check, list, latestQuotesFor, latestSnapshotAt, getBy
   }));
 
 vi.mock('../utils/logger.js', () => ({ createLogger: () => logger }));
+vi.mock('../services/DmChannelStore.js', () => ({ DmChannelStore: { remove: vi.fn() } }));
 vi.mock('../ui/reply.js', () => ({ safeReply }));
 import { ICONS } from '../ui/theme.js';
 vi.mock('../utils/RateLimiter.js', () => ({ rateLimiter: { check } }));
