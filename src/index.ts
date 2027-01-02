@@ -93,7 +93,6 @@ import { ItemCatalogue } from './services/ItemCatalogue.js';
 import { DigestSettings } from './services/DigestSettings.js';
 import { InsightSettings } from './services/InsightSettings.js';
 import { VaultLog } from './services/VaultLog.js';
-import { recordCommand, recordGuilds } from './services/BotStats.js';
 import { SnapshotRepository } from './repositories/snapshot.repository.js';
 import { assessBootGap, BOOT_NOTICE_MIN_GAP_MINUTES } from './domain/bootGap.js';
 import { beat } from './utils/heartbeat.js';
@@ -287,28 +286,12 @@ client.once('clientReady', async () => {
     }
   });
 
-  try {
-    await recordGuilds(client.guilds.cache.size);
-  } catch (err) {
-    logger.warn('Guild count not recorded', { error: err });
-  }
-
-  client.on('guildCreate', async () => {
-    try {
-      logger.info('Joined new guild');
-      await recordGuilds(client.guilds.cache.size);
-    } catch (err) {
-      logger.error('Failed to register guild', { error: err });
-    }
+  client.on('guildCreate', () => {
+    logger.info('Joined new guild');
   });
 
-  client.on('guildDelete', async () => {
-    try {
-      logger.info('Left guild');
-      await recordGuilds(client.guilds.cache.size);
-    } catch (err) {
-      logger.error('Failed to record leaving guild', { error: err });
-    }
+  client.on('guildDelete', () => {
+    logger.info('Left guild');
   });
 
   try {
@@ -424,7 +407,6 @@ client.on('interactionCreate', async (interaction) => {
 
   if (!interaction.isChatInputCommand()) return;
 
-  recordCommand();
   const commandName = interaction.commandName;
   const handler = commandMap[commandName];
   if (!handler) return;

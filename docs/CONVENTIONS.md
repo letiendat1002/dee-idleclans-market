@@ -182,7 +182,6 @@ src/
     VaultLog.ts            vault_channels + vault_events rows
     TradeBuckets.ts        the trade buckets of one item, period and bucket
     MarketIndex.ts         the daily market index
-    BotStats.ts            the guild and command counters
     AlertDeliveryStore.ts  the Redis delivery receipt of one alert row
     DmChannelStore.ts      the cached DM channel of one user
     digestCooldown.service.ts  the per-item cooldown of the digest
@@ -203,7 +202,6 @@ src/
     marketIndex.repository.ts   the `market_index_daily` table
     digestSettings.repository.ts `digest_channels` + `guild_settings`
     insightSettings.repository.ts the `insight_channels` table
-    botStats.repository.ts      the `bot_daily` table
     vault.repository.ts         `vault_channels` + `vault_events` + `vault_deliveries`
     insight.repository.ts       `insights` + `insight_deliveries`
   ports/

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #
 # Drive scripts/metrics-report.sh against stubs and assert the message it builds.
-# The rules under test: every number lands in its line, a missing bot_daily is
-# reported as n/a instead of crashing the run, a send failure exits non-zero, and
-# PRINT=1 never posts. Nothing here touches Docker, the network or a database.
+# The rules under test: every number lands in its line, the report carries no
+# self-collected usage counter, a send failure exits non-zero, and PRINT=1 never
+# posts. Nothing here touches Docker, the network or a database.
 #
 # Usage: bash scripts/metrics-report.test.sh   (exit 0 = every case behaved)
 set -euo pipefail
@@ -38,8 +38,6 @@ guilds_cfg|3'
 cat >"$work/bin/docker" <<'STUB'
 #!/usr/bin/env bash
 case "$*" in
-  *to_regclass*) printf '%s\n' "${STUB_HAS_DAILY:-t}" ;;
-  *bot_daily*)   printf '%s\n' "${STUB_DAILY:-42 commands, 12 logged days, 5 guilds}" ;;
   *psql*)        printf '%s\n' "${STUB_ROWS:?}" ;;
   *)             printf 'idleclans idleclans\n' ;;
 esac
@@ -69,27 +67,23 @@ check() {
 
 run() { PATH="$work/bin:$PATH" REPO_DIR="$work/repo" STUB_ROWS="$rows" env "$@"; }
 
-out=$(run PRINT=1 STUB_HAS_DAILY=t bash "$work/repo/scripts/metrics-report.sh")
+out=$(run PRINT=1 bash "$work/repo/scripts/metrics-report.sh")
 check "pipeline numbers" "snapshots 451203, newest 3 min ago" "$out"
 check "item coverage" "items 1009 (639 over 7d)" "$out"
 check "coverage numbers" "hours 24/24, daily rows 7/7, latest 2026-12-16" "$out"
 check "feature and bucket coverage" "features 133 items (latest 2026-12-17), trade buckets 136 items" "$out"
 check "usage numbers"   "alert items signalled 12 across 2 guild(s)" "$out"
 check "adoption numbers" "features: digest 1, vault 1, insight 1, watchlists 3 (1 users)" "$out"
-check "bot_daily present" "bot_daily: 42 commands, 12 logged days, 5 guilds" "$out"
-
-out=$(run PRINT=1 STUB_HAS_DAILY=f bash "$work/repo/scripts/metrics-report.sh")
-check "bot_daily missing says so" "bot_daily: not deployed yet (v1.9.0)" "$out"
 cases=$((cases + 1))
-if grep -qF "42 commands" <<<"$out"; then
-  printf 'FAIL bot_daily missing must not invent numbers\n'; fail=$((fail + 1))
+if grep -qF "bot_daily" <<<"$out"; then
+  printf 'FAIL report must not mention the removed counter\n'; fail=$((fail + 1))
 else
-  printf 'ok   bot_daily missing invents nothing\n'
+  printf 'ok   report does not mention bot_daily\n'
 fi
 
 log="$work/curl.log"
 : >"$log"
-run TELEGRAM_BOT_TOKEN=tok TELEGRAM_CHAT_ID=42 STUB_CURL_LOG="$log" STUB_HAS_DAILY=t \
+run TELEGRAM_BOT_TOKEN=tok TELEGRAM_CHAT_ID=42 STUB_CURL_LOG="$log" \
   bash "$work/repo/scripts/metrics-report.sh" >/dev/null
 check "posts when configured" "sendMessage" "$(cat "$log")"
 check "carries the chat id" "chat_id=42" "$(cat "$log")"

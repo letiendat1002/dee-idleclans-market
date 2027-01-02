@@ -5,7 +5,7 @@
  * this value changes and every purpose asks for consent again. The page URLs
  * are the published site paths, not the local files.
  */
-export const PRIVACY_POLICY_VERSION = '2026-12-31';
+export const PRIVACY_POLICY_VERSION = '2027-01-02';
 
 /** The individual who runs the bot, as named in the policy. */
 export const CONTROLLER_NAME = 'Lê Tiến Đạt';

@@ -11,7 +11,7 @@ Idle Clans market data. It is run by **Lê Tiến Đạt**, an individual based 
 controller. The bot is not affiliated with Isam Games, Idle Clans, or Discord. Those names and
 trademarks belong to their owners.
 
-Last updated: 2026-12-31.
+Last updated: 2027-01-02.
 
 ## Controller and contact
 
@@ -37,7 +37,7 @@ to your Discord user ID.
       <td data-label="How long">until you remove it with <code>/unwatch</code>, <code>/watchlist</code> or <code>/privacy delete</code></td>
     </tr>
     <tr>
-      <td data-label="What">Consent records: your Discord user ID, the purpose, the policy version, the event that asked for consent, and the time you agreed</td>
+      <td data-label="What">Consent records: your Discord user ID, the purpose, the policy version, the event that asked for consent, the exact notice text shown, and the time you agreed</td>
       <td data-label="Why">prove that you gave permission, and ask again when the policy changes</td>
       <td data-label="How long">until the consent is withdrawn or you use <code>/privacy delete</code></td>
     </tr>
@@ -57,9 +57,9 @@ to your Discord user ID.
       <td data-label="How long">until a server admin removes it with <code>/vault</code></td>
     </tr>
     <tr>
-      <td data-label="What">Vault de-duplication rows: clan name, an event key, event kind, item name, quantity, tier numbers and the time of the event. Member names and raw clan-log messages are not stored.</td>
+      <td data-label="What">Vault de-duplication rows: the public clan name, event key, event kind, item name, quantity, tier numbers and event time; for each channel that received the post, its channel ID and the delivery time. Member names and raw clan-log messages are not stored.</td>
       <td data-label="Why">avoid posting the same event twice and build the public roll-up</td>
-      <td data-label="How long">14 days</td>
+      <td data-label="How long">14 days; delivery rows are removed when their event is pruned</td>
     </tr>
     <tr>
       <td data-label="What">Insight delivery rows: channel ID, insight ID and delivery time</td>
@@ -77,11 +77,6 @@ to your Discord user ID.
       <td data-label="How long">DM channel cache 30 days; rate-limit counters 60 seconds; alert-delivery markers 24 hours or 7 days</td>
     </tr>
     <tr>
-      <td data-label="What">Aggregate daily counters: the number of servers the bot is in and the number of commands run per UTC day</td>
-      <td data-label="Why">understand whether the bot is being used without identifying anyone</td>
-      <td data-label="How long">kept</td>
-    </tr>
-    <tr>
       <td data-label="What">Market data: prices, trade history, the item catalogue, and public clan logs</td>
       <td data-label="Why">price, chart, digest, insight and alert answers</td>
       <td data-label="How long">raw price samples 30 days; daily roll-ups kept; public market data contains no Discord ID</td>
@@ -97,6 +92,10 @@ configuration is not lost; they are no longer attributed to you.
 The bot does **not** store the content of your Discord messages or your full DM history. Alert DMs
 are sent to the channel Discord gives the bot, and the cached channel ID is a delivery address, not
 a message archive. The bot does not request Discord's Message Content or Server Members intents.
+
+If you choose <code>Post to channel</code>, the bot posts the card in the current channel with a
+public mention of your Discord account as the requester. Discord holds that message; the bot does
+not archive it.
 The database does not store email addresses or payment card details. Support emails and donation
 records are handled separately, as described below.
 
@@ -138,10 +137,10 @@ country where the service operates and may process data in other countries:
 - **The public Idle Clans API**, to read market prices and clan logs. Only item IDs and public clan
   names are sent; no Discord user data is sent to that API.
 
-The controller does not run per-user analytics, advertising or tracking. The aggregate daily
-counters described above are the only usage measurements. The controller does not sell personal
-data, does not share it for cross-context behavioural advertising, and does not use it for automated
-decision-making or profiling. If you are in California, the same statement is our CCPA/CPRA
+The controller does not run per-user analytics, advertising or tracking, and keeps no aggregate
+usage counters. The controller does not sell personal data, does not share it for cross-context
+behavioural advertising, and does not use it for automated decision-making or profiling. If you are
+in California, the same statement is our CCPA/CPRA
 "do not sell or share" disclosure.
 
 ## Legal bases

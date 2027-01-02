@@ -53,22 +53,13 @@ while IFS='|' read -r key value; do
   [ -n "$key" ] && m[$key]=$value
 done <<<"$rows"
 
-# bot_daily ships with v1.9.0. Until the deploy lands, say so instead of failing
-# every weekly run on a table that does not exist yet.
-daily="not deployed yet (v1.9.0)"
-if [ "$(q "SELECT to_regclass('public.bot_daily') IS NOT NULL")" = t ]; then
-  daily=$(q "SELECT coalesce(sum(commands), 0) || ' commands, ' || count(DISTINCT day)
-                    || ' logged days, ' || coalesce(max(guilds), 0) || ' guilds'
-               FROM bot_daily WHERE day >= current_date - 7")
-fi
-
-message=$(printf 'METRICS %s UTC\n\nPIPELINE (24h)\nsnapshots %s, newest %s min ago\nitems %s (%s over 7d)\nhours %s/24, daily rows %s/7, latest %s\nfeatures %s items (latest %s), trade buckets %s items\n\nUSAGE (7d)\nvault posts %s, insight cards %s\nalert items signalled %s across %s guild(s)\nfeatures: digest %s, vault %s, insight %s, watchlists %s (%s users)\nguilds configured %s\nbot_daily: %s\n' \
+message=$(printf 'METRICS %s UTC\n\nPIPELINE (24h)\nsnapshots %s, newest %s min ago\nitems %s (%s over 7d)\nhours %s/24, daily rows %s/7, latest %s\nfeatures %s items (latest %s), trade buckets %s items\n\nUSAGE (7d)\nvault posts %s, insight cards %s\nalert items signalled %s across %s guild(s)\nfeatures: digest %s, vault %s, insight %s, watchlists %s (%s users)\nguilds configured %s\n' \
   "$(date -u +%F)" \
   "${m[snap24]}" "${m[newest_min]}" "${m[items24]}" "${m[items7]}" "${m[hours24]}" "${m[days7]}" \
   "${m[daily_max]}" "${m[feature_items]}" "${m[feature_max]}" "${m[bucket_items]}" \
   "${m[vault7]}" "${m[insight7]}" "${m[alerts7]}" "${m[alert_guilds]}" \
   "${m[digest]}" "${m[vault]}" "${m[insight]}" "${m[watchlists]}" "${m[watcher_users]}" \
-  "${m[guilds_cfg]}" "$daily")
+  "${m[guilds_cfg]}")
 
 if [ "${PRINT:-0}" = 1 ] || [ -z "${TELEGRAM_BOT_TOKEN:-}" ] || [ -z "${TELEGRAM_CHAT_ID:-}" ]; then
   printf '%s\n' "$message"
