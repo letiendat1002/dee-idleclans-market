@@ -208,8 +208,9 @@ host 2026-12-03 09:47 UTC, chạy thật lần đầu exit 0; lần tự động
 
 Số thật ngày ship: 451k snapshot/24 h, 630 item (636 trong 7 ngày), 24/24 giờ, daily 7/7, vault 30,
 insight 6, alert 285 item/1 guild, **1 guild thật** (`bot_daily`) — 3 là số `guild_settings` còn sót.
-Còn mở: Phase 1 (ngưỡng 30), `server_count` lên top.gg khi listing được duyệt, xoá `bot_daily` khi
-Phase 1 xong.
+Còn mở: `server_count` lên top.gg khi listing được duyệt (lấy từ `client.guilds.cache.size`, không lưu DB).
+**Cập nhật 2027-01-02:** đã xoá `bot_daily` (migration 026), bỏ đếm guild/lệnh và huỷ Phase 1
+(`guild_lifecycle`/`guild_day`); `docs/METRICS.md` chỉ còn đọc dữ liệu vận hành cần thiết.
 
 ### T14 — Perf & scale · Phase 1+2 released in v1.9.3; alert fanout in v1.9.4
 

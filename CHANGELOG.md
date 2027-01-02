@@ -30,6 +30,8 @@ referenced here; it keeps its own history.
 - The public privacy policy and terms were rewritten for 2026-12-31: named individual controller, accurate data inventory and retention, consent and erasure, backup encryption, legal bases, international transfers, rights and complaints. `/help`, the README, the server guide and the site identify the bot as Unofficial; `/privacy` is listed in the command help, README and guide.
 - Added the OFL licence texts for Libre Bodoni and Public Sans, a third-party notices file covering the Fluent Emoji artwork and dependency licences, and explicit notices on the site and README.
 
+- Aggregate daily usage telemetry was removed: `bot_daily` (migration 026) no longer records guild or command counts, the weekly report no longer reads it, and the planned per-guild activity tables were dropped. The privacy policy was updated for 2027-01-02 and the policy version now asks users to consent again.
+
 ## [1.13.1] - 2026-12-30
 
 ### Fixed

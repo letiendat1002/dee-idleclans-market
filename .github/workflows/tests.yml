@@ -89,8 +89,8 @@ jobs:
       - name: Restore drill paths behave
         run: bash scripts/restore-drill.test.sh
 
-      # The weekly report is the only reader of bot_daily; a broken format would
-      # go unnoticed until the first Monday it posts nothing useful.
+      # The weekly report is the only reader of the functional usage rows; a broken format
+      # would go unnoticed until the first Monday it posts nothing useful.
       - name: Metrics report renders its message
         run: bash scripts/metrics-report.test.sh
 
